@@ -1,0 +1,14 @@
+{
+  "drivers/gpu/drm/Makefile": {
+    "before_sha256": "9ee677dfcce6fe4eee23719245dfbff434e5d4c2d4362c25225941505745f213",
+    "after_sha256": "60c4542fd62e07f7ceeca1fd1068c74e327ea9a6c405b29127fc57a6ae596487"
+  },
+  "drivers/gpu/drm/drm_display_handoff.c": {
+    "before_sha256": null,
+    "after_sha256": "4de98e1ec82868f1248fae588ad74904f9ce46bc7947994c294bc3d28d4671f5"
+  },
+  "include/drm/drm_display_handoff.h": {
+    "before_sha256": null,
+    "after_sha256": "8297864c36aaf9b3509d4d4f1b07dc8880ff3c7df422dd2193c8e357abea7491"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "drivers/gpu/drm/drm_display_handoff.c": {
+    "before_sha256": "8d266ea1ea6659ea5b4819af502c0f623a82d3808db4e23a52b9a5656f1087cd",
+    "after_sha256": "eed269a055e81d024d0efd2daadf748ea44f3f8753f0b8e8fb9037b1c23905bb"
+  },
+  "include/drm/drm_display_handoff.h": {
+    "before_sha256": "989f2a73c15bf672967330992d9684f7a87c343a055de4dcf08416ebf58e160b",
+    "after_sha256": "6917282a37339a15a37a1c07408b0ddd95b49d7b0c0a0a30f6137bf6826c6d01"
+  }
+}

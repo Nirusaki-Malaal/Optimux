@@ -1,0 +1,10 @@
+{
+  "include/drm/display/drm_dp_helper.h": {
+    "before_sha256": "afd724774bc97913e6be7db1912cb5f4d1012bfab1ce27fa5de4b173646722d0",
+    "after_sha256": "247d652f6a7e8b7740959c1ccc965351cc85b18e324a84449e56472617443122"
+  },
+  "drivers/gpu/drm/display/drm_dp_helper.c": {
+    "before_sha256": "b2a98d5733d00f465823c365d57c83a501838389b9899bfc1bf883b8b963d4a5",
+    "after_sha256": "844c14358e4db1a45624da8b3dd0fd53fdb42d847972fa48fe8214e05ededade"
+  }
+}
