@@ -1,0 +1,22 @@
+[package]
+name = "optimus-control"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+gpui = { version = "=0.2.2", default-features = false, features = ["wayland"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# GPUI 0.2.2 uses xattr 0.2.3, which still needs libc's Linux ENOATTR alias.
+# Keep compatible transitive versions until GPUI updates that dependency.
+libc = "=0.2.189"
+mio = "=1.2.4"
+
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.release]
+opt-level = 2
+debug = 0
+strip = true
