@@ -1,0 +1,37 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-crtc.c b/kernel-open/nvidia-drm/nvidia-drm-crtc.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-crtc.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-crtc.c
+@@ -27,6 +27,7 @@
+ #include "nvidia-drm-helper.h"
+ #include "nvidia-drm-priv.h"
+ #include "nvidia-drm-crtc.h"
++#include <linux/timekeeping.h>
+ #include "nvidia-drm-connector.h"
+ #include "nvidia-drm-encoder.h"
+ #include "nvidia-drm-utils.h"
+@@ -3248,7 +3249,24 @@
+     spin_lock_irqsave(&dev->vblank_time_lock, irqflags);
+ 
+ #if defined(NV_DRM_CRTC_FUNCS_HAS_GET_VBLANK_TIMESTAMP)
+-    /* Store the timestamp passed from NvKms */
++    /*
++     * NVKMS correlates the GPU timer with osGetPerformanceCounter(), which
++     * uses CLOCK_MONOTONIC_RAW on Linux. DRM reports CLOCK_MONOTONIC.
++     * Translate the origin here while keeping the hardware event time.
++     * A zero timestamp remains invalid so the DRM fallback still applies.
++     * IRQs are disabled above, bounding the sampling skew.
++     */
++    if (param2 != 0) {
++        const NvU64 raw_now = ktime_get_raw_ns();
++        const NvU64 mono_now = ktime_get_ns();
++        if (mono_now >= raw_now) {
++            param2 += mono_now - raw_now;
++        } else if (param2 >= raw_now - mono_now) {
++            param2 -= raw_now - mono_now;
++        } else {
++            param2 = 0;
++        }
++    }
+     nv_crtc->last_vblank_time = param2;
+ #endif
+ 
