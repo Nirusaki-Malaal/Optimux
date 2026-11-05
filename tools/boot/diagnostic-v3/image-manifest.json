@@ -1,0 +1,43 @@
+{
+  "kernel": "7.3.4-arch1-2",
+  "image": "/mnt/files/optimus-research/boot-test/diagnostic-v3/initramfs-optimus-discovery-diagnostic-v3-7.3.4-arch1-2.img",
+  "image_sha256": "831a0a0dafafc012ab757400b464812ae12f5b534b8fa318d717b6085d317f9b",
+  "modules": {
+    "nvidia": {
+      "sha256": "7935d650d703af4554c4052be2552050e88eb5d87db95134acb8d6b683bde2a2",
+      "bytes": 44714688,
+      "staged_path": "/mnt/files/optimus-research/boot-test/diagnostic-v3/module-root/lib/modules/7.3.4-arch1-2/updates/optimus-discovery/nvidia.ko",
+      "elf_build_id": "4334cbd66834025a132e6080a0a5f1765922c572",
+      "srcversion": "118DEC57EF1DA3FC187E3CD"
+    },
+    "nvidia-modeset": {
+      "sha256": "cf82c4c8ffba9c4250641edbb2d8ee9ef4324114c3f9c0ec8c3ba0813eb9b001",
+      "bytes": 4674424,
+      "staged_path": "/mnt/files/optimus-research/boot-test/diagnostic-v3/module-root/lib/modules/7.3.4-arch1-2/updates/optimus-discovery/nvidia-modeset.ko",
+      "elf_build_id": "2b029aef41d343873d8b63b9f606a51f3c2e9d3b",
+      "srcversion": "CAB974F59469B514C57C3C1"
+    },
+    "nvidia-drm": {
+      "sha256": "783f913de4e15ba429e23a5d0cf9cd4fe709abccec09b24bd91ce9ca662d1908",
+      "bytes": 6280576,
+      "staged_path": "/mnt/files/optimus-research/boot-test/diagnostic-v3/module-root/lib/modules/7.3.4-arch1-2/updates/optimus-discovery/nvidia-drm.ko",
+      "elf_build_id": "d8890c9d58e75488e1a28903374af1077e174ef2",
+      "srcversion": "D79B922D9D9621831ABDF51"
+    },
+    "nvidia-uvm": {
+      "sha256": "9c168e019d710ab987832095f58f2b76ed14b571ddd87111f85b7b55fef00536",
+      "bytes": 60216728,
+      "staged_path": "/mnt/files/optimus-research/boot-test/diagnostic-v3/module-root/lib/modules/7.3.4-arch1-2/updates/optimus-discovery/nvidia-uvm.ko",
+      "elf_build_id": "7c2b9ad91dd9ec3e63545fb0c3e5d64e3756a30f",
+      "srcversion": "2F0FA19C087E86A8284E975"
+    },
+    "nvidia-peermem": {
+      "sha256": "62c066616cb49e203440c5d15813e0bd43936761e27ea30496860d1ff39bf8dc",
+      "bytes": 407216,
+      "staged_path": "/mnt/files/optimus-research/boot-test/diagnostic-v3/module-root/lib/modules/7.3.4-arch1-2/updates/optimus-discovery/nvidia-peermem.ko",
+      "elf_build_id": "d32556521022616296746a4a8dbd25bf338e371f",
+      "srcversion": "05E8CF2F419E46C7D3D974E"
+    }
+  },
+  "pretest_boot_id": "af466956-4cf9-4765-9e86-82e8f7f189a9"
+}
