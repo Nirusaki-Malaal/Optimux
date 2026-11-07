@@ -1,0 +1,42 @@
+diff --git a/src/common/unix/common/inc/nv_dpy_id.h b/src/common/unix/common/inc/nv_dpy_id.h
+--- a/src/common/unix/common/inc/nv_dpy_id.h
++++ b/src/common/unix/common/inc/nv_dpy_id.h
+@@ -300,7 +300,7 @@
+ static inline NVDpyId nvNvControlValToDpyId(int val)
+ {
+     NVDpyId dpyId;
+-    dpyId.opaqueDpyId = (val == 0) ? 0 : 1 << (nv_ffs(val)-1);
++    dpyId.opaqueDpyId = (val == 0) ? 0 : 1U << (nv_ffs(val)-1);
+     return dpyId;
+ }
+ 
+@@ -317,7 +317,7 @@
+ static inline NVDpyId nvNvU32ToDpyId(NvU32 val)
+ {
+     NVDpyId dpyId;
+-    dpyId.opaqueDpyId = (val == 0) ? 0 : 1 << (nv_ffs(val)-1);
++    dpyId.opaqueDpyId = (val == 0) ? 0 : 1U << (nv_ffs(val)-1);
+     return dpyId;
+ }
+ 
+diff --git a/kernel-open/common/inc/nv_dpy_id.h b/kernel-open/common/inc/nv_dpy_id.h
+--- a/kernel-open/common/inc/nv_dpy_id.h
++++ b/kernel-open/common/inc/nv_dpy_id.h
+@@ -300,7 +300,7 @@
+ static inline NVDpyId nvNvControlValToDpyId(int val)
+ {
+     NVDpyId dpyId;
+-    dpyId.opaqueDpyId = (val == 0) ? 0 : 1 << (nv_ffs(val)-1);
++    dpyId.opaqueDpyId = (val == 0) ? 0 : 1U << (nv_ffs(val)-1);
+     return dpyId;
+ }
+ 
+@@ -317,7 +317,7 @@
+ static inline NVDpyId nvNvU32ToDpyId(NvU32 val)
+ {
+     NVDpyId dpyId;
+-    dpyId.opaqueDpyId = (val == 0) ? 0 : 1 << (nv_ffs(val)-1);
++    dpyId.opaqueDpyId = (val == 0) ? 0 : 1U << (nv_ffs(val)-1);
+     return dpyId;
+ }
+ 
