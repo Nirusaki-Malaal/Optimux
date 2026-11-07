@@ -1,0 +1,12 @@
+/work/
+/dist/
+/cargo-home/
+/cargo-target/
+__pycache__/
+*.pyc
+
+/workspaces/
+/validation/
+*.o
+*.ko
+*.mod.c

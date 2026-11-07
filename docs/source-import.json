@@ -1,0 +1,2288 @@
+{
+  "schema": 1,
+  "import_kind": "Existing source snapshot, not reconstructed author history",
+  "files": [
+    {
+      "source": "policy/README.md",
+      "destination": "components/policy/README.md",
+      "sha256": "070735128f4d39680cb40d14ea77a722b66aca046cf545a07357f10c80072440"
+    },
+    {
+      "source": "policy/adapters/__init__.py",
+      "destination": "components/policy/adapters/__init__.py",
+      "sha256": "f04d19b3168255d6398874d26b93f491685e108c56f11070c001113ee389c744"
+    },
+    {
+      "source": "policy/adapters/niri.py",
+      "destination": "components/policy/adapters/niri.py",
+      "sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
+    },
+    {
+      "source": "policy/adapters/niri_executor.py",
+      "destination": "components/policy/adapters/niri_executor.py",
+      "sha256": "127731382580d438e93a00db4aaa79b23fad284f87f95ebb1e33ca518041198b"
+    },
+    {
+      "source": "policy/adapters/niri_session.py",
+      "destination": "components/policy/adapters/niri_session.py",
+      "sha256": "d06a6c041e95bcb4a45950ab628cd72039f2b2476652d012306560cb2c5532c0"
+    },
+    {
+      "source": "policy/backend_cli.py",
+      "destination": "components/policy/backend_cli.py",
+      "sha256": "a2109796f98b6ab136995be55930641da4169a6fbd2113272cca095490a2bfcb"
+    },
+    {
+      "source": "policy/confirm_report.py",
+      "destination": "components/policy/confirm_report.py",
+      "sha256": "331725fa7ee09efb9cca24d7c814e3190d07e575de541dea95113f0971d4fcb6"
+    },
+    {
+      "source": "policy/confirm_roundtrip.py",
+      "destination": "components/policy/confirm_roundtrip.py",
+      "sha256": "d9ab26e9d2bf104d7bd5d056811b6e5d43066df18c0a89abfd49bdf816cee2c8"
+    },
+    {
+      "source": "policy/constants.py",
+      "destination": "components/policy/constants.py",
+      "sha256": "721c8e6898ae0a31f2c6e001753743bb6778b43eab6aefbbaf562d47aac2318d"
+    },
+    {
+      "source": "policy/contracts.py",
+      "destination": "components/policy/contracts.py",
+      "sha256": "ad4767082083fe6668f31bf397f5f13c8e96989602f07f0c7d37ae250ad47c21"
+    },
+    {
+      "source": "policy/engine.py",
+      "destination": "components/policy/engine.py",
+      "sha256": "d58fb792844b03a5fcb113505be1745a44ed5e81e57036e0692c33ade8945cf2"
+    },
+    {
+      "source": "policy/event_proxy.py",
+      "destination": "components/policy/event_proxy.py",
+      "sha256": "a78ccab5aae9acb19a5a3effdb68847c8b42aef89136c0cce2326e9906ed1947"
+    },
+    {
+      "source": "policy/executor.py",
+      "destination": "components/policy/executor.py",
+      "sha256": "eb14d61a2a9918b32e306167396a23ab0bd352502041b8ab124a6b2c6ab398eb"
+    },
+    {
+      "source": "policy/intel_media.py",
+      "destination": "components/policy/intel_media.py",
+      "sha256": "9aac24964662cbadea70ba47eacd4bc263f5335c5f8426a77af01f8f86d44830"
+    },
+    {
+      "source": "policy/mpv-telemetry.lua",
+      "destination": "components/policy/mpv-telemetry.lua",
+      "sha256": "ba4bda0baad8cb2d9d8a6f889a2bfba74f50b3d9717cbb55970699dc144d3bcf"
+    },
+    {
+      "source": "policy/nvml_probe.py",
+      "destination": "components/policy/nvml_probe.py",
+      "sha256": "b81550dea0f9a6d48546148f4e1d9c76f459948d1633da7359df1126043662ec"
+    },
+    {
+      "source": "policy/plugins.py",
+      "destination": "components/policy/plugins.py",
+      "sha256": "becbf5d00acbb527794855044a0c8741831ac0bed1943499e5cfe87040cec57e"
+    },
+    {
+      "source": "policy/requirements-nvml.txt",
+      "destination": "components/policy/requirements-nvml.txt",
+      "sha256": "4bead4d383b8701780ab95190b2531f434bfbd5858554ff3b1645d4c6bbd25ea"
+    },
+    {
+      "source": "policy/runtime.py",
+      "destination": "components/policy/runtime.py",
+      "sha256": "e49c2d8712e0523525a30268d6428dd581bf25c9da2489c974cac465603d86da"
+    },
+    {
+      "source": "policy/sensors/__init__.py",
+      "destination": "components/policy/sensors/__init__.py",
+      "sha256": "d5d63368c5d3c9fbb53ffd9b3b5465e4b5804c6ec2db730dab564d05ad6bd225"
+    },
+    {
+      "source": "policy/sensors/intel_nvidia.py",
+      "destination": "components/policy/sensors/intel_nvidia.py",
+      "sha256": "23558cea99e423e95db51de02bd594c7d1b0cc2615cd2bbc947ab9c4b87e42fa"
+    },
+    {
+      "source": "policy/service.py",
+      "destination": "components/policy/service.py",
+      "sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
+    },
+    {
+      "source": "policy/stress_service.py",
+      "destination": "components/policy/stress_service.py",
+      "sha256": "35839c6600f32c2286aebbaa1eed3c2af18d97e9301764f51d6752e3ca356465"
+    },
+    {
+      "source": "policy/test_components.py",
+      "destination": "components/policy/test_components.py",
+      "sha256": "fff95f7c06890c471eb341c64e303a654ea02cbf9c0756f027d1d6933114d779"
+    },
+    {
+      "source": "policy/test_policy.py",
+      "destination": "components/policy/test_policy.py",
+      "sha256": "658ec961787efbd0adc492a24823a20920a82fd49ddeab7805e5b286c735c71e"
+    },
+    {
+      "source": "policy/test_stress.py",
+      "destination": "components/policy/test_stress.py",
+      "sha256": "6d920d53c6c92a05c9745ee5516e14f1e559dc3c4ccca696049556843f1ba1bf"
+    },
+    {
+      "source": "policy/test_workloads.py",
+      "destination": "components/policy/test_workloads.py",
+      "sha256": "c06005d1c670b30500309f3c1fc4fd67ac0d85f8365cc94f0af84c9c7cdf119d"
+    },
+    {
+      "source": "policy/test_x11.py",
+      "destination": "components/policy/test_x11.py",
+      "sha256": "9927474cac891de8cfa6cec88b391a7ad3e7bef4c19c5cb68f8fb03d49882993"
+    },
+    {
+      "source": "policy/validate_game.py",
+      "destination": "components/policy/validate_game.py",
+      "sha256": "3d6c56368b7650499467c01bd3bcb72bc9976aa3f81af6d65d0b079b3780f1c4"
+    },
+    {
+      "source": "policy/validate_live.py",
+      "destination": "components/policy/validate_live.py",
+      "sha256": "c9c11a22da9e311c8b5bc2c7e0527591cca208b3e8ac86e877d6fbdc177a231b"
+    },
+    {
+      "source": "policy/validate_media.py",
+      "destination": "components/policy/validate_media.py",
+      "sha256": "0c36d8a54533dd276a9c939ee27779ee051ed8fd6c5c1c1715a17a0a8af3b76d"
+    },
+    {
+      "source": "policy/workloads.py",
+      "destination": "components/policy/workloads.py",
+      "sha256": "731a948a64789c6f9e3efc5aa498987c7d7c829929fd14b366a7ab679e659a8d"
+    },
+    {
+      "source": "policy/x11.py",
+      "destination": "components/policy/x11.py",
+      "sha256": "41d40f74b561b080d9f2673b62e43031f229b1be8d2ec3ad0ef8e41a99cd05d4"
+    },
+    {
+      "source": "policy/x11_probe.c",
+      "destination": "components/policy/x11_probe.c",
+      "sha256": "e5b785d039dd55eefe6d8ad2e8c4a91bdfe116c354985442a080f22e07f84881"
+    },
+    {
+      "source": "gpu-switch-ui/Cargo.lock",
+      "destination": "components/control-ui/Cargo.lock",
+      "sha256": "9448ba276e93abd3a5f3b1c2b49edc5d3e91728f2f80e183eb750586b9577aa3"
+    },
+    {
+      "source": "gpu-switch-ui/Cargo.toml",
+      "destination": "components/control-ui/Cargo.toml",
+      "sha256": "c1053fa58da852f04cbaa769d8064265d091f03b6997e83f5a3528a9559de7f8"
+    },
+    {
+      "source": "gpu-switch-ui/README.md",
+      "destination": "components/control-ui/README.md",
+      "sha256": "ce1a66867e68409e74dbdf4253c46d1882868bb339b371ffec626c58e603b016"
+    },
+    {
+      "source": "gpu-switch-ui/assets/dev.optimus.Control.desktop",
+      "destination": "components/control-ui/assets/dev.optimus.Control.desktop",
+      "sha256": "a5a50350d0f5c8109ad2fe3bf0d9b92233ad166f8ff4f7ca02ff4c31f154a4f0"
+    },
+    {
+      "source": "gpu-switch-ui/assets/optimus-control.svg",
+      "destination": "components/control-ui/assets/optimus-control.svg",
+      "sha256": "5afeba76ee21f94c7cb91dcd0be7b4eda0a8464dc76147ac6d2f4ae1b71865c0"
+    },
+    {
+      "source": "gpu-switch-ui/launch.py",
+      "destination": "components/control-ui/launch.py",
+      "sha256": "5f34f24262000799046d0c525af86ff04e3e5ff11a063225a84528236f5e4e12"
+    },
+    {
+      "source": "gpu-switch-ui/run.py",
+      "destination": "components/control-ui/run.py",
+      "sha256": "11d524b9241d314a5c1ef15ef09b975b50f564faedcb046b027475f116de8ba2"
+    },
+    {
+      "source": "gpu-switch-ui/src/backend.rs",
+      "destination": "components/control-ui/src/backend.rs",
+      "sha256": "a879e8e3dbe098bb16601367d00082673f30d08b20264cefeb28c3be3166de8d"
+    },
+    {
+      "source": "gpu-switch-ui/src/main.rs",
+      "destination": "components/control-ui/src/main.rs",
+      "sha256": "a14d8849b5bdc977f39cdaa7014ea4b00fb7f0da7abaaa94bb83bde41758e06f"
+    },
+    {
+      "source": "kernel-handoff/README.md",
+      "destination": "components/kernel/handoff/README.md",
+      "sha256": "475deae1cd2051da54b8fe49fd9501e31fe0e49a4a080ac590f627d4fb25d76f"
+    },
+    {
+      "source": "kernel-handoff/core/Makefile",
+      "destination": "components/kernel/handoff/core/Makefile",
+      "sha256": "5513bc5c14e1a98547cf175abf7f8a433433c84c60789d20502ff775318635eb"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_core.c",
+      "destination": "components/kernel/handoff/core/dmux_core.c",
+      "sha256": "18aa505f7764a69768ebad0b51ed96c1ff4444330630b4ce0ecdeaba7e880907"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_core.h",
+      "destination": "components/kernel/handoff/core/dmux_core.h",
+      "sha256": "c6ee0548da9b468c05bf26a6de84924427b40d17823546e9e7fde8c1ccddcd8a"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_drm.c",
+      "destination": "components/kernel/handoff/core/dmux_drm.c",
+      "sha256": "eaeda8963f8def3299dc297bf9223d2a0af063b987387d2b005694e942213f85"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_drm.h",
+      "destination": "components/kernel/handoff/core/dmux_drm.h",
+      "sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_drm_kunit.c",
+      "destination": "components/kernel/handoff/core/dmux_drm_kunit.c",
+      "sha256": "e7575205bc3f2ae5ba2962d21842e5cc0965c2011abb554505a69d5dbe97aa6b"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_kunit.c",
+      "destination": "components/kernel/handoff/core/dmux_kunit.c",
+      "sha256": "a443764173ddb0e87211f106b787640051bcfe8c982dd43f3c3d58ad040c3760"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_manual.c",
+      "destination": "components/kernel/handoff/core/dmux_manual.c",
+      "sha256": "9aaacf19edc5c53e93a5721c4ca5e9f4ff71cd278dfc53792532b39ed6ea86ef"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_manual.h",
+      "destination": "components/kernel/handoff/core/dmux_manual.h",
+      "sha256": "44db5cd0fa1b4cb83f252bcf0cd78c3ab748befb6f171ec9f1783eb6fa79f34d"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_manual_kunit.c",
+      "destination": "components/kernel/handoff/core/dmux_manual_kunit.c",
+      "sha256": "3357d3f31330eb9e71fc3911857008111726a981ade322df70e52be9a831448d"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_manual_uapi.h",
+      "destination": "components/kernel/handoff/core/dmux_manual_uapi.h",
+      "sha256": "646b89e37e69e15d02977e8114b5356c15240c1ee871119b69e775b14f400ce7"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_nvkms_kunit.c",
+      "destination": "components/kernel/handoff/core/dmux_nvkms_kunit.c",
+      "sha256": "54a752221ff385ed7f0fbf91fa9aebb5ccc10e4bc36df0be022d9c106aff8ff7"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_phn16.c",
+      "destination": "components/kernel/handoff/core/dmux_phn16.c",
+      "sha256": "4860164ad61f31e88602ca205233c81b0d4ccdc3d5bd1b7dae2d0bd82457d1d3"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_phn16_provider.c",
+      "destination": "components/kernel/handoff/core/dmux_phn16_provider.c",
+      "sha256": "ce877b7e8afb87aeb224a394a002f015eee128a1d1ad3e834af188aa615a7514"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_phn16_provider.h",
+      "destination": "components/kernel/handoff/core/dmux_phn16_provider.h",
+      "sha256": "da91f9199cf2e8a44809f187ea308e56fca26399f9a632795d2095011b0cceaf"
+    },
+    {
+      "source": "kernel-handoff/drm-integration.md",
+      "destination": "components/kernel/handoff/drm-integration.md",
+      "sha256": "74726f263953751a51a8e6c6af5cb90e31f37b7546958f24aca79cdff2db08ef"
+    },
+    {
+      "source": "kernel-handoff/i915/README.md",
+      "destination": "components/kernel/handoff/i915/README.md",
+      "sha256": "f2e1d96cb51c2f1fa9d61ac9b75480195f0078997d6c156aed3d6f5ce5834004"
+    },
+    {
+      "source": "kernel-handoff/i915/i915_handoff.c",
+      "destination": "components/kernel/handoff/i915/i915_handoff.c",
+      "sha256": "9065561433dad612423fd66904d72e42c2257c1eba19e58adcf496507f94459a"
+    },
+    {
+      "source": "kernel-handoff/i915/i915_handoff.h",
+      "destination": "components/kernel/handoff/i915/i915_handoff.h",
+      "sha256": "ffd9342faac7e0bf020887f2e901e4ca24a4d72f309a1c5394df35794879444b"
+    },
+    {
+      "source": "kernel-handoff/i915/package-publication.py",
+      "destination": "components/kernel/handoff/i915/package-publication.py",
+      "sha256": "18cce1d2368197af36d60bdc30aa29fd2250763918582956e65d003e6f5c7de6"
+    },
+    {
+      "source": "kernel-handoff/i915/package.py",
+      "destination": "components/kernel/handoff/i915/package.py",
+      "sha256": "fd199dd8f5e76213f69f6aa21bfb4e93cdb766cc1dbbdab9dafb1f0e5c1a7725"
+    },
+    {
+      "source": "kernel-handoff/i915/verify-admission.py",
+      "destination": "components/kernel/handoff/i915/verify-admission.py",
+      "sha256": "2a5fdeb00a7973d83e051ef776fbd72ecff95881f11fbe071c59ccc4322f49e5"
+    },
+    {
+      "source": "kernel-handoff/i915/verify.py",
+      "destination": "components/kernel/handoff/i915/verify.py",
+      "sha256": "3c3ef89bff5cd03d3db0d2f8d9b58b9b67e6f4dc3f23f010aff2398b8f0bd6c5"
+    },
+    {
+      "source": "kernel-handoff/nvkms-private-lifetime.md",
+      "destination": "components/kernel/handoff/nvkms-private-lifetime.md",
+      "sha256": "8aa6697e73428d58a7956ccbafa35dab5d42fc6cec37ceb7644ff97ef8eb8537"
+    },
+    {
+      "source": "kernel-handoff/paired-resource-pins.md",
+      "destination": "components/kernel/handoff/paired-resource-pins.md",
+      "sha256": "3110603f671834ca00f0940305be8f8004d9e1a710ae496ffd572de367a990b9"
+    },
+    {
+      "source": "kernel-handoff/patches/0001-drm-master-epoch.patch",
+      "destination": "components/kernel/handoff/patches/0001-drm-master-epoch.patch",
+      "sha256": "3d4494b6cea8f18d98e2a50998af3197e47807afa58fa41853a0fef96b06e32b"
+    },
+    {
+      "source": "kernel-handoff/patches/0002-i915-endpoint-reservations.patch",
+      "destination": "components/kernel/handoff/patches/0002-i915-endpoint-reservations.patch",
+      "sha256": "57090c1fefe106709180fc572a3c66726dc7f45a062afcd7c514a95985b5224d"
+    },
+    {
+      "source": "kernel-handoff/patches/0003-drm-endpoint-registry.patch",
+      "destination": "components/kernel/handoff/patches/0003-drm-endpoint-registry.patch",
+      "sha256": "cb303fbd5754700cdef1d8ca9b90f884b5eb5d85f4ceb1be5190a28bbe246e75"
+    },
+    {
+      "source": "kernel-handoff/patches/0004-i915-endpoint-publication.patch",
+      "destination": "components/kernel/handoff/patches/0004-i915-endpoint-publication.patch",
+      "sha256": "bd9b6c1229bf26254e0c6296b38ccce682da0bed23d4ce2b944635467c29ef37"
+    },
+    {
+      "source": "kernel-handoff/patches/0005-i915-guarded-atomic-publication.patch",
+      "destination": "components/kernel/handoff/patches/0005-i915-guarded-atomic-publication.patch",
+      "sha256": "a35fff10e85c2cba8a39253fa998295abbf713f923837c2d42c89fc5af2bbc7c"
+    },
+    {
+      "source": "kernel-handoff/patches/0006-drm-i915-endpoint-guarded-commit.patch",
+      "destination": "components/kernel/handoff/patches/0006-drm-i915-endpoint-guarded-commit.patch",
+      "sha256": "b9c8e62fb7fc14310c435917457bb5fcb1d85377f71bea2ce2fc0ca3036abaad"
+    },
+    {
+      "source": "kernel-handoff/patches/0007-drm-endpoint-switch-submission.patch",
+      "destination": "components/kernel/handoff/patches/0007-drm-endpoint-switch-submission.patch",
+      "sha256": "f015c3ea61e99ca682d308d993e007478526057a97580321f1f2629e535f48c5"
+    },
+    {
+      "source": "kernel-handoff/patches/0008-drm-endpoint-route-readback.patch",
+      "destination": "components/kernel/handoff/patches/0008-drm-endpoint-route-readback.patch",
+      "sha256": "eaedf6bac49041d5bebfe91cf6a2182d94470503a5a026dabbe8934817cc3ecd"
+    },
+    {
+      "source": "kernel-handoff/patches/0009-drm-dp-reserve-local-aux.patch",
+      "destination": "components/kernel/handoff/patches/0009-drm-dp-reserve-local-aux.patch",
+      "sha256": "93c18162c0a83e70f20d3a20289348a66e6c1fe1e82b5736cd098b9e01b666f8"
+    },
+    {
+      "source": "kernel-handoff/patches/0010-i915-report-edp-psr-exit.patch",
+      "destination": "components/kernel/handoff/patches/0010-i915-report-edp-psr-exit.patch",
+      "sha256": "c0f229aacb78cbc8d855d64ac3aaf154a39e3350dcb29e36af6f3b9acdd4aaaa"
+    },
+    {
+      "source": "kernel-handoff/patches/0011-drm-dp-try-release-panel-aux.patch",
+      "destination": "components/kernel/handoff/patches/0011-drm-dp-try-release-panel-aux.patch",
+      "sha256": "ef45f2d994fefe3822f3a3500f8c9142861418a9038e20aa6d1bd362476926ec"
+    },
+    {
+      "source": "kernel-handoff/patches/0012-drm-endpoint-panel-identity.patch",
+      "destination": "components/kernel/handoff/patches/0012-drm-endpoint-panel-identity.patch",
+      "sha256": "d00a54f83f654c0d30630703c6b8b3b0050f2912c342916d4a6f2cd0f92aea96"
+    },
+    {
+      "source": "kernel-handoff/patches/0013-drm-endpoint-mux-phases.patch",
+      "destination": "components/kernel/handoff/patches/0013-drm-endpoint-mux-phases.patch",
+      "sha256": "fa84f08b6186deed1ed89ec90eaf6f2a135e195b9b0142017cbc7ce00877c14e"
+    },
+    {
+      "source": "kernel-handoff/patches/0014-drm-resolve-handoff-master-files.patch",
+      "destination": "components/kernel/handoff/patches/0014-drm-resolve-handoff-master-files.patch",
+      "sha256": "ce48cd14a89d11fb5e3832f3b27680e85be71756a62c330b7aee4ef12fd60dcf"
+    },
+    {
+      "source": "kernel-handoff/patches/0015-drm-validate-manual-handoff-modes.patch",
+      "destination": "components/kernel/handoff/patches/0015-drm-validate-manual-handoff-modes.patch",
+      "sha256": "d9fb375b49713c85a5726afce1bbdf98c16af6c2f8d336e3967ecbdcc244d24b"
+    },
+    {
+      "source": "kernel-handoff/patches/dp-aux-release-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/dp-aux-release-source-manifest.json",
+      "sha256": "c67fad3e388a845168ed5b51dfeb957647d9d3678f4d944ba871e7fad4c59432"
+    },
+    {
+      "source": "kernel-handoff/patches/dp-aux-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/dp-aux-source-manifest.json",
+      "sha256": "82f5b8028400ba0b4886cf7d8f0c3c795a695d4423afdd84f1fce7e2b943000e"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-commit-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-commit-source-manifest.json",
+      "sha256": "1ed8e0678c31cf4c9adf9f8b1bc70d1c667f6836ba4504bf75748e01dfe4e096"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-file-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-file-source-manifest.json",
+      "sha256": "d80b99a1138de86044903b4b8b334a4b36269294194fd61e97697cac3c7daa5a"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-identity-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-identity-source-manifest.json",
+      "sha256": "fc7f6ff790696c423b1afcb0051e96fe8e5c06daff8a226d185c69af111b10ea"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-mode-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-mode-source-manifest.json",
+      "sha256": "62a6eb03e280dece75b793cf56b9a7b0c27dddfa8bffb4052b8d0cd4dbb2d704"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-phase-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-phase-source-manifest.json",
+      "sha256": "8e592452aa4a0c7c9509c74e1a179c9e3031e2c1721f3ff2108eba529734f6f3"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-route-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-route-source-manifest.json",
+      "sha256": "1f7ab9c91207c1d6b775b14fd1b927c97567316638ebb6f4dac2af3796e848e4"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-source-manifest.json",
+      "sha256": "afac4ca62c7690507e4f01c3c9dfb27809b8027886593f063293f4f663ba8afe"
+    },
+    {
+      "source": "kernel-handoff/patches/endpoint-switch-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/endpoint-switch-source-manifest.json",
+      "sha256": "f154258d1ddbcf151aa5fddb9dd6662271c66dbbcfb5d23ea07f1a8c5a8932af"
+    },
+    {
+      "source": "kernel-handoff/patches/i915-atomic-publication-manifest.json",
+      "destination": "components/kernel/handoff/patches/i915-atomic-publication-manifest.json",
+      "sha256": "f780013833a2738916f670133b14a4a9bb43ea7e1194bc514fe48de7f125263c"
+    },
+    {
+      "source": "kernel-handoff/patches/i915-publication-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/i915-publication-source-manifest.json",
+      "sha256": "9d35da3c5aabd055cdce97ebde9341ae07d2b95fd9ebec4748784c5b0fbb588e"
+    },
+    {
+      "source": "kernel-handoff/patches/i915-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/i915-source-manifest.json",
+      "sha256": "45154ef33c189044ee92cd65a86148844c7ee0ba349eb2b513afa73eb191f443"
+    },
+    {
+      "source": "kernel-handoff/patches/psr-exit-source-manifest.json",
+      "destination": "components/kernel/handoff/patches/psr-exit-source-manifest.json",
+      "sha256": "e906d1c9ad7cf84aaaacba189ece584786b5673b33d7be2d774eca2289d3451e"
+    },
+    {
+      "source": "kernel-handoff/patches/source-manifest.json",
+      "destination": "components/kernel/handoff/patches/source-manifest.json",
+      "sha256": "b10e99d9109ea4562e8fb9fe2cdb5468ba908fb2ef323b76ad3e7d21d0e5b6c2"
+    },
+    {
+      "source": "kernel-handoff/registry/README.md",
+      "destination": "components/kernel/handoff/registry/README.md",
+      "sha256": "d92c3d5d11f592a291a1577f28b9ac946efa88afe8ef5c671c57f112f52a56ef"
+    },
+    {
+      "source": "kernel-handoff/registry/drm_display_handoff.c",
+      "destination": "components/kernel/handoff/registry/drm_display_handoff.c",
+      "sha256": "eed269a055e81d024d0efd2daadf748ea44f3f8753f0b8e8fb9037b1c23905bb"
+    },
+    {
+      "source": "kernel-handoff/registry/drm_display_handoff.h",
+      "destination": "components/kernel/handoff/registry/drm_display_handoff.h",
+      "sha256": "6917282a37339a15a37a1c07408b0ddd95b49d7b0c0a0a30f6137bf6826c6d01"
+    },
+    {
+      "source": "kernel-handoff/registry/package.py",
+      "destination": "components/kernel/handoff/registry/package.py",
+      "sha256": "dcc9bd03879ca558130d34ad913247db25a18c3b85011a692ec165c4d3d09266"
+    },
+    {
+      "source": "kernel-handoff/registry/verify-commit.py",
+      "destination": "components/kernel/handoff/registry/verify-commit.py",
+      "sha256": "ddcc6bcb942b1b59314060a92faa79f6867b94117e172bbee383aee17deb1390"
+    },
+    {
+      "source": "kernel-handoff/registry/verify.py",
+      "destination": "components/kernel/handoff/registry/verify.py",
+      "sha256": "fc75e45903f566d93a88e87c98d9c71aef72503606b9b01000d9b8507a638a41"
+    },
+    {
+      "source": "kernel-handoff/run-kunit.py",
+      "destination": "components/kernel/handoff/run-kunit.py",
+      "sha256": "f160fdb54c6e7a23b4a6ba6b065541a433af1d2c9e8ddc324b27e56cfb2b57c5"
+    },
+    {
+      "source": "kernel-handoff/source-extraction.json",
+      "destination": "components/kernel/handoff/source-extraction.json",
+      "sha256": "7c61a9933820db46a61430c79b2d4c6dd3c4d8532a4a0be448dbb8913e60ec30"
+    },
+    {
+      "source": "kernel-handoff/source-verification.json",
+      "destination": "components/kernel/handoff/source-verification.json",
+      "sha256": "7d447f01835cf625b163436b109a265e86dd33b4fe3d58abf7678c850e410fc7"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/Makefile",
+      "destination": "components/kernel/handoff/stock-kernel/Makefile",
+      "sha256": "ba9d60a90c48a640ac60beac4527eb2cf5691cfe80d24aca1e79e471d1c7f0e0"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/README.md",
+      "destination": "components/kernel/handoff/stock-kernel/README.md",
+      "sha256": "36ba644c8e6c2ebdf5c3bd218c1355bfc4ae204eeb2a8fbd43eabef30a3e1d74"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/audit_initramfs.py",
+      "destination": "components/kernel/handoff/stock-kernel/audit_initramfs.py",
+      "sha256": "512b4ccf5ac12a51dd8bdad5451aafe7fb787571f32ed0077cec516b78515669"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/authority.h",
+      "destination": "components/kernel/handoff/stock-kernel/authority.h",
+      "sha256": "c26945c5b5cffbd5eaf12eb1a336cbb6f85c951e2cc433d6d469d74912a2dbc7"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/authority_probe.c",
+      "destination": "components/kernel/handoff/stock-kernel/authority_probe.c",
+      "sha256": "0f13326153957038f1c8df39e28c9b9d96e6b919fbbc78f5bb0c6225e7bb6951"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/guest_init.c",
+      "destination": "components/kernel/handoff/stock-kernel/guest_init.c",
+      "sha256": "27ef392af9141dac8a6add3a899e023a71ce5bf32f254ba4912a4c20f2d2a769"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/guest_pair_init.c",
+      "destination": "components/kernel/handoff/stock-kernel/guest_pair_init.c",
+      "sha256": "af2bbc9ecf87017308915af5825ecf44cbb0299da89b8e2e4c9b70bbdffd9d32"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/guest_root_init.c",
+      "destination": "components/kernel/handoff/stock-kernel/guest_root_init.c",
+      "sha256": "7cf38940ea28a85eed6bc9afb09b6e07f7483b6f27fb5670f1d3c5870996862b"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/install-boot.py",
+      "destination": "components/kernel/handoff/stock-kernel/install-boot.py",
+      "sha256": "48294557a76228cbb92c52bcbe02ba3de9d7de4c3704fc25171e99ac49f62262"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/mode.c",
+      "destination": "components/kernel/handoff/stock-kernel/mode.c",
+      "sha256": "ca107d4e22c725a80dab5120b000264d059480d65ba14cc23ac8643a3398d93d"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/pair_probe.c",
+      "destination": "components/kernel/handoff/stock-kernel/pair_probe.c",
+      "sha256": "eead3962f53c953628495099f03a341e231e4bd23be27ad43983a1871431036d"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/prepare-core.py",
+      "destination": "components/kernel/handoff/stock-kernel/prepare-core.py",
+      "sha256": "0f4c63c20d798cadf7e202f9bf874cfa14b65ac6e513d814a411746c2aa30d3d"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/prepare-i915.py",
+      "destination": "components/kernel/handoff/stock-kernel/prepare-i915.py",
+      "sha256": "4faf81b30ebe207c3c654b1802030efd2247e936ae892a1f4539a9e696e936e8"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/prepare-nvidia.py",
+      "destination": "components/kernel/handoff/stock-kernel/prepare-nvidia.py",
+      "sha256": "6cc8307ecf25c566c3e00e192faa918286091438bd25c78f1f005a1246bce511"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/registry.c",
+      "destination": "components/kernel/handoff/stock-kernel/registry.c",
+      "sha256": "3bb5a403d419fb97c5f21a879bbf99c859311c444bb51df8887927c3fba652fb"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/registry.h",
+      "destination": "components/kernel/handoff/stock-kernel/registry.h",
+      "sha256": "277561e8f32501c497f87af9d0c82c2fcd9b925c9bbc1533546cce6118b61fe0"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/run-pair-vm.py",
+      "destination": "components/kernel/handoff/stock-kernel/run-pair-vm.py",
+      "sha256": "484ca276d2022ea9b380c0ae766b04cf9aaa8f198f1a604444dc2967645dc09e"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/run-root-boot.py",
+      "destination": "components/kernel/handoff/stock-kernel/run-root-boot.py",
+      "sha256": "2df934add31b97d8c78d63643434c6251e939154e8ee66302b267ab2ad5c575c"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/run-vm.py",
+      "destination": "components/kernel/handoff/stock-kernel/run-vm.py",
+      "sha256": "4b604788a24e3d9bcdd87eb95147103e24e3557defd99936bb49f7b307cf0b3d"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/stage-local.py",
+      "destination": "components/kernel/handoff/stock-kernel/stage-local.py",
+      "sha256": "4c6e6f580e620011024bed7b1f9b1993c48f72d7a2bab9e2cb021dd18c428f7e"
+    },
+    {
+      "source": "kernel-handoff/tests/README.md",
+      "destination": "components/kernel/handoff/tests/README.md",
+      "sha256": "b643f24dd0dc74ca76ecb1a09e18094c709d9062cf3b3522e69677691f6b7a77"
+    },
+    {
+      "source": "kernel-handoff/tests/i915_atomic_admission.py",
+      "destination": "components/kernel/handoff/tests/i915_atomic_admission.py",
+      "sha256": "70d6003dbaf0adc72792957a4d852ea71b47752568ddc1c03357f86772251763"
+    },
+    {
+      "source": "kernel-handoff/tests/manual-control/abi.c",
+      "destination": "components/kernel/handoff/tests/manual-control/abi.c",
+      "sha256": "7864b6b8f4774d281b5937821add62460687bbe9ba724cc99d2f9f74dac3a0fb"
+    },
+    {
+      "source": "kernel-handoff/tests/nvidia_pm_paths.py",
+      "destination": "components/kernel/handoff/tests/nvidia_pm_paths.py",
+      "sha256": "1923d68ff8274f5c36ebe04f78055655ee1d15f27d1ae14c54e9b81b45ff513d"
+    },
+    {
+      "source": "kernel-handoff/tests/nvidia_resume_result.py",
+      "destination": "components/kernel/handoff/tests/nvidia_resume_result.py",
+      "sha256": "3256de43cf7b3cf15fecfcfd67b9fc75b112ed5c177b84c21f62197405e577f9"
+    },
+    {
+      "source": "kernel-handoff/verify-source.py",
+      "destination": "components/kernel/handoff/verify-source.py",
+      "sha256": "b261f95f3ce1b27f1858cd28f2f790da5b828ea4de8f967c74693ddfba3a5ddc"
+    },
+    {
+      "source": "patches-nvidia/0001-display-id-unsigned-shift.patch",
+      "destination": "components/drivers/nvidia/patches/0001-display-id-unsigned-shift.patch",
+      "sha256": "f97f589d6f4922ea25e3e7ea807cdcf7faf1bba5deed8124a4fa215c9b690f99"
+    },
+    {
+      "source": "patches-nvidia/0002-read-only-mux-discovery-and-abi-guard.patch",
+      "destination": "components/drivers/nvidia/patches/0002-read-only-mux-discovery-and-abi-guard.patch",
+      "sha256": "f239acea53a993662a63c16aefb3223e562510b91cc36365277f7e6687ba8222"
+    },
+    {
+      "source": "patches-nvidia/0003-native-mapping-and-exact-panel-edid.patch",
+      "destination": "components/drivers/nvidia/patches/0003-native-mapping-and-exact-panel-edid.patch",
+      "sha256": "37eedd72e88cedcbfff7e7a192d037986fef2b6ca1a206028d57994931d0f91c"
+    },
+    {
+      "source": "patches-nvidia/0004-mux-eligibility-error-handling-and-diagnostics.patch",
+      "destination": "components/drivers/nvidia/patches/0004-mux-eligibility-error-handling-and-diagnostics.patch",
+      "sha256": "391db6b355b72c3811eefa7f6ed2eeb554a7cb4e226a15d80f6234df5577dee5"
+    },
+    {
+      "source": "patches-nvidia/0005-acpi-method-success-status.patch",
+      "destination": "components/drivers/nvidia/patches/0005-acpi-method-success-status.patch",
+      "sha256": "66ae190b3419278bce5ba2f7b183c393036d255e7f69bde9c19efb24f76a36ca"
+    },
+    {
+      "source": "patches-nvidia/0006-mux-switch-failure-link-work.patch",
+      "destination": "components/drivers/nvidia/patches/0006-mux-switch-failure-link-work.patch",
+      "sha256": "594b561252e8dd8b1c25e06ab564e34d2cc65dc624a98017e87df6a943b7ff05"
+    },
+    {
+      "source": "patches-nvidia/0007-kapi-allocation-cleanup.patch",
+      "destination": "components/drivers/nvidia/patches/0007-kapi-allocation-cleanup.patch",
+      "sha256": "b63dcd2d4270a07923a97907a35e386d572633f0f576d1346bdaebd7fadea7f0"
+    },
+    {
+      "source": "patches-nvidia/0008-kapi-device-reservations-and-retirement.patch",
+      "destination": "components/drivers/nvidia/patches/0008-kapi-device-reservations-and-retirement.patch",
+      "sha256": "72af8e3f547d7308c37c5c2763e89759ae040031f95987fd9bc6ea2ebc745c28"
+    },
+    {
+      "source": "patches-nvidia/0009-drm-endpoint-resource-pins.patch",
+      "destination": "components/drivers/nvidia/patches/0009-drm-endpoint-resource-pins.patch",
+      "sha256": "15e102a072fb9773258d0e1a463bdcfddf8fdd2a576719ad0ef7eb4f313596f0"
+    },
+    {
+      "source": "patches-nvidia/0010-drm-endpoint-publication.patch",
+      "destination": "components/drivers/nvidia/patches/0010-drm-endpoint-publication.patch",
+      "sha256": "2c7216e7c155737a61c2c2a30c12f7ba785714e1213a3fa4285c733698d19d12"
+    },
+    {
+      "source": "patches-nvidia/0011-nvidia-suspend-reservation-gates.patch",
+      "destination": "components/drivers/nvidia/patches/0011-nvidia-suspend-reservation-gates.patch",
+      "sha256": "ea4d6aa21307f98dd84f3f334de7d439287ce36ddce0431945e939fc8793f704"
+    },
+    {
+      "source": "patches-nvidia/0012-suspend-preflight-callback-tests.patch",
+      "destination": "components/drivers/nvidia/patches/0012-suspend-preflight-callback-tests.patch",
+      "sha256": "1da22aa4f568f5b2423c84183ffd374c01ce2116fc92c7f5638dc50c5626ba62"
+    },
+    {
+      "source": "patches-nvidia/0013-keep-handoff-closed-after-nvkms-restore-failure.patch",
+      "destination": "components/drivers/nvidia/patches/0013-keep-handoff-closed-after-nvkms-restore-failure.patch",
+      "sha256": "31f65f704d3f2975f175158cb884b2c722b6b718c39e73eef88870b8bd4d44f9"
+    },
+    {
+      "source": "patches-nvidia/0014-quarantine-failed-resume-endpoints.patch",
+      "destination": "components/drivers/nvidia/patches/0014-quarantine-failed-resume-endpoints.patch",
+      "sha256": "73a4e292a3980d14686c236432300f31946fb204fcdd3f962483c2df657cfcec"
+    },
+    {
+      "source": "patches-nvidia/0015-report-mux-drm-connector-identity.patch",
+      "destination": "components/drivers/nvidia/patches/0015-report-mux-drm-connector-identity.patch",
+      "sha256": "9d02a1d6335928f77dd2013a0715db2d4a122e53dc20d71cd8cd736e738f8837"
+    },
+    {
+      "source": "patches-nvidia/0016-report-installed-native-panel-mapping.patch",
+      "destination": "components/drivers/nvidia/patches/0016-report-installed-native-panel-mapping.patch",
+      "sha256": "d81ffcaa6daa3e40f5db3185a4c63ee8cb3c401aa773637c6169792f96e26ab5"
+    },
+    {
+      "source": "patches-nvidia/0017-preserve-mux-switch-submission-result.patch",
+      "destination": "components/drivers/nvidia/patches/0017-preserve-mux-switch-submission-result.patch",
+      "sha256": "fa16cc562a2d55ea2845d7db132f29cdb0d84921968b53a26e893371e2f8df75"
+    },
+    {
+      "source": "patches-nvidia/0018-separate-mux-submission-and-link-training.patch",
+      "destination": "components/drivers/nvidia/patches/0018-separate-mux-submission-and-link-training.patch",
+      "sha256": "1cc2754276848f64cd6f4f0b1638fdee47185f6e1f63cd9882a4b7a680b07ab9"
+    },
+    {
+      "source": "patches-nvidia/0019-nvidia-guarded-source-disable.patch",
+      "destination": "components/drivers/nvidia/patches/0019-nvidia-guarded-source-disable.patch",
+      "sha256": "0d1bbac5585ae7dec17a4dba80c0a212f235a87bfa742ff7b5bcba7cff52efbc"
+    },
+    {
+      "source": "patches-nvidia/0020-nvkms-paired-switch-submission.patch",
+      "destination": "components/drivers/nvidia/patches/0020-nvkms-paired-switch-submission.patch",
+      "sha256": "699043fe085a6e896896883ea15d68c6366a68a84d34d0e0dd5fcf014cdc98c0"
+    },
+    {
+      "source": "patches-nvidia/0021-nvidia-paired-endpoint-switch.patch",
+      "destination": "components/drivers/nvidia/patches/0021-nvidia-paired-endpoint-switch.patch",
+      "sha256": "0db0d9b39ad0cd54b45bc97439a9e5dd8a8c0b6f32d346cf0de8c1d624f59d0c"
+    },
+    {
+      "source": "patches-nvidia/0022-nvidia-paired-route-readback.patch",
+      "destination": "components/drivers/nvidia/patches/0022-nvidia-paired-route-readback.patch",
+      "sha256": "86e72657cc86a0da906d0af414dea7953fb09cbad84e8c141b370c5294f98035"
+    },
+    {
+      "source": "patches-nvidia/0023-nvidia-guarded-panel-enable.patch",
+      "destination": "components/drivers/nvidia/patches/0023-nvidia-guarded-panel-enable.patch",
+      "sha256": "56423389c6563e3cae0e362333a541fad54131b2ce621c473842b84787b8b2f5"
+    },
+    {
+      "source": "patches-nvidia/0024-guard-nvkms-panel-aux.patch",
+      "destination": "components/drivers/nvidia/patches/0024-guard-nvkms-panel-aux.patch",
+      "sha256": "055a9cc77f38829230043a09593fb946172df3d88e541d36a469dfc43f1c2701"
+    },
+    {
+      "source": "patches-nvidia/0025-nvidia-guarded-link-enable.patch",
+      "destination": "components/drivers/nvidia/patches/0025-nvidia-guarded-link-enable.patch",
+      "sha256": "859496b6cdb35bfc61b4b6efd3f982dcdc043d594ed99d576be1eb23a684206d"
+    },
+    {
+      "source": "patches-nvidia/0026-retain-unsettled-link-work.patch",
+      "destination": "components/drivers/nvidia/patches/0026-retain-unsettled-link-work.patch",
+      "sha256": "5a221f6329f71a3785ae9695dabc1b1348d11ff97198aaff871f56c622c174c7"
+    },
+    {
+      "source": "patches-nvidia/0027-expose-initialized-mux-acpi-identity.patch",
+      "destination": "components/drivers/nvidia/patches/0027-expose-initialized-mux-acpi-identity.patch",
+      "sha256": "4a6745808ebc59de9c24f40edda002d81453db7eb7225e809abd52dff5748844"
+    },
+    {
+      "source": "patches-nvidia/0028-publish-nvidia-panel-identity.patch",
+      "destination": "components/drivers/nvidia/patches/0028-publish-nvidia-panel-identity.patch",
+      "sha256": "2fa98ca294433e444bb91b7201e862edc59fb3e208d0da367a5ccf66e7ba5d28"
+    },
+    {
+      "source": "patches-nvidia/0029-report-nvidia-blanking-phase-results.patch",
+      "destination": "components/drivers/nvidia/patches/0029-report-nvidia-blanking-phase-results.patch",
+      "sha256": "7d40aa70e73337cd3c9b9896f02b7f87464c6f73c879e97b03fba53e7048e8a3"
+    },
+    {
+      "source": "patches-nvidia/0030-publish-guarded-nvidia-mux-phases.patch",
+      "destination": "components/drivers/nvidia/patches/0030-publish-guarded-nvidia-mux-phases.patch",
+      "sha256": "a2e98c6d7ff116ccd158d8a27965bea5767633a49d8cf59c5c9d3b90090c99f6"
+    },
+    {
+      "source": "patches-nvidia/0031-exclude-unreserved-kms-publication-during-handoff.patch",
+      "destination": "components/drivers/nvidia/patches/0031-exclude-unreserved-kms-publication-during-handoff.patch",
+      "sha256": "be051011f0354613331245dbd63442670a5bc7b952b20ef4d8bca8381b03fcf1"
+    },
+    {
+      "source": "patches-nvidia/0032-convert-vblank-to-monotonic-clock.patch",
+      "destination": "components/drivers/nvidia/patches/0032-convert-vblank-to-monotonic-clock.patch",
+      "sha256": "64da0b97b7133841fe0387572cf5bd8530611b9e8f040e663c734507a327799e"
+    },
+    {
+      "source": "patches-nvidia/0033-restore-source-sink-power-before-reverse-mux.patch",
+      "destination": "components/drivers/nvidia/patches/0033-restore-source-sink-power-before-reverse-mux.patch",
+      "sha256": "8cc9f19ee0887a34eb5c5dd19fe5e052e0d87d101d5508de5abc487bf9f3f432"
+    },
+    {
+      "source": "patches-nvidia/0034-test-reverse-source-power-phase-admission.patch",
+      "destination": "components/drivers/nvidia/patches/0034-test-reverse-source-power-phase-admission.patch",
+      "sha256": "34ac815834862aa9f3c2c463f87fa075738dd7f96d3bfe5ba8728f14b8e7a65e"
+    },
+    {
+      "source": "patches-nvidia/0035-wake-reverse-source-before-power-readback.patch",
+      "destination": "components/drivers/nvidia/patches/0035-wake-reverse-source-before-power-readback.patch",
+      "sha256": "984e0ebb9167369ac442d789f992b84c052bb6b613f3f42e329de46e0300a274"
+    },
+    {
+      "source": "patches-nvidia/README.md",
+      "destination": "components/drivers/nvidia/patches/README.md",
+      "sha256": "19e97a431ffbbaef7383184c8a475e8dc15504c879c4e06855d0aa9e9b6524da"
+    },
+    {
+      "source": "patches-nvidia/add_patch.py",
+      "destination": "components/drivers/nvidia/patches/add_patch.py",
+      "sha256": "eace748a57da34f1de54dba597eb758c73018383b50d1725c1cfff57ddfffb6a"
+    },
+    {
+      "source": "patches-nvidia/build_followup.py",
+      "destination": "components/drivers/nvidia/patches/build_followup.py",
+      "sha256": "d911b14becc1520293ca5e5fff727e5d3ef507900fadc6328be0e1319f44951b"
+    },
+    {
+      "source": "patches-nvidia/build_series.py",
+      "destination": "components/drivers/nvidia/patches/build_series.py",
+      "sha256": "d713c22de638874d42b5a43f68bf2af3e08efa2dc6fe98e89cab8d14d8838441"
+    },
+    {
+      "source": "patches-nvidia/restore_baseline.py",
+      "destination": "components/drivers/nvidia/patches/restore_baseline.py",
+      "sha256": "2b42e68835b5dc92b81dbf3da2e4ecd6450494f216a334e36e4c1f05a459fa3f"
+    },
+    {
+      "source": "patches-nvidia/source-manifest.json",
+      "destination": "components/drivers/nvidia/patches/source-manifest.json",
+      "sha256": "0e2fb715b5f3fad374b27863019e6a841648dddb2c441beb2d4cbd412d32819f"
+    },
+    {
+      "source": "patches-nvidia/vblank-clock-domain-candidate.patch",
+      "destination": "components/drivers/nvidia/patches/vblank-clock-domain-candidate.patch",
+      "sha256": "64da0b97b7133841fe0387572cf5bd8530611b9e8f040e663c734507a327799e"
+    },
+    {
+      "source": "patches-nvidia/verify_series.py",
+      "destination": "components/drivers/nvidia/patches/verify_series.py",
+      "sha256": "25f00a50497a76f4f4b937366adae028ab4c97cb9710a451aed8a6d76baf6a2a"
+    },
+    {
+      "source": "patches/0001-rendering-topology-diagnostics.patch",
+      "destination": "history/compositors/niri/0001-rendering-topology-diagnostics.patch",
+      "sha256": "2e508d0f91459cbfd4fcf6757094323ef474437b01413dcf734501501dd144b9"
+    },
+    {
+      "source": "patches/0002-renderer-context-and-snapshot-safety.patch",
+      "destination": "history/compositors/niri/0002-renderer-context-and-snapshot-safety.patch",
+      "sha256": "2cb820f72c58a75bc5d33b55b656d1a336057084dfcbd564ae87dc81b04e5136"
+    },
+    {
+      "source": "patches/0003-experimental-coordinator-and-ci.patch",
+      "destination": "history/compositors/niri/0003-experimental-coordinator-and-ci.patch",
+      "sha256": "1cd4c6d07b94dd35af44d10314f4b49201929059dfdc7c706d354dd3b521a6c5"
+    },
+    {
+      "source": "patches/0004-renderer-resources-on-all-gpus.patch",
+      "destination": "history/compositors/niri/0004-renderer-resources-on-all-gpus.patch",
+      "sha256": "5fd2a0bfdd480a26440e120813aca6f673b6cf65f4b75668972d4000a7bcd4e5"
+    },
+    {
+      "source": "patches/0005-portable-compositor-captures.patch",
+      "destination": "history/compositors/niri/0005-portable-compositor-captures.patch",
+      "sha256": "6807da68eb25b9463a426de7d923f1493ddb1e41cf878ced3e6c34b23e6f8456"
+    },
+    {
+      "source": "patches/0006-output-local-composition.patch",
+      "destination": "history/compositors/niri/0006-output-local-composition.patch",
+      "sha256": "1f3e61881bd2714f880f3b95a9ba5441770caa087b11d05fdf884e6198ca2226"
+    },
+    {
+      "source": "patches/0007-output-local-image-copy-capture.patch",
+      "destination": "history/compositors/niri/0007-output-local-image-copy-capture.patch",
+      "sha256": "08ec1a90a3448f70090352ef83bbaa854099c0a755f77dda3d1fce08ad2910b7"
+    },
+    {
+      "source": "patches/0008-separate-logical-output-from-kms-route.patch",
+      "destination": "history/compositors/niri/0008-separate-logical-output-from-kms-route.patch",
+      "sha256": "e18a1f73973ecec53cd9545279819d62980d9a2702661c200fed10e60d993be6"
+    },
+    {
+      "source": "patches/0009-workload-policy-for-handoff-coordinator.patch",
+      "destination": "history/compositors/niri/0009-workload-policy-for-handoff-coordinator.patch",
+      "sha256": "6a260f076786e6ceaa946b4a21849c1033fa2fef42dde0fc32238571aac83dec"
+    },
+    {
+      "source": "patches/0010-manual-panel-switch-control-and-compositor.patch",
+      "destination": "history/compositors/niri/0010-manual-panel-switch-control-and-compositor.patch",
+      "sha256": "8e4f48011f57c9f350fe80b2850f5756dea07e5f5f1798ca76cd3b6e9a0ae1f0"
+    },
+    {
+      "source": "patches/0011-reject-missing-panel-frames-and-track-recovery-tickets.patch",
+      "destination": "history/compositors/niri/0011-reject-missing-panel-frames-and-track-recovery-tickets.patch",
+      "sha256": "370a23f1fd20b2c4d471e573c51b7fd3d62fad0e9f7d9cc4f94c3b55d83492ba"
+    },
+    {
+      "source": "patches/0012-probe-nvidia-connector-during-guarded-link-enable.patch",
+      "destination": "history/compositors/niri/0012-probe-nvidia-connector-during-guarded-link-enable.patch",
+      "sha256": "a8f063bac1894ae94a3fb9021e4d8fc27e040f9f4228d652cd428ddce7a80de1"
+    },
+    {
+      "source": "patches/0013-copy-intel-client-buffers-for-nvidia-manual-runtime.patch",
+      "destination": "history/compositors/niri/0013-copy-intel-client-buffers-for-nvidia-manual-runtime.patch",
+      "sha256": "a9b9e143f31d7f1bf04f53074c57c4bbcc36e13e5c3e927d43add3d49774564d"
+    },
+    {
+      "source": "patches/0014-share-local-client-textures-with-effects.patch",
+      "destination": "history/compositors/niri/0014-share-local-client-textures-with-effects.patch",
+      "sha256": "d80c1a01d847a7ed2dd16a5b2c853a84490c30a6f0916af6ce86ce6f6143f295"
+    },
+    {
+      "source": "patches/0015-promote-verified-route-to-native-gpu-defaults.patch",
+      "destination": "history/compositors/niri/0015-promote-verified-route-to-native-gpu-defaults.patch",
+      "sha256": "a9487aac85e8a7d97358820a35a23275d23f61a5bd817c26777c0d5655774998"
+    },
+    {
+      "source": "patches/0016-gpu-transfer-probe-and-frame-timing.patch",
+      "destination": "history/compositors/niri/0016-gpu-transfer-probe-and-frame-timing.patch",
+      "sha256": "9ac357f44246cdc78c496a6d08bb46f18b86cca5ba65cded01a2ceaca76ff5d7"
+    },
+    {
+      "source": "patches/0017-prepare-capture-client-textures.patch",
+      "destination": "history/compositors/niri/0017-prepare-capture-client-textures.patch",
+      "sha256": "a38a0e757a7fa7ba0df687b3c98a63a8cd620d9eb3de6e1621e25128266a2dfa"
+    },
+    {
+      "source": "patches/0018-preserve-output-gamma-across-handoff.patch",
+      "destination": "history/compositors/niri/0018-preserve-output-gamma-across-handoff.patch",
+      "sha256": "8c0a508496d6505007ca2a7754e22b98ac2ca9080b76da1da48a1f23d48396ec"
+    },
+    {
+      "source": "patches/0019-reduce-effect-import-overhead-and-measure-pacing.patch",
+      "destination": "history/compositors/niri/0019-reduce-effect-import-overhead-and-measure-pacing.patch",
+      "sha256": "d63b9655ecae51e890df9fe371699886cf2b3f791648cc35f636ee667353092e"
+    },
+    {
+      "source": "patches/0020-compose-manual-nvidia-cursor.patch",
+      "destination": "history/compositors/niri/0020-compose-manual-nvidia-cursor.patch",
+      "sha256": "d4ee632500fbacb0e7f1c89a1f13f8f76f8ac43e2a01d2cf7284aefb49c66633"
+    },
+    {
+      "source": "patches/0021-preserve-destination-vrr-clock.patch",
+      "destination": "history/compositors/niri/0021-preserve-destination-vrr-clock.patch",
+      "sha256": "52b2512c0d0c25d74422a2005a8a44a44c211838b1a5e6d9ef32bcf4d3225234"
+    },
+    {
+      "source": "patches/0022-measure-render-pipeline-stages.patch",
+      "destination": "history/compositors/niri/0022-measure-render-pipeline-stages.patch",
+      "sha256": "1bfe617c59ed50e5fa86015a787c03a588e207ec2f4a548005eab8a902380dfd"
+    },
+    {
+      "source": "patches/0023-adopt-active-panel-on-fresh-session.patch",
+      "destination": "history/compositors/niri/0023-adopt-active-panel-on-fresh-session.patch",
+      "sha256": "660cbaa6d0fbd592afc28abd747f1f28080b90cd4cefd0081f801d67657f5c6d"
+    },
+    {
+      "source": "patches/0024-adopt-native-defaults-after-deferred-connect.patch",
+      "destination": "history/compositors/niri/0024-adopt-native-defaults-after-deferred-connect.patch",
+      "sha256": "e1f8150e997faabfae672ccd215cd6e5989c51a046942fa529d8bf1a005402cd"
+    },
+    {
+      "source": "patches/README.md",
+      "destination": "history/compositors/niri/README.md",
+      "sha256": "aabe14d0dd9ed3a44eb8dbab867fb3f4e76b64863d44aca38959ca9f918c2d03"
+    },
+    {
+      "source": "patches/base-commit.txt",
+      "destination": "history/compositors/niri/base-commit.txt",
+      "sha256": "75a090aedc900b098f386959f9226c0ab905728f03b1f2f7ac8af85691acc110"
+    },
+    {
+      "source": "patches/build_followup.py",
+      "destination": "history/compositors/niri/build_followup.py",
+      "sha256": "b83a97f900d11685d0b94d3f26f636d7ccc1ab3c194f1850f8e2809cddca3e33"
+    },
+    {
+      "source": "patches/complete-local-series.patch",
+      "destination": "history/compositors/niri/complete-local-series.patch",
+      "sha256": "116ed5b9d0075b2ff62f8b3b653ebcc6893ee003e3dd4af63195615241ca234f"
+    },
+    {
+      "source": "patches/verify_series.py",
+      "destination": "history/compositors/niri/verify_series.py",
+      "sha256": "a8b871efc14ffa78d5436d10860bff5e4cdfe8af07ad1cead07c687e50dca7e1"
+    },
+    {
+      "source": "patches-smithay/0001-manual-nvidia-import-compatibility.patch",
+      "destination": "history/compositors/smithay/0001-manual-nvidia-import-compatibility.patch",
+      "sha256": "2a0a0a340dbca0a3f96511fe9c246b891b4947ace98a5e63aab7beadb4c61974"
+    },
+    {
+      "source": "patches-smithay/0002-share-current-client-copies-with-gles-effects.patch",
+      "destination": "history/compositors/smithay/0002-share-current-client-copies-with-gles-effects.patch",
+      "sha256": "3461cf575e3425d7e8e34a3ec5e987406645a7d149f3e9f9c76b6c5437ab7d66"
+    },
+    {
+      "source": "patches-smithay/0003-aligned-gpu-shadow-transfers-and-counters.patch",
+      "destination": "history/compositors/smithay/0003-aligned-gpu-shadow-transfers-and-counters.patch",
+      "sha256": "77c6b76a2203167250a563e5bf426e622b54b3385314dfa96888cf6cc5db55c4"
+    },
+    {
+      "source": "patches-smithay/0004-cache-driver-identity-for-dmabuf-imports.patch",
+      "destination": "history/compositors/smithay/0004-cache-driver-identity-for-dmabuf-imports.patch",
+      "sha256": "af07455ee481f14458aee2102662b07e5425729bc5505de2bb2464d4fc7add23"
+    },
+    {
+      "source": "patches-smithay/0005-refresh-shadow-textures-on-copy.patch",
+      "destination": "history/compositors/smithay/0005-refresh-shadow-textures-on-copy.patch",
+      "sha256": "54d6e835b5ffc5f943e6877bf694bcbff50d6fb40571e07914c9c75ece068d1a"
+    },
+    {
+      "source": "patches-smithay/README.md",
+      "destination": "history/compositors/smithay/README.md",
+      "sha256": "0bdf495224688f0868b3ff28da68de543577798f59e2c0860f2969557e038833"
+    },
+    {
+      "source": "patches-smithay/source-manifest.json",
+      "destination": "history/compositors/smithay/source-manifest.json",
+      "sha256": "f0386c335f7a2b17c182d17d923a84dda8060da9d47d5ccb9eb95de1ff253eaf"
+    },
+    {
+      "source": "shutdown-debug/collect.py",
+      "destination": "tools/diagnostics/shutdown/collect.py",
+      "sha256": "68c6e3bf72a7cf376c04b7592826d1a2eec3274ddd0681f0032ad1bb15b52c32"
+    },
+    {
+      "source": "shutdown-debug/handoff-timings.py",
+      "destination": "tools/diagnostics/shutdown/handoff-timings.py",
+      "sha256": "16116ecf1af60a72ba8731b8efdcaf341019295f3d3c16ad83fbe6d1810c9a39"
+    },
+    {
+      "source": "boot-test/IN_FLIGHT.md",
+      "destination": "tools/boot/IN_FLIGHT.md",
+      "sha256": "5597e23fd35fa1cb22992c6fad41512b8660b3587b56990b6434492004e373a6"
+    },
+    {
+      "source": "boot-test/README.md",
+      "destination": "tools/boot/README.md",
+      "sha256": "4493863ae466422bd46a702f73eb3c7423f167c0482a8ee59a3b009f5000705f"
+    },
+    {
+      "source": "boot-test/add-grub-entry.py",
+      "destination": "tools/boot/add-grub-entry.py",
+      "sha256": "43be8c4589c61dc7fbf4815a413f2d161d0be85c050956cebd73651548edac38"
+    },
+    {
+      "source": "boot-test/build-image.py",
+      "destination": "tools/boot/build-image.py",
+      "sha256": "c3752ed97588b89bf38974858a8065e5935e05efc532261ce978141cb03c9474"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/README.md",
+      "destination": "tools/boot/diagnostic-v2/README.md",
+      "sha256": "ebbb6e70039f258363d11d9273bee73183b79654e07f33bac42d95083edcbdf6"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/add-grub-entry.py",
+      "destination": "tools/boot/diagnostic-v2/add-grub-entry.py",
+      "sha256": "43be8c4589c61dc7fbf4815a413f2d161d0be85c050956cebd73651548edac38"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/build-image.py",
+      "destination": "tools/boot/diagnostic-v2/build-image.py",
+      "sha256": "d53a0fb27955ca92d10ed99298f3c10eab27e3b7e0ee19197726583ac8a99134"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/image-manifest.json",
+      "destination": "tools/boot/diagnostic-v2/image-manifest.json",
+      "sha256": "d783022bf2a980dc3b9de64dc5e6f187f50b505e85c4f116de22958fd302fc68"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/mkinitcpio.conf",
+      "destination": "tools/boot/diagnostic-v2/mkinitcpio.conf",
+      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/observe-boot.py",
+      "destination": "tools/boot/diagnostic-v2/observe-boot.py",
+      "sha256": "c8bd9ea06d6af6975ffd8508956c28bfdd60f7c30d3eec1dd6fddbf86c006d16"
+    },
+    {
+      "source": "boot-test/diagnostic-v2/verify-image.py",
+      "destination": "tools/boot/diagnostic-v2/verify-image.py",
+      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/README.md",
+      "destination": "tools/boot/diagnostic-v3/README.md",
+      "sha256": "825524e5b2db869418a901d930682ab8b8e5a4aeba52f5afa04543f532765919"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/add-grub-entry.py",
+      "destination": "tools/boot/diagnostic-v3/add-grub-entry.py",
+      "sha256": "deafb1ee4f97e5955e8d77b4ceddc38910193b7165f659bf3aa4038c27f20ecb"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/build-image.py",
+      "destination": "tools/boot/diagnostic-v3/build-image.py",
+      "sha256": "d8708dea29541d393bf9d456fbaca6f7ff9f2a37d9ca773ef94e20b2ddc39b31"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/image-manifest.json",
+      "destination": "tools/boot/diagnostic-v3/image-manifest.json",
+      "sha256": "14f8fc8870351bea67516ec31cf0c60ea9cebd72a1250ae8fd4383d798bcf712"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/mkinitcpio.conf",
+      "destination": "tools/boot/diagnostic-v3/mkinitcpio.conf",
+      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/observe-boot.py",
+      "destination": "tools/boot/diagnostic-v3/observe-boot.py",
+      "sha256": "76ba7818fcd0df9794bcc1ffe5af648aec1daf39705be915c9d667300ea52603"
+    },
+    {
+      "source": "boot-test/diagnostic-v3/verify-image.py",
+      "destination": "tools/boot/diagnostic-v3/verify-image.py",
+      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
+    },
+    {
+      "source": "boot-test/image-manifest.json",
+      "destination": "tools/boot/image-manifest.json",
+      "sha256": "e57446d58c1114998d70563ffb45c26ca06942ecbaa8c46ee847c7de9f8942ec"
+    },
+    {
+      "source": "boot-test/manual-stack/30-optimus-panel.conf",
+      "destination": "tools/boot/manual-stack/30-optimus-panel.conf",
+      "sha256": "9dbcd82e90fea81243e67aed7f0b0c37c08e6598b7b34746dc1c1ce380bb9231"
+    },
+    {
+      "source": "boot-test/manual-stack/README.md",
+      "destination": "tools/boot/manual-stack/README.md",
+      "sha256": "d17a18d3bbee7d1ab7de9f86d1a0b77e72d1b8b6a56594a41ce6601715b8d7d8"
+    },
+    {
+      "source": "boot-test/manual-stack/build-predator-support.py",
+      "destination": "tools/boot/manual-stack/build-predator-support.py",
+      "sha256": "3d4360a24ac05a16cce88b30702cd3858848584bcb409f25ac47b4c053f60dae"
+    },
+    {
+      "source": "boot-test/manual-stack/build-stack.py",
+      "destination": "tools/boot/manual-stack/build-stack.py",
+      "sha256": "4e2a137703a01512080ca3ed7d80ee15e509cca6a4673699b46a16d31d5d92ac"
+    },
+    {
+      "source": "boot-test/manual-stack/download-userspace.py",
+      "destination": "tools/boot/manual-stack/download-userspace.py",
+      "sha256": "c4816ca401cc5a93b1602de75569b040d76aece02c4c6b5f1e569bedcd689f31"
+    },
+    {
+      "source": "boot-test/manual-stack/install-optimized-compositor.py",
+      "destination": "tools/boot/manual-stack/install-optimized-compositor.py",
+      "sha256": "2488ba3f97cc9718e12dd22dd7eb6e37bf815c75c3d1822a9263c5e8ab7d4d79"
+    },
+    {
+      "source": "boot-test/manual-stack/install-predator-support.py",
+      "destination": "tools/boot/manual-stack/install-predator-support.py",
+      "sha256": "497e467f62812737d5d02b869360dcfa95f6aee350d8a80f8582e98570064449"
+    },
+    {
+      "source": "boot-test/manual-stack/install-test.py",
+      "destination": "tools/boot/manual-stack/install-test.py",
+      "sha256": "13397591348e0440cead931437eab29e97e9a17fdde4e48554da22933644f7cb"
+    },
+    {
+      "source": "boot-test/manual-stack/install-vblank-clock.py",
+      "destination": "tools/boot/manual-stack/install-vblank-clock.py",
+      "sha256": "72839804f037756ef189c4fb55ffb8e50abfcb032a9a17e1a485fe5ce4af3981"
+    },
+    {
+      "source": "boot-test/manual-stack/mkinitcpio.conf",
+      "destination": "tools/boot/manual-stack/mkinitcpio.conf",
+      "sha256": "0d1675b0630f1773471e3859afe5e0ca2a12440ffb9c09bdd6abdbe0f9add625"
+    },
+    {
+      "source": "boot-test/manual-stack/niri-dispatch.py",
+      "destination": "tools/boot/manual-stack/niri-dispatch.py",
+      "sha256": "d58d35ce3fe8ed52c68252b93943802b18aec4bbf9793ee7caf94278e18ccd3a"
+    },
+    {
+      "source": "boot-test/manual-stack/observe-live.py",
+      "destination": "tools/boot/manual-stack/observe-live.py",
+      "sha256": "94c1a0c332a12feea4c39225acbad7725f9cc44ca2ffb922a81ab56c8a0d2adc"
+    },
+    {
+      "source": "boot-test/manual-stack/optimus-greeter-route.service",
+      "destination": "tools/boot/manual-stack/optimus-greeter-route.service",
+      "sha256": "9dfa56254992f86bb33ce8138acc9be822d7167e37e7d9bb0f3471559d7bd818"
+    },
+    {
+      "source": "boot-test/manual-stack/predator-split-headers.patch",
+      "destination": "tools/boot/manual-stack/predator-split-headers.patch",
+      "sha256": "63de1323e16bdd9ee606d6789acc7c90a46d5cfe0bb50aafa5e2c459a16529ea"
+    },
+    {
+      "source": "boot-test/manual-stack/prepare-boot.py",
+      "destination": "tools/boot/manual-stack/prepare-boot.py",
+      "sha256": "fab389b10b0a4e33324399cab95619c217cbb65af3033980f9732e7905f47f52"
+    },
+    {
+      "source": "boot-test/manual-stack/prepare-runtime.py",
+      "destination": "tools/boot/manual-stack/prepare-runtime.py",
+      "sha256": "90fe6a92e8985a4cc7098bae7e1fc1ee4ca7b0a9fedcc8e67c9a990e8778ed35"
+    },
+    {
+      "source": "boot-test/manual-stack/prepare-vblank-clock.py",
+      "destination": "tools/boot/manual-stack/prepare-vblank-clock.py",
+      "sha256": "2a6b37f10e3650b4addcb33db724224766d2b800fdb500f1bc45b5ffa431be59"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/aligned-gpu-timings/manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/aligned-gpu-timings/manifest.json",
+      "sha256": "b04f4d7884a21e63bf7225d7a3a1ff6c327b358953dc45538b1d527d8325066e"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/aligned-gpu-timings/session",
+      "destination": "tools/boot/manual-stack/revisions/aligned-gpu-timings/session",
+      "sha256": "8fa513e3fbd85f74a406652006d5ed202569d589598267445da35b1b9accfd80"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/bounded-route-read/runtime-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/bounded-route-read/runtime-manifest.json",
+      "sha256": "19141d0d4ced0835e90075236227937193f4677d8c539d15b48b9a29dc0bd8aa"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/bounded-route-read/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/bounded-route-read/stack-manifest.json",
+      "sha256": "c37af857c530c471361383a272f001c96a68b1cc5267ab2328b5d44d532406d4"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/bounded-scanout-read/runtime-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/bounded-scanout-read/runtime-manifest.json",
+      "sha256": "5eeb875b14cfe89ac8bfc89bc2c229d859251c3d2e99bad39639075414d8d9e6"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/bounded-scanout-read/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/bounded-scanout-read/stack-manifest.json",
+      "sha256": "aa9bfc92eaaf8703d22470be39e9c876f63296b78d3f31b12da56ee6abb63409"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/bin/switch-test",
+      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/bin/switch-test",
+      "sha256": "69957aaf73d209058349f726cf813cf6decce6550f4151650b2d95a92f4b90ff"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/manifest.json",
+      "sha256": "41855abf26820cc2d7e0ea25e0a55fa1e5a76bd459dcec2bf9602958714e2e77"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/niri-dispatch.previous.py",
+      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/niri-dispatch.previous.py",
+      "sha256": "bf8d406626a688a49c3782f26e8a2e941ffd9867e5c6bddb294c674405cd33fa"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/session",
+      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/session",
+      "sha256": "024e03960761f1a8ad304c97d9938e75f068a8e3ac2976a737316bd42e04eb32"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/stack-manifest.json",
+      "sha256": "dd5f121ba32fb44211088be9846b3275a1168ab359014fb4ce9453a135d1f6ef"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/controlled-connector-probe/runtime-manifest.previous.json",
+      "destination": "tools/boot/manual-stack/revisions/controlled-connector-probe/runtime-manifest.previous.json",
+      "sha256": "0582a5433f68d4b39e1ba5f7b6a5b3a5720ab97245b2726dcc1e19cca020b7f5"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/cursor-composition/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/cursor-composition/manifest-0.json",
+      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/cursor-composition/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/cursor-composition/manifest-1.json",
+      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/cursor-composition/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/cursor-composition/old-manifest-0.json",
+      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/cursor-composition/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/cursor-composition/old-manifest-1.json",
+      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/effect-copy-sharing/manifest.previous.json",
+      "destination": "tools/boot/manual-stack/revisions/effect-copy-sharing/manifest.previous.json",
+      "sha256": "64de3b5dc9598522a42a882319af002470c05e54d3baf51a10e5fbeb8d249075"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/failure-diagnostics/manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/failure-diagnostics/manifest.json",
+      "sha256": "da655f592d3e944b779be7d0a43e752abb68eaa7940c66232845c9dccc327dab"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/failure-diagnostics/switch-test",
+      "destination": "tools/boot/manual-stack/revisions/failure-diagnostics/switch-test",
+      "sha256": "df912a671f79b3dbd240a49f2938979b1e8e82f0da7fda3c1728420c09f954de"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/fbdev-publication-guard/runtime-manifest.previous.json",
+      "destination": "tools/boot/manual-stack/revisions/fbdev-publication-guard/runtime-manifest.previous.json",
+      "sha256": "40592ab715c0c46173139cef20df15b1a6f2bb25d4b58eb9590b1a489aace229"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/fbdev-publication-guard/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/fbdev-publication-guard/stack-manifest.json",
+      "sha256": "600e0e6af8c67ec413aeaa0aa19b2e0970aeee0b74418de758974b80c93af683"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/frame-pacing/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/frame-pacing/manifest-0.json",
+      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/frame-pacing/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/frame-pacing/manifest-1.json",
+      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/frame-pacing/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/frame-pacing/old-manifest-0.json",
+      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/frame-pacing/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/frame-pacing/old-manifest-1.json",
+      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/logical-gamma/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/logical-gamma/manifest-0.json",
+      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/logical-gamma/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/logical-gamma/manifest-1.json",
+      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/logical-gamma/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/logical-gamma/old-manifest-0.json",
+      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/logical-gamma/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/logical-gamma/old-manifest-1.json",
+      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-gpu-defaults/manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/native-gpu-defaults/manifest.json",
+      "sha256": "9cc7efc17733e4f7164e60ce882de392ae701bc109884a208c79abda81234e29"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup/manifest-0.json",
+      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup/manifest-1.json",
+      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup/old-manifest-0.json",
+      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup/old-manifest-1.json",
+      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup-events/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup-events/manifest-0.json",
+      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup-events/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup-events/manifest-1.json",
+      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup-events/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup-events/old-manifest-0.json",
+      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/native-startup-events/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/native-startup-events/old-manifest-1.json",
+      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/optimized-capture/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/optimized-capture/manifest-0.json",
+      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/optimized-capture/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/optimized-capture/manifest-1.json",
+      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/optimized-capture/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/optimized-capture/old-manifest-0.json",
+      "sha256": "badf3bee50107e97572bd9ff4e5bf6084bc60dd376e2f8427892dccc44a16648"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/optimized-capture/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/optimized-capture/old-manifest-1.json",
+      "sha256": "badf3bee50107e97572bd9ff4e5bf6084bc60dd376e2f8427892dccc44a16648"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/passive-mux-gpio/runtime-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/passive-mux-gpio/runtime-manifest.json",
+      "sha256": "b3ea7ff0a87b072a4669f28cc71f470c4563c29af66866205985947781b21f3b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/passive-mux-gpio/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/revisions/passive-mux-gpio/stack-manifest.json",
+      "sha256": "e28873c0dddd48e214c76fda330cd5ad28c9e88e10d930f12ad533bc5ab0e305"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/render-stages/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/render-stages/manifest-0.json",
+      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/render-stages/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/render-stages/manifest-1.json",
+      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/render-stages/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/render-stages/old-manifest-0.json",
+      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/render-stages/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/render-stages/old-manifest-1.json",
+      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/shadow-refresh/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/manifest-0.json",
+      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/shadow-refresh/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/manifest-1.json",
+      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/shadow-refresh/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/old-manifest-0.json",
+      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/shadow-refresh/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/old-manifest-1.json",
+      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/vrr-clock/manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/vrr-clock/manifest-0.json",
+      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/vrr-clock/manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/vrr-clock/manifest-1.json",
+      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/vrr-clock/old-manifest-0.json",
+      "destination": "tools/boot/manual-stack/revisions/vrr-clock/old-manifest-0.json",
+      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
+    },
+    {
+      "source": "boot-test/manual-stack/revisions/vrr-clock/old-manifest-1.json",
+      "destination": "tools/boot/manual-stack/revisions/vrr-clock/old-manifest-1.json",
+      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
+    },
+    {
+      "source": "boot-test/manual-stack/runtime/bin/switch-test",
+      "destination": "tools/boot/manual-stack/runtime/bin/switch-test",
+      "sha256": "e74b3db0867702a728878aa0709ea831f23067d95c82bdf7c2a5b9936327f563"
+    },
+    {
+      "source": "boot-test/manual-stack/runtime/manifest.json",
+      "destination": "tools/boot/manual-stack/runtime/manifest.json",
+      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
+    },
+    {
+      "source": "boot-test/manual-stack/runtime/session",
+      "destination": "tools/boot/manual-stack/runtime/session",
+      "sha256": "3209b7e5c64f05c99cc3f017a7f045c847781ad4286ecf82c916b0b96e201dd3"
+    },
+    {
+      "source": "boot-test/manual-stack/runtime/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/runtime/stack-manifest.json",
+      "sha256": "34554df9bc3fd23abf60a2fbd7b5cd70177cc123d57787d6b6804f40b7214bd6"
+    },
+    {
+      "source": "boot-test/manual-stack/stack-manifest.json",
+      "destination": "tools/boot/manual-stack/stack-manifest.json",
+      "sha256": "34554df9bc3fd23abf60a2fbd7b5cd70177cc123d57787d6b6804f40b7214bd6"
+    },
+    {
+      "source": "boot-test/manual-stack/update-route-read-retry.py",
+      "destination": "tools/boot/manual-stack/update-route-read-retry.py",
+      "sha256": "30a872ae2431091b91f5a458ca6a238ea93b70d82298aa566ad16093fdc6d48b"
+    },
+    {
+      "source": "boot-test/manual-stack/update-visible-recovery.py",
+      "destination": "tools/boot/manual-stack/update-visible-recovery.py",
+      "sha256": "5a62de68715c1bdc8b3b5280d33b90900ef74af97358fe6dac9988952a5def9a"
+    },
+    {
+      "source": "boot-test/mkinitcpio.conf",
+      "destination": "tools/boot/mkinitcpio.conf",
+      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
+    },
+    {
+      "source": "boot-test/observe-boot.py",
+      "destination": "tools/boot/observe-boot.py",
+      "sha256": "167a1b801c9d8610766d1344c7afb08c429c7760a5a350ae7393bdd6a8373fdb"
+    },
+    {
+      "source": "boot-test/panel-pairing/README.md",
+      "destination": "tools/boot/panel-pairing/README.md",
+      "sha256": "47256ffe5853eeadee18288771b4b47342b38b516b083856f9cd1ab536f0f4db"
+    },
+    {
+      "source": "boot-test/panel-pairing/build-image.py",
+      "destination": "tools/boot/panel-pairing/build-image.py",
+      "sha256": "7e8a007bd57c929160f2f9c766dd9e2a1c0ec253237944959f80ee5e04db29ed"
+    },
+    {
+      "source": "boot-test/panel-pairing/image-manifest.json",
+      "destination": "tools/boot/panel-pairing/image-manifest.json",
+      "sha256": "e8f32f654ab93f97c35646a2d0e749e45780aed6fd5d4eff5abf1638c3d1c53b"
+    },
+    {
+      "source": "boot-test/panel-pairing/install-entry.py",
+      "destination": "tools/boot/panel-pairing/install-entry.py",
+      "sha256": "e86549b2552caec42848f40cd6a63bd98ab0d439e78a92e640e15741194e1b50"
+    },
+    {
+      "source": "boot-test/panel-pairing/mkinitcpio.conf",
+      "destination": "tools/boot/panel-pairing/mkinitcpio.conf",
+      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
+    },
+    {
+      "source": "boot-test/panel-pairing/module-tree-manifest.json",
+      "destination": "tools/boot/panel-pairing/module-tree-manifest.json",
+      "sha256": "08169bc815d2d0117d7ef616e2b53b8754129047e91889f39f9baa30dc3fa3d6"
+    },
+    {
+      "source": "boot-test/panel-pairing/observe-boot.py",
+      "destination": "tools/boot/panel-pairing/observe-boot.py",
+      "sha256": "13b18fca7d8a6d1d138013c21fce97026323083c2517d5a7fa55c763f56da3a4"
+    },
+    {
+      "source": "boot-test/panel-pairing/repair-modules.py",
+      "destination": "tools/boot/panel-pairing/repair-modules.py",
+      "sha256": "915a2d344739cca2985999e8477ac3ff6f7c3745401f6598f572b8678d51acd4"
+    },
+    {
+      "source": "boot-test/panel-pairing/verify-image.py",
+      "destination": "tools/boot/panel-pairing/verify-image.py",
+      "sha256": "7964f8857b1376bc97c58da6033dadcef54938c8754490eb7259614421bee4dc"
+    },
+    {
+      "source": "boot-test/test-grub-cleanup.py",
+      "destination": "tools/boot/test-grub-cleanup.py",
+      "sha256": "3847f6cf14eaf0d9d1b2a96bb5423d1dc4a5ca1f544f50d699913832ea772fef"
+    },
+    {
+      "source": "boot-test/verify-image.py",
+      "destination": "tools/boot/verify-image.py",
+      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
+    },
+    {
+      "source": "release/README.md",
+      "destination": "components/packaging/README.md",
+      "sha256": "beaa48731e0b3717bbf6a9076083cf4c2b9fe5e90fec4a78a6e1a77652103f2c"
+    },
+    {
+      "source": "release/binary_patch.py",
+      "destination": "components/packaging/binary_patch.py",
+      "sha256": "52b6247ae665a2d8a7ae07f1deec657b342f7aa309e0ed3586cfa856b908579f"
+    },
+    {
+      "source": "release/build.py",
+      "destination": "components/packaging/build.py",
+      "sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
+    },
+    {
+      "source": "release/install.sh",
+      "destination": "components/packaging/install.sh",
+      "sha256": "f0f5d1e41229c919cc3ec1f24e52e5e643f7c8500784c16a678725c954c7bbb0"
+    },
+    {
+      "source": "release/installer.py",
+      "destination": "components/packaging/installer.py",
+      "sha256": "1411604f268d28486b2fda01de80eadbc0570627fdfcabc2f6087fce8d141624"
+    },
+    {
+      "source": "release/integrate.py",
+      "destination": "components/packaging/integrate.py",
+      "sha256": "0c8f4a1dee314b3bde9a297415b883c1bbac0a78c0ebafcfd384d53455cccf79"
+    },
+    {
+      "source": "release/integration/optimus-build.conf",
+      "destination": "components/packaging/integration/optimus-build.conf",
+      "sha256": "a22153cdfa6f02b2b31df9a2e73654ff81bc3f08a43b251d536ecbb4a072b73f"
+    },
+    {
+      "source": "release/integration/optimus-rebuild.service",
+      "destination": "components/packaging/integration/optimus-rebuild.service",
+      "sha256": "5a2856be5caeee914430a973197ca0070239463ede15a971a4e32c0209500e33"
+    },
+    {
+      "source": "release/launcher.py",
+      "destination": "components/packaging/launcher.py",
+      "sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
+    },
+    {
+      "source": "release/platform_boot.py",
+      "destination": "components/packaging/platform_boot.py",
+      "sha256": "794e110893ff01eaa9f51bf7a1e383bac0658ea18d2cd27a9e3893ce907600ed"
+    },
+    {
+      "source": "release/policy_launcher.py",
+      "destination": "components/packaging/policy_launcher.py",
+      "sha256": "5509cd1052a1c3a1bd1d263a3a91ea9e2f278f3441a3d484bdf4bef86ba042e4"
+    },
+    {
+      "source": "release/session.py",
+      "destination": "components/packaging/session.py",
+      "sha256": "3185138239d69232ea8b9cd21e9f5a12c7f5b9478666f1e02b2d9b5e73d26efb"
+    },
+    {
+      "source": "release/test_release.py",
+      "destination": "components/packaging/test_release.py",
+      "sha256": "86e993f3577a285a597ebb21138aa909bbbad8f241b1562433a1a606f17a45b7"
+    },
+    {
+      "source": "release/updates.py",
+      "destination": "components/packaging/updates.py",
+      "sha256": "21ad10509f5c05e6e301824a866add8915c8ef474d2d933b468b036f2ba3f7dd"
+    },
+    {
+      "source": "tools/noctalia-panel/launch.py",
+      "destination": "components/shells/noctalia/launch.py",
+      "sha256": "e6c2b09e3d84a9b1c0dd1637f6284eb0fd461fcf9c15f82ee1f017e1e0427dc1"
+    },
+    {
+      "source": "tools/noctalia-panel/restart-after-exit.py",
+      "destination": "components/shells/noctalia/restart-after-exit.py",
+      "sha256": "712e949f97b9b862412830f832b84d8b8ff558cdc446e6268cea16dd75345b4b"
+    },
+    {
+      "source": "switch-helper-update/shell-migration.py",
+      "destination": "history/integration/switch-helper-update/shell-migration.py",
+      "sha256": "c59a41ffc18b98b6a41e519ac6747108b985c02a3dc74d8ba56e55efd7203e00"
+    },
+    {
+      "source": "switch-helper-update/switch-test",
+      "destination": "history/integration/switch-helper-update/switch-test",
+      "sha256": "6125199bf068f567921523e39ec4d2e4fcddb48ac2ead3458bcd755990fc5a55"
+    },
+    {
+      "source": "switch-helper-update/update.py",
+      "destination": "history/integration/switch-helper-update/update.py",
+      "sha256": "854c735aceb31b5fa66cee0018634faaad29c7538c4bc04101780f4655e6b34d"
+    },
+    {
+      "source": "tools/native-client-probe/README.md",
+      "destination": "tools/performance/native-client-probe/README.md",
+      "sha256": "d60cb10cb3f8b26312b2482d81e245f8552cdb90188704ffd04bc18fdcb8ac0e"
+    },
+    {
+      "source": "tools/native-client-probe/benchmark-idle-overview.py",
+      "destination": "tools/performance/native-client-probe/benchmark-idle-overview.py",
+      "sha256": "e1e06383580b040f087bf4c2618ff04abad9aac3540e53a3144c5298669d7856"
+    },
+    {
+      "source": "tools/native-client-probe/benchmark-overview.py",
+      "destination": "tools/performance/native-client-probe/benchmark-overview.py",
+      "sha256": "5c82475ba5f557f281b5e1e2e0fc95d839ad111683c110b8665cabba1f8d5059"
+    },
+    {
+      "source": "tools/native-client-probe/capture-client.py",
+      "destination": "tools/performance/native-client-probe/capture-client.py",
+      "sha256": "1a83319ec676cdbb88e0d4f96374a3680bf227a8864072c0c5c3d45b0b7e60cc"
+    },
+    {
+      "source": "tools/native-client-probe/collect-timings.py",
+      "destination": "tools/performance/native-client-probe/collect-timings.py",
+      "sha256": "20f5db9a11eb54da5021363fe57bbe5d600f5b6499e8e0aa22676f89d5fef6f0"
+    },
+    {
+      "source": "tools/native-client-probe/drm-refresh.c",
+      "destination": "tools/performance/native-client-probe/drm-refresh.c",
+      "sha256": "20c3d7f050b38d2f5c1e495a02eceff5d2ccd2f06bfdd754a3cbe69f14d60b9e"
+    },
+    {
+      "source": "tools/native-client-probe/probe.c",
+      "destination": "tools/performance/native-client-probe/probe.c",
+      "sha256": "de0715dd18da8388473d4af1a2b38174d8e32869d89956afa3621940c1f9193c"
+    },
+    {
+      "source": "tools/native-client-probe/profile-overview-waits.py",
+      "destination": "tools/performance/native-client-probe/profile-overview-waits.py",
+      "sha256": "26d8d375f751e3ec563f14e2e30665573f4f10acf5ed8efc15a5171ffd795af8"
+    },
+    {
+      "source": "nvidia-driver-work/src/common/unix/common/inc/nv_dpy_id.h",
+      "destination": "components/drivers/nvidia/overrides/src/common/unix/common/inc/nv_dpy_id.h",
+      "sha256": "45a98476f76163adc1a7bb3d9c6ffe63efac83dda4cc7675ba3e85bc33544941"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/common/inc/nv_dpy_id.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/common/inc/nv_dpy_id.h",
+      "sha256": "45a98476f76163adc1a7bb3d9c6ffe63efac83dda4cc7675ba3e85bc33544941"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/kapi/interface/nvkms-kapi.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/interface/nvkms-kapi.h",
+      "sha256": "e0aef196c08d60505384b1da8d4229955c478873bc158b9d0e7a657b4d3c2030"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/common/inc/nvkms-kapi.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/common/inc/nvkms-kapi.h",
+      "sha256": "e0aef196c08d60505384b1da8d4229955c478873bc158b9d0e7a657b4d3c2030"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h",
+      "sha256": "0da169fb99ac8546f468477159ebf9420dc7ffc9d9d1ba013621d8eb2e5a9d44"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/kapi/src/nvkms-kapi.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/src/nvkms-kapi.c",
+      "sha256": "6229a7addee1f3ee291c7387c0ac049a6c57aaf5894d8f5edfcb514e1507b257"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c",
+      "sha256": "fa175ff4ac62e3c7619644cf9230330900e7af5ba4a4068e70814d073cf24dc3"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/kapi/src/nvkms-kapi-version.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/src/nvkms-kapi-version.c",
+      "sha256": "55adcd3c6c61108bece09a1042999e848beb92baa3c9f40b52c444f5da812d7b"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/srcs.mk",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/srcs.mk",
+      "sha256": "1fc9b8cd8d12c8228d243dead7e1c40eb3548f527f79e2f0efccbdb15aa8cc15"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm.c",
+      "sha256": "2faf0ef44cbcc741ed4919de2dda6159578e6ec19443b634598ffcf1d26b282a"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-encoder.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-encoder.c",
+      "sha256": "cd08f6bb48a977496db70a3c3f493bf45f0a659c5db80768bb45000a6925deb5"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/query.c",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/query.c",
+      "sha256": "044c6c620d403fa65660591a2233d9842f29f282b77ebd7a39d19d25d5a6f492"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/run.py",
+      "sha256": "dd2a73883f5ea7f9680818a7782e50ac621ca0087c90bc11cd87e7e2905dbf4e"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/README.md",
+      "sha256": "225855ec8c8c4c8d27e40ce9abf6f0a1cc5cbaaac27f68c860dd8e09ae79b97c"
+    },
+    {
+      "source": "nvidia-driver-work/DISPLAY-MUX-RFC.md",
+      "destination": "components/drivers/nvidia/overrides/DISPLAY-MUX-RFC.md",
+      "sha256": "d927d2bd1155bca0e795c313f459f085f8a083af07d1cfb891a01128b520a458"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia/nv-acpi.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia/nv-acpi.c",
+      "sha256": "1aa996f4fc6575da577a490f7b55e4b4294690de89c182ba7e69839b493ef4ad"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/common/inc/nv.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/common/inc/nv.h",
+      "sha256": "47fb0bca92c746e407853701c9461e72f2886911f9ff161e340f7ca3aefb3448"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia/arch/nvalloc/unix/include/nv.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia/arch/nvalloc/unix/include/nv.h",
+      "sha256": "1aa14f18d3071e3deb3796d7cf147e8a01e2e36e04ce6f751075b81fd1a872b9"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia/arch/nvalloc/unix/src/os.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia/arch/nvalloc/unix/src/os.c",
+      "sha256": "2465fa49dd91ce808091d8d7e65f31a71ce161b30f35bd24cec116ceb69a4607"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/src/nvkms-rm.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/src/nvkms-rm.c",
+      "sha256": "107a3ce658621f69834e6abc55820be237e28449251cbb319ff985194de72d2f"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/include/nvkms-mux-discovery.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/include/nvkms-mux-discovery.h",
+      "sha256": "3492bc102ffdf3122f8de648b2a8c4c666a999f9d7e2ca3e0b5bea96c8a9b9f4"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/src/nvkms-mux-discovery.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/src/nvkms-mux-discovery.c",
+      "sha256": "f48328fa30c02d4709ec2be52744cae56c4ce9142e0e90b779d51fb25f52e909"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-ddc/harness.c",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-ddc/harness.c",
+      "sha256": "c0575a507e2ed80734f99eca210d9c024125735ce522a33dd54c8908f8d5a3b0"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-ddc/bridge.c",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-ddc/bridge.c",
+      "sha256": "00a85ad540cbf93fb7556c3e72fb7e934eccf05e738d0aaae824ee0db4d3b131"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-ddc/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-ddc/run.py",
+      "sha256": "282445ee82b9574f026d9a3a780e3f2ef0660c2e948d34ca44c7e4e2fb4dfac5"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-ddc/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-ddc/README.md",
+      "sha256": "8787ae2bd88fa92888edeff14fd52d8eca47f9f5538b66e3d126b51ed8a33c48"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-dod/harness.c",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-dod/harness.c",
+      "sha256": "18df5709f7888deb64f7f15695fcaa374827c3ba7b2ddeb3056d36fbd7a41bfd"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-dod/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-dod/run.py",
+      "sha256": "bcd2d532f12e62041af7cba35ba880dd1baf8d6e6a0a0a04a52f64b760548eb7"
+    },
+    {
+      "source": "nvidia-driver-work/tests/acpi-dod/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/acpi-dod/README.md",
+      "sha256": "5613963e3e2eeb44bf5316b39037ff6fa35b0cef8ac366700e37ae9b8d59b2fb"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/mapping.c",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/mapping.c",
+      "sha256": "f4e0ac980ae87a61fec4b1db27242224fd1249f8c792e54f444b7309a994eff2"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/transport.c",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/transport.c",
+      "sha256": "766f8f3bd0ac262aa24bcb882ed1aa2814f571dc5f84ea277c0b1b8c5e9f0380"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/run.py",
+      "sha256": "94a902e0d25bd0af79eaca04b0fce67bed85758ea0c8dbb50c925855d55c8994"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/README.md",
+      "sha256": "2a0dcd724e69014b5b49b72a79c9b5221ba1fc5e53d7fec3014b9c4006760f51"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/eligibility.c",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/eligibility.c",
+      "sha256": "316d39d88697a14e70edfff392ce682a92527c2edd1f4923a176c68abf07f08d"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/eligibility.py",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/eligibility.py",
+      "sha256": "c97341e1e2118dd0d0e349b866e9180b5058d76d404f99900ea0deecd1f76e05"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/switch-failure.c",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/switch-failure.c",
+      "sha256": "33e699369fc0a742faa1adf6d42a329ea9d5201a3ac1ee030ea1d1f240be97d5"
+    },
+    {
+      "source": "nvidia-driver-work/tests/mux-discovery/switch-failure.py",
+      "destination": "components/drivers/nvidia/overrides/tests/mux-discovery/switch-failure.py",
+      "sha256": "16dfe1d11b47327a82ab7d1b2ded1bd1810820dbfd1daa5a023d543e8ce5ab95"
+    },
+    {
+      "source": "nvidia-driver-work/tests/kapi-device/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/kapi-device/README.md",
+      "sha256": "d22084a37c308b1f2d0f6fe9b35a15d0958edf6f0bb4575ae898ec239e92f5e9"
+    },
+    {
+      "source": "nvidia-driver-work/tests/kapi-device/allocation.c",
+      "destination": "components/drivers/nvidia/overrides/tests/kapi-device/allocation.c",
+      "sha256": "0fe817afeaf299ddc3a58edbadbcf6607bc862b5a0562f6afa251ba3585b6f29"
+    },
+    {
+      "source": "nvidia-driver-work/tests/kapi-device/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/kapi-device/run.py",
+      "sha256": "6dd2ece7bdb938515c70fd2f8fec6d40c3e133de70800c0db4676785aa566071"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-drv.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-drv.c",
+      "sha256": "b4c088e9c5626511ce5337108cc9fc7a681d636ee8223a1480d2f2e327e366fc"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-handoff.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-handoff.h",
+      "sha256": "cc7c06c3bc051462b148b5cd5a2d75f2f005a5697f742b6d89fa449ec5f4bfa4"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-priv.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-priv.h",
+      "sha256": "66b38283cb803eec6e560db7af5b9ae36e991b7acba227e90920a585b7fa3a4e"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/common/inc/nv-proto.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/common/inc/nv-proto.h",
+      "sha256": "13e9f89b6afaaa9cf6f14c840870f051636b70a09ac2f80d0faa44a5b9d12827"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/common/inc/nv-modeset-interface.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/common/inc/nv-modeset-interface.h",
+      "sha256": "66a1afdd677117bf0683184d241f2da173c8ca26a25c6d1671dd13bbdd4455ec"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia/nv-modeset-interface.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia/nv-modeset-interface.c",
+      "sha256": "9928653c81d5097723639b44f7d1455c7e3b455f256c91e4ba5284fd8f236c67"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia/nv.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia/nv.c",
+      "sha256": "389ae5fe3a79865ad2ced5d862bf8c6a6df4291daee3b84464a6e26c36ec063e"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-modeset/nvidia-modeset-linux.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-modeset/nvidia-modeset-linux.c",
+      "sha256": "594da667b8176db18a090788644d646f4ef4ef54e45adb90990a0580aac30f27"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-modeset/nvkms.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-modeset/nvkms.h",
+      "sha256": "78000620a0e4793953e8964ba536a0ac1289779c7298548080f7d1f3e0b2c670"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/os-interface/include/nvkms.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/os-interface/include/nvkms.h",
+      "sha256": "78000620a0e4793953e8964ba536a0ac1289779c7298548080f7d1f3e0b2c670"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-drv.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-drv.h",
+      "sha256": "7dd380c93c42699b51ad0624b6980b11d3fb7d1ef9a86ddbf8fe75d72b3b1e60"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/exports_link_command.txt",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/exports_link_command.txt",
+      "sha256": "46e6f2191477710672f99e915e5b85aeaff4a0827409840121df464af758d9e6"
+    },
+    {
+      "source": "nvidia-driver-work/tests/suspend-preflight/run.py",
+      "destination": "components/drivers/nvidia/overrides/tests/suspend-preflight/run.py",
+      "sha256": "4e75f783bdfd8185663f811fbc7f385c5cc2f8df9779660e8f3e66d7546903ed"
+    },
+    {
+      "source": "nvidia-driver-work/tests/suspend-preflight/README.md",
+      "destination": "components/drivers/nvidia/overrides/tests/suspend-preflight/README.md",
+      "sha256": "b8752685c79f05d493f28cb483f3c99cb152208f4c6db5f410c0ea6aa414e5d2"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/src/nvkms.c",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/src/nvkms.c",
+      "sha256": "eb3777c513991dbecd079422b0ea6e511ba46ecaf3d8105152061c23a2518225"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/include/nvkms-rm.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/include/nvkms-rm.h",
+      "sha256": "9fde0d2c60b43f1812782f1b7ca0459d7d5be8f9d59f120c187cfd7dd980b783"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
+      "sha256": "2b28c29bd40dbf93e130d8f8399b062d4a4192379acb64580c9e71ce331f98dd"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-modeset.h",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-modeset.h",
+      "sha256": "d970fd0d0450911f06f9104b4a80e70b722ac194f4e09fb882604c4de26d6856"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/submit.py",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/submit.py",
+      "sha256": "06b7dd1c9bdfaa8d47db2d155e8e640109fcc0592826a57dccb59e3164809c95"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/include/nvkms-mux-aux.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/include/nvkms-mux-aux.h",
+      "sha256": "0ddfb7c71a0ff24013f2f9948dd6e70162247591eba21c6653de2a06c4994bc7"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/include/nvkms-types.h",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/include/nvkms-types.h",
+      "sha256": "d8182e2cb61bf84959e56bdb2dd1c4df77153093571d9848c6da9efc6d83fac0"
+    },
+    {
+      "source": "nvidia-driver-work/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp",
+      "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp",
+      "sha256": "11d2d5181f5f33ca267d6e9a1fd6fa13a2eb12384d64aebcd8a4929288968f31"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/aux.py",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/aux.py",
+      "sha256": "dff56f44c13ecd9beb412e4d364dc2e0705f2b679220dcb1ee48e4570688e0cd"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/phase.py",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/phase.py",
+      "sha256": "35f04af32ed40e8f41e29b0a4343b33d04d87fb6ea9e1050e13a27547f0162cd"
+    },
+    {
+      "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-crtc.c",
+      "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-crtc.c",
+      "sha256": "283a458bad6c1ae70b1c7976698515b4e6234f2a492926f21bf6d6386e6d6850"
+    },
+    {
+      "source": "nvidia-driver-work/tests/display-mux/source-power.py",
+      "destination": "components/drivers/nvidia/overrides/tests/display-mux/source-power.py",
+      "sha256": "f103d658d6773f70a863d0d90df70c113b2d2e101e049280e5897e35211f8179"
+    },
+    {
+      "source": "nvidia-driver-work/COPYING",
+      "destination": "components/drivers/nvidia/COPYING",
+      "sha256": "d8e96d29bc323000e7ba56102d77c88226a7a3d0d94e2081cb4b071ae9de4a06"
+    },
+    {
+      "source": "nvidia-driver-work/README.md",
+      "destination": "components/drivers/nvidia/README.md",
+      "sha256": "adb1d8f1cd024aa36f8b1dc85690b12b7d31d2cf0da87443c61b9966039bf170"
+    },
+    {
+      "source": "stock-i915-port/i915_drv.h",
+      "destination": "components/drivers/i915/overrides/i915_drv.h",
+      "sha256": "ff697f1f5816a9662dc1104060fd35c9bfa0718940bcde98e52ddd7091d9ecef"
+    },
+    {
+      "source": "stock-i915-port/Makefile",
+      "destination": "components/drivers/i915/overrides/Makefile",
+      "sha256": "d29da52fd14812069b650051a242edbb174870f629ad4093c21ea0dbe3d7f58f"
+    },
+    {
+      "source": "stock-i915-port/registry.h",
+      "destination": "components/drivers/i915/overrides/registry.h",
+      "sha256": "277561e8f32501c497f87af9d0c82c2fcd9b925c9bbc1533546cce6118b61fe0"
+    },
+    {
+      "source": "stock-i915-port/i915_driver.c",
+      "destination": "components/drivers/i915/overrides/i915_driver.c",
+      "sha256": "f220bb4900637be1e35b8896cf1ae1685ffd8cb8511bcae1ccaea6cae6133891"
+    },
+    {
+      "source": "stock-i915-port/optimux-stock-compat.h",
+      "destination": "components/drivers/i915/overrides/optimux-stock-compat.h",
+      "sha256": "fa77752bbbab8ded25a993e005fef97399751252d4e091c73beafe9672312e5f"
+    },
+    {
+      "source": "stock-i915-port/authority.h",
+      "destination": "components/drivers/i915/overrides/authority.h",
+      "sha256": "c26945c5b5cffbd5eaf12eb1a336cbb6f85c951e2cc433d6d469d74912a2dbc7"
+    },
+    {
+      "source": "stock-i915-port/i915_handoff.h",
+      "destination": "components/drivers/i915/overrides/i915_handoff.h",
+      "sha256": "d7cf1c7c673ea983e31b52e8d2251efff0035b34f1494e6a84a11cfe4bcbbddf"
+    },
+    {
+      "source": "stock-i915-port/i915_handoff.c",
+      "destination": "components/drivers/i915/overrides/i915_handoff.c",
+      "sha256": "0a2286996b004dc1ac8c2ef50eb41619857ba649ba7b4c0df609a7697b708533"
+    },
+    {
+      "source": "stock-i915-port/display/intel_ddi.c",
+      "destination": "components/drivers/i915/overrides/display/intel_ddi.c",
+      "sha256": "f4158d43db257f3e5d74ea7a1b50fdd5208d9516850eb4c5ab381e26817bba27"
+    },
+    {
+      "source": "stock-i915-port/display/intel_display.c",
+      "destination": "components/drivers/i915/overrides/display/intel_display.c",
+      "sha256": "644a346c0ab8a3079f6c0965ff50c5467d25508ea46215629d64ffb2062cc6c6"
+    },
+    {
+      "source": "stock-i915-port/display/intel_atomic.c",
+      "destination": "components/drivers/i915/overrides/display/intel_atomic.c",
+      "sha256": "b1afebe3d80025d67884274b96a68209ef0c2d45881ff2df139d613c6b6f0b81"
+    },
+    {
+      "source": "stock-i915-port/display/intel_psr.c",
+      "destination": "components/drivers/i915/overrides/display/intel_psr.c",
+      "sha256": "5af2b22ec82140402d59bcbf6b84346757de4d9b833dd3b94f8fe2b9feccb44e"
+    },
+    {
+      "source": "stock-i915-port/display/intel_dp_aux.c",
+      "destination": "components/drivers/i915/overrides/display/intel_dp_aux.c",
+      "sha256": "1de0c7a8daaf8d56ea809d6074b0a9624fb73786c872a7e6567b0a4f3971b7bd"
+    },
+    {
+      "source": "stock-i915-port/display/intel_display.h",
+      "destination": "components/drivers/i915/overrides/display/intel_display.h",
+      "sha256": "a34c4791da3df6ec5eb15eb03340c28230974f61d977e088fc9ebe9a8fe36884"
+    },
+    {
+      "source": "stock-i915-port/display/intel_display_types.h",
+      "destination": "components/drivers/i915/overrides/display/intel_display_types.h",
+      "sha256": "5459ff433f430f528ffbfb05f5d5cdc5f1b871ac494c88f5ce9f6692b22aeffe"
+    },
+    {
+      "source": "stock-i915-port/display/intel_psr.h",
+      "destination": "components/drivers/i915/overrides/display/intel_psr.h",
+      "sha256": "023969b93809d6519851db7f3fa4a6d1647505f51ef0797327e35f4b39a340c1"
+    },
+    {
+      "source": "AGENTS.md",
+      "destination": "docs/research/AGENTS.md",
+      "sha256": "fdb24ad6ab6c55de6c69ea6d7beee944fee8007ef8445ca6cc032fe1cf5b5028"
+    },
+    {
+      "source": "COMPONENTS.md",
+      "destination": "docs/research/COMPONENTS.md",
+      "sha256": "4a06125071db869773fdea23e9386e34fbdb55bded1e39669ad4b48dc84e7476"
+    },
+    {
+      "source": "CURRENT_STATE.md",
+      "destination": "docs/research/CURRENT_STATE.md",
+      "sha256": "3d9111f94069d3ea27c6055d2eadbfd2686fe4f4064e38bc01859ebecb676e6a"
+    },
+    {
+      "source": "advanced-optimus-wayland-niri.md",
+      "destination": "docs/research/advanced-optimus-wayland-niri.md",
+      "sha256": "feab92de3d0ce1876a4b77bad1d767b9811a91f1204e1581d918862bcdc32add"
+    },
+    {
+      "source": "driver-handoff-contract-rfc.md",
+      "destination": "docs/research/driver-handoff-contract-rfc.md",
+      "sha256": "8c887f622a12fa098e68684ae22595002ecad1d5a211d033ce1e01e386bde9da"
+    },
+    {
+      "source": "implementation-progress.md",
+      "destination": "docs/research/implementation-progress.md",
+      "sha256": "ecfdf69a804e186526803e60416d0ff871fe4dc832812ececdc1d87a1a42cb4c"
+    },
+    {
+      "source": "platform-acpi-findings.md",
+      "destination": "docs/research/platform-acpi-findings.md",
+      "sha256": "baae15ffc02d275365d5be42cacfbf34df0b2b1ced6fff766dff51dc2c482fec"
+    },
+    {
+      "source": "test-and-error-handling-spec.md",
+      "destination": "docs/research/test-and-error-handling-spec.md",
+      "sha256": "a9dba13e1f288801da8cadc4d90e0a5574d07a636ed457e0d8d8386bd16367b1"
+    },
+    {
+      "source": "upstream-implementation-plan.md",
+      "destination": "docs/research/upstream-implementation-plan.md",
+      "sha256": "f84deb567df743724374506d182a9e9326dee101885c210f908106807bab2858"
+    },
+    {
+      "source": "upstream-status-and-file-plan.md",
+      "destination": "docs/research/upstream-status-and-file-plan.md",
+      "sha256": "882adee800f6890fffb6803daa8f64be09388055eea3942a368f2cb3de196b1c"
+    },
+    {
+      "source": "test-cases.csv",
+      "destination": "docs/research/test-cases.csv",
+      "sha256": "6d2ca8d6690c19df3dd26c6cf45c307611451d08afab60a8b2b8afd094455ff7"
+    },
+    {
+      "source": "tools/capture-gbm-trace.c",
+      "destination": "tools/diagnostics/capture-gbm-trace.c",
+      "sha256": "f9b9ae455249cf399c070185aeb3a82d3d55d533c5545b8b475034602dc92747"
+    },
+    {
+      "source": "tools/rm-display-probe.c",
+      "destination": "tools/diagnostics/rm-display-probe.c",
+      "sha256": "9fd20d344c38ecb06ae2f721eab06229bf04131623f2aeba2667c4e755d06192"
+    },
+    {
+      "source": "tools/rm-display-probe.md",
+      "destination": "tools/diagnostics/rm-display-probe.md",
+      "sha256": "d735ac6a79bce25bec7e7a8dcce2103a6036dc471371046dce70da62fe0651b2"
+    },
+    {
+      "source": "upstream-fixes/nvkms-allocation-cleanup/tests/kapi-device/README.md",
+      "destination": "tests/upstream/nvkms-allocation/README.md",
+      "sha256": "09c5a8963edee0adf0f7236f1801ecf246f113e3bcd942489aec0c7075018dcd"
+    },
+    {
+      "source": "upstream-fixes/nvkms-allocation-cleanup/tests/kapi-device/allocation.c",
+      "destination": "tests/upstream/nvkms-allocation/allocation.c",
+      "sha256": "f0fb48763d53ec765af1786f868f9e1e2ae88db913fbf9c789b3a8608cdb7f92"
+    },
+    {
+      "source": "upstream-fixes/nvkms-allocation-cleanup/tests/kapi-device/run.py",
+      "destination": "tests/upstream/nvkms-allocation/run.py",
+      "sha256": "4f1a884f3b87ed2fb1c6e9b1249b7f49adc49c26d303f2380c0b207f892611c2"
+    }
+  ],
+  "excluded": [
+    "compiled binaries and objects",
+    "downloaded upstream trees",
+    "GPU/ACPI firmware dumps",
+    "runtime logs and screenshots",
+    "local credentials"
+  ]
+}
