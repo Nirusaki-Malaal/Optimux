@@ -1,0 +1,282 @@
+diff --git a/src/backend/renderer/gles/mod.rs b/src/backend/renderer/gles/mod.rs
+index 913239b6..5654fc69 100644
+--- a/src/backend/renderer/gles/mod.rs
++++ b/src/backend/renderer/gles/mod.rs
+@@ -398,6 +398,7 @@ pub struct GlesRenderer {
+     gl_version: GlVersion,
+     pub(crate) extensions: Vec<String>,
+     is_software: bool,
++    check_intel_dmabuf_layout: bool,
+     capabilities: Vec<Capability>,
+ 
+     // shaders
+@@ -633,7 +634,7 @@ impl GlesRenderer {
+             return Err(err);
+         };
+ 
+-        let (gl, gl_version, exts, capabilities, gl_debug_span) = {
++        let (gl, gl_version, exts, capabilities, gl_debug_span, check_intel_dmabuf_layout) = {
+             let gl = ffi::Gles2::load_with(|s| crate::backend::egl::get_proc_address(s) as *const _);
+             let ext_ptr = gl.GetString(ffi::EXTENSIONS) as *const c_char;
+             if ext_ptr.is_null() {
+@@ -651,10 +652,11 @@ impl GlesRenderer {
+                 "GL Version: {:?}",
+                 CStr::from_ptr(gl.GetString(ffi::VERSION) as *const c_char)
+             );
+-            info!(
+-                "GL Vendor: {:?}",
+-                CStr::from_ptr(gl.GetString(ffi::VENDOR) as *const c_char)
+-            );
++            let vendor = CStr::from_ptr(gl.GetString(ffi::VENDOR) as *const c_char);
++            info!("GL Vendor: {:?}", vendor);
++            let check_intel_dmabuf_layout =
++                std::env::var_os("OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY").is_some()
++                    && vendor.to_bytes().windows(6).any(|bytes| bytes == b"NVIDIA");
+             info!(
+                 "GL Renderer: {:?}",
+                 CStr::from_ptr(gl.GetString(ffi::RENDERER) as *const c_char)
+@@ -688,7 +690,7 @@ impl GlesRenderer {
+                 None
+             };
+ 
+-            (gl, gl_version, exts, requested_capabilities, gl_debug_span)
++            (gl, gl_version, exts, requested_capabilities, gl_debug_span, check_intel_dmabuf_layout)
+         };
+ 
+         let gles_cleanup = context.user_data().get_or_insert_threadsafe(GlesCleanup::default);
+@@ -737,6 +739,7 @@ impl GlesRenderer {
+ 
+             extensions: exts,
+             is_software,
++            check_intel_dmabuf_layout,
+             gl_version,
+             capabilities,
+ 
+@@ -1283,6 +1286,26 @@ impl ImportDma for GlesRenderer {
+         _damage: Option<&[Rectangle<i32, BufferCoord>]>,
+     ) -> Result<GlesTexture, GlesError> {
+         use crate::backend::allocator::Buffer;
++        // A current-commit MultiRenderer copy may already be available for
++        // raw GLES effect/snapshot users. It has no foreign EGL image.
++        if let Some(texture) = self.existing_dmabuf_texture(buffer)? {
++            return Ok(texture);
++        }
++        // The isolated 620.70.06 manual-test runtime reproduces row shearing
++        // when NVIDIA imports some Intel DMA-BUF layouts. Use the source
++        // renderer and transfer path for those layouts.
++        if self.check_intel_dmabuf_layout {
++            use std::os::fd::AsRawFd;
++            let needs_transfer = buffer.format().modifier != crate::backend::allocator::Modifier::Linear
++                || buffer.strides().any(|stride| stride % 256 != 0);
++            if needs_transfer && buffer.handles().any(|fd| {
++                std::fs::read_to_string(format!("/proc/self/fdinfo/{}", fd.as_raw_fd()))
++                    .is_ok_and(|info| info.lines().any(|line| line.strip_prefix("exp_name:")
++                        .is_some_and(|name| matches!(name.trim(), "i915" | "xe"))))
++            }) {
++                return Err(GlesError::UnsupportedPixelLayout);
++            }
++        }
+         if !self.extensions.iter().any(|ext| ext == "GL_OES_EGL_image") {
+             return Err(GlesError::GLExtensionNotSupported(&["GL_OES_EGL_image"]));
+         }
+@@ -1337,6 +1360,12 @@ impl ImportDma for GlesRenderer {
+ impl ImportDmaWl for GlesRenderer {}
+ 
+ impl GlesRenderer {
++    /// Share a destination-local copy produced for the current client commit.
++    /// The caller must refresh it before rendering effects after each commit.
++    pub fn cache_dmabuf_copy(&mut self, buffer: &Dmabuf, texture: GlesTexture) {
++        self.dmabuf_cache.insert(buffer.weak(), texture);
++    }
++
+     #[profiling::function]
+     fn existing_dmabuf_texture(&self, buffer: &Dmabuf) -> Result<Option<GlesTexture>, GlesError> {
+         let Some(texture) = self.dmabuf_cache.get(&buffer.weak()) else {
+diff --git a/src/backend/renderer/multigpu/mod.rs b/src/backend/renderer/multigpu/mod.rs
+index 8395437e..ab6d4fc2 100644
+--- a/src/backend/renderer/multigpu/mod.rs
++++ b/src/backend/renderer/multigpu/mod.rs
+@@ -1871,32 +1871,38 @@ impl MultiTexture {
+             .cloned()
+     }
+ 
+-    fn needs_synchronization<A: GraphicsApi + 'static>(
++    /// Wait for a new shadow copy and refresh its imported image once.
++    /// Subsequent draws can sample the same texture until the next copy.
++    pub fn synchronize<A: GraphicsApi + 'static>(
+         &self,
+-        render_id: &ContextId<<<A::Device as ApiDevice>::Renderer as RendererSuper>::TextureId>,
+-    ) -> Option<SyncPoint> {
+-        let mut tex = self.0.lock().unwrap();
+-        tex.textures
+-            .get_mut(&render_id.erased())
+-            .and_then(|texture| match texture {
+-                GpuSingleTexture::Direct(_) => None,
+-                GpuSingleTexture::Dma { sync, .. } => sync.take(),
+-                GpuSingleTexture::Mem { .. } => None,
+-            })
++        renderer: &mut <A::Device as ApiDevice>::Renderer,
++    ) -> Result<(), <<A::Device as ApiDevice>::Renderer as RendererSuper>::Error>
++    where
++        <A::Device as ApiDevice>::Renderer: ImportDma,
++    {
++        self.refresh_shadow::<A>(renderer, |renderer, fence| renderer.wait(fence))
+     }
+ 
+-    fn reimport<A: GraphicsApi + 'static>(
++    fn refresh_shadow<A: GraphicsApi + 'static>(
+         &self,
+         renderer: &mut <A::Device as ApiDevice>::Renderer,
++        wait: impl FnOnce(
++            &mut <A::Device as ApiDevice>::Renderer,
++            &SyncPoint,
++        ) -> Result<(), <<A::Device as ApiDevice>::Renderer as RendererSuper>::Error>,
+     ) -> Result<(), <<A::Device as ApiDevice>::Renderer as RendererSuper>::Error>
+     where
+         <A::Device as ApiDevice>::Renderer: ImportDma,
+     {
+-        let mut tex = self.0.lock().unwrap();
+-        if let Some(GpuSingleTexture::Dma { texture, dmabuf, .. }) =
+-            tex.textures.get_mut(&renderer.context_id().erased())
++        let mut textures = self.0.lock().unwrap();
++        if let Some(GpuSingleTexture::Dma { texture, dmabuf, sync }) =
++            textures.textures.get_mut(&renderer.context_id().erased())
+         {
+-            *texture = Box::new(renderer.import_dmabuf(dmabuf, None)?) as Box<_>;
++            if let Some(fence) = sync.as_ref() {
++                wait(renderer, fence)?;
++                *texture = Box::new(renderer.import_dmabuf(dmabuf, None)?);
++                *sync = None;
++            }
+         }
+         Ok(())
+     }
+@@ -2083,15 +2089,14 @@ where
+         alpha: f32,
+     ) -> Result<(), Error<R, T>> {
+         let render_id = self.frame.as_mut().unwrap().context_id();
+-        let sync = texture.needs_synchronization::<R>(&render_id);
+-        if let Some(sync) = sync {
+-            if let Err(err) = self.frame.as_mut().unwrap().wait(&sync) {
+-                trace!(?err, "Failed to import sync point, blocking");
+-                let _ = sync.wait();
+-            }
+-        }
+         texture
+-            .reimport::<R>(unsafe { (*self.render).renderer_mut() })
++            .refresh_shadow::<R>(unsafe { (*self.render).renderer_mut() }, |_, fence| {
++                if let Err(err) = self.frame.as_mut().unwrap().wait(fence) {
++                    trace!(?err, "Failed to import sync point, blocking");
++                    let _ = fence.wait();
++                }
++                Ok(())
++            })
+             .map_err(Error::Render)?;
+ 
+         if let Some(texture) = texture.get::<R>(&render_id) {
+@@ -2426,6 +2431,14 @@ where
+     }
+ }
+ 
++static GPU_SHADOW_COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++static CPU_TRANSFER_COPIES: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
++/// Diagnostic counters for renderer transfer paths, not presentation or FPS.
++pub fn transfer_counts() -> (u64, u64) {
++    use std::sync::atomic::Ordering::Relaxed;
++    (GPU_SHADOW_COPIES.load(Relaxed), CPU_TRANSFER_COPIES.load(Relaxed))
++}
++
+ fn dma_shadow_copy<S, T>(
+     src_texture: &<<S::Device as ApiDevice>::Renderer as RendererSuper>::TextureId,
+     damage: Option<&[Rectangle<i32, BufferCoords>]>,
+@@ -2463,6 +2476,8 @@ where
+         let candidates = read_formats
+             .intersection(&write_formats)
+             .filter(|f| f.modifier != Modifier::Invalid)
++            .filter(|f| std::env::var_os("OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY").is_none()
++                || f.modifier == Modifier::Linear)
+             .copied()
+             .collect::<FormatSet>();
+ 
+@@ -2504,15 +2519,25 @@ where
+             return Err(Error::ImportFailed);
+         }
+ 
+-        let shadow_buffer = src
+-            .allocator()
+-            .create_buffer(
+-                src_texture.width(),
+-                src_texture.height(),
+-                transfer_format,
+-                &modifiers,
+-            )
++        let padded = std::env::var_os("OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY").is_some();
++        let width = if padded { src_texture.width().checked_add(255)
++            .ok_or(Error::ImportFailed)? & !255 } else { src_texture.width() };
++        let allocation = src.allocator().create_buffer(width, src_texture.height(), transfer_format, &modifiers)
+             .map_err(Error::AllocatorError)?;
++        let shadow_buffer = if width != src_texture.width() {
++            use std::os::fd::AsFd;
++            // Keep logical dimensions unchanged; the shared allocation's pitch
++            // includes padding. Both GPUs render/sample only the logical area.
++            let format = allocation.format();
++            let mut view = Dmabuf::builder((src_texture.width() as i32, src_texture.height() as i32),
++                format.code, format.modifier, allocation.flags());
++            for ((fd, offset), stride) in allocation.handles().zip(allocation.offsets()).zip(allocation.strides()) {
++                if !view.add_plane(fd.as_fd().try_clone_to_owned().map_err(|_| Error::ImportFailed)?, offset, stride) {
++                    return Err(Error::ImportFailed);
++                }
++            }
++            view.build().ok_or(Error::ImportFailed)?
++        } else { allocation };
+ 
+         let target_texture = if let Some(target) = target.as_mut() {
+             Box::<<<T::Device as ApiDevice>::Renderer as RendererSuper>::TextureId>::new(
+@@ -2569,6 +2594,7 @@ where
+         .map_err(Error::Render)?;
+     *existing_sync_point = Some(frame.finish().map_err(Error::Render)?);
+ 
++    GPU_SHADOW_COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+     // shadow buffer contains our copy and is readable by target and the original buffer was never migrated
+     Ok(())
+ }
+@@ -2596,6 +2622,10 @@ where
+     <S::Device as ApiDevice>::Renderer: Renderer + ExportMem + Bind<Dmabuf>,
+     <T::Device as ApiDevice>::Renderer: Renderer + ImportMem,
+ {
++    if std::env::var_os("OPTIMUS_REQUIRE_GPU_TRANSFER").is_some() {
++        return Err(Error::ImportFailed);
++    }
++    CPU_TRANSFER_COPIES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+     let format = src_texture
+         .format()
+         // Check the target device supports the format, if not use 8-bit format
+@@ -2605,23 +2635,11 @@ where
+         .unwrap_or(Fourcc::Abgr8888);
+ 
+     let texture_rect = Rectangle::from_size((src_texture.width() as i32, src_texture.height() as i32).into());
+-    let damage = damage.map(|damage| {
+-        damage
+-            .iter()
+-            .flat_map(|rect| rect.intersection(texture_rect))
+-            .fold(Vec::<Rectangle<i32, BufferCoords>>::new(), |damage, mut rect| {
+-                // replace with drain_filter, when that becomes stable to reuse the original Vec's memory
+-                let (overlapping, mut new_damage): (Vec<_>, Vec<_>) = damage
+-                    .into_iter()
+-                    .partition(|other| other.overlaps_or_touches(rect));
+-
+-                for overlap in overlapping {
+-                    rect = rect.merge(overlap);
+-                }
+-                new_damage.push(rect);
+-                new_damage
+-            })
+-    });
++    // update_memory requires a full-size source image, including its original
++    // row stride and region offset. Packed damage readbacks do not meet that
++    // contract. The compatibility CPU path therefore copies complete images.
++    let _ = damage;
++    let damage: Option<Vec<Rectangle<i32, BufferCoords>>> = None;
+ 
+     if slot.is_some() {
+         let (mapping, texture) = slot.as_mut().unwrap();
