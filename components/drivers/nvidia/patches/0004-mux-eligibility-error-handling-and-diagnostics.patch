@@ -1,0 +1,225 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5594,14 +5594,21 @@
+     NvU32 ret;
+ 
+     /* A multi-subdevice adapter needs an explicitly selected subdevice map. */
+-    if (pDevEvo->numSubDevices != 1)
++    if (pDevEvo->numSubDevices != 1) {
++        nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX mapping skipped: subdevice count %u.",
++                     pDevEvo->numSubDevices);
+         return FALSE;
++    }
+     ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+                         pDevEvo->displayCommonHandle,
+                         NV0073_CTRL_CMD_SYSTEM_GET_ACPI_ID_MAP,
+                         &nativeMap, sizeof(nativeMap));
+-    if (ret != NVOS_STATUS_SUCCESS)
++    if (ret != NVOS_STATUS_SUCCESS) {
++        nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX native-map query failed: 0x%x.", ret);
+         return FALSE;
++    }
+ 
+     method.method = NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_DOD;
+     /* The control requires a non-NULL input pointer even for zero input size. */
+@@ -5615,16 +5622,29 @@
+                         &method, sizeof(method));
+     if (ret != NVOS_STATUS_SUCCESS || method.outStatus != NV_OK ||
+         method.outDataSize == 0 || method.outDataSize > sizeof(dod) ||
+-        method.outDataSize % sizeof(dod[0]) != 0)
++        method.outDataSize % sizeof(dod[0]) != 0) {
++        nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX DOD query rejected: transport 0x%x, "
++                     "method 0x%x, output bytes %u.", ret, method.outStatus,
++                     method.outDataSize);
+         return FALSE;
++    }
+     if (!nvBuildMuxAcpiMapping(nvDpyEvoGetConnectorId(pDpyEvo), &nativeMap,
+-            dod, method.outDataSize / sizeof(dod[0]), &mapping))
++            dod, method.outDataSize / sizeof(dod[0]), &mapping)) {
++        nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX mapping validation failed for display 0x%x.",
++                     nvDpyEvoGetConnectorId(pDpyEvo));
+         return FALSE;
++    }
+ 
+     ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+                         pDevEvo->displayCommonHandle,
+                         NV0073_CTRL_CMD_SPECIFIC_SET_ACPI_ID_MAPPING,
+                         &mapping, sizeof(mapping));
++    if (ret != NVOS_STATUS_SUCCESS) {
++        nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX mapping install failed: 0x%x.", ret);
++    }
+     return ret == NVOS_STATUS_SUCCESS;
+ }
+ 
+@@ -5686,6 +5706,10 @@
+ 
+         /* Internal mux initialization will fail without manfId/productId */
+         if (!params.manfId || !params.productId) {
++            nvEvoLogDisp(pDispEvo, EVO_LOG_INFO,
++                         "Dynamic MUX initialization skipped for display 0x%x: "
++                         "valid ACPI panel EDID identity unavailable.",
++                         params.displayId);
+             return;
+         }
+     }
+@@ -5700,20 +5724,35 @@
+         pDispEvo->muxDisplays = nvAddDpyIdToDpyIdList(pDpyEvo->id,
+                                                       pDispEvo->muxDisplays);
+     } else {
+-        nvEvoLogDebug(EVO_LOG_ERROR, "Failed to initialize mux on %s.",
+-                      pDpyEvo->name);
++        nvEvoLogDisp(pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX initialization failed for display 0x%x: "
++                     "0x%x (%s).", params.displayId, ret, nvstatusToString(ret));
+     }
+ }
+ 
+ static NVDpyIdList GetValidMuxDpys(NVDispEvoPtr pDispEvo)
+ {
+     NV0073_CTRL_CMD_SYSTEM_QUERY_DISPLAY_IDS_WITH_MUX_PARAMS params = { 0 };
+-
+-    nvRmApiControl(nvEvoGlobal.clientHandle,
++    NvU32 ret;
++
++    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+                    pDispEvo->pDevEvo->displayCommonHandle,
+                    NV0073_CTRL_CMD_SYSTEM_QUERY_DISPLAY_IDS_WITH_MUX,
+                    &params, sizeof(params));
+ 
++    /* An error response must never authorize MuxInit, even if RM wrote a
++     * partial or stale output mask. Do not retry a failed capability query.
++     */
++    if (ret != NVOS_STATUS_SUCCESS) {
++        nvEvoLogDisp(pDispEvo, EVO_LOG_INFO,
++                     "Dynamic MUX eligibility query failed: 0x%x (%s); "
++                     "initialization skipped.", ret, nvstatusToString(ret));
++        return nvNvU32ToDpyIdList(0);
++    }
++
++    nvEvoLogDisp(pDispEvo, EVO_LOG_INFO,
++                 "Dynamic MUX eligibility query succeeded: mask 0x%08x.",
++                 params.muxDisplayMask);
+     return nvNvU32ToDpyIdList(params.muxDisplayMask);
+ }
+ 
+diff --git a/tests/mux-discovery/transport.c b/tests/mux-discovery/transport.c
+--- a/tests/mux-discovery/transport.c
++++ b/tests/mux-discovery/transport.c
+@@ -8,6 +8,8 @@
+ #define CHECK(x) do {if(!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x);exit(1);}} while(0)
+ #define FALSE NV_FALSE
+ #define TRUE NV_TRUE
++#define EVO_LOG_INFO 0
++#define nvEvoLogDisp(...) ((void)0)
+ struct device { unsigned numSubDevices; NvU32 displayCommonHandle; };
+ struct display { struct device *pDevEvo; };
+ typedef struct device *NVDevEvoPtr;
+diff --git a/tests/mux-discovery/eligibility.c b/tests/mux-discovery/eligibility.c
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/eligibility.c
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <stdarg.h>
++#include <string.h>
++#include "nvtypes.h"
++#include "nvos.h"
++#include "nv_dpy_id.h"
++#include "ctrl/ctrl0073/ctrl0073system.h"
++#define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
++#define EVO_LOG_INFO 0
++struct device { NvU32 displayCommonHandle; };
++typedef struct { struct device *pDevEvo; } *NVDispEvoPtr;
++static struct { NvU32 clientHandle; } nvEvoGlobal = {19};
++static NvU32 status, mask;
++static unsigned calls, logs;
++static char message[512];
++const char *nvstatusToString(NvU32 value) { (void)value; return "test-status"; }
++static void nvEvoLogDisp(NVDispEvoPtr display, int level, const char *format, ...)
++{
++    va_list args;
++    CHECK(display && level == EVO_LOG_INFO);
++    va_start(args, format); vsnprintf(message, sizeof(message), format, args); va_end(args);
++    logs++;
++}
++static NvU32 nvRmApiControl(NvU32 client, NvU32 object, NvU32 cmd, void *ptr, NvU32 size)
++{
++    NV0073_CTRL_CMD_SYSTEM_QUERY_DISPLAY_IDS_WITH_MUX_PARAMS *p = ptr;
++    CHECK(client == 19 && object == 23);
++    CHECK(cmd == NV0073_CTRL_CMD_SYSTEM_QUERY_DISPLAY_IDS_WITH_MUX && size == sizeof(*p));
++    CHECK(p->subDeviceInstance == 0 && p->muxDisplayMask == 0);
++    calls++;
++    /* Error replies may still have written output. None may authorize init. */
++    p->muxDisplayMask = mask;
++    return status;
++}
++/* IMPLEMENTATION */
++int main(void)
++{
++    struct device device = {23};
++    struct { struct device *pDevEvo; } display = {&device};
++    const NvU32 errors[] = {NV_ERR_GENERIC, NV_ERR_INSUFFICIENT_PERMISSIONS,
++                           NV_ERR_NOT_SUPPORTED, NV_ERR_INVALID_ARGUMENT};
++    unsigned i, bit;
++    for (i = 0; i < sizeof(errors)/sizeof(errors[0]); i++) {
++        for (bit = 0; bit < 32; bit++) {
++            status = errors[i]; mask = 1U << bit; calls = logs = 0;
++            CHECK(nvDpyIdListToNvU32(GetValidMuxDpys((NVDispEvoPtr)&display)) == 0);
++            CHECK(calls == 1 && logs == 1 && strstr(message, "failed"));
++        }
++    }
++    status = NV_OK;
++    for (bit = 0; bit < 34; bit++) {
++        mask = bit < 32 ? 1U << bit : bit == 32 ? 0 : 0xffffffffU;
++        calls = logs = 0;
++        CHECK(nvDpyIdListToNvU32(GetValidMuxDpys((NVDispEvoPtr)&display)) == mask);
++        CHECK(calls == 1 && logs == 1 && strstr(message, "succeeded"));
++    }
++    puts("PASS: actual eligibility query rejects all error masks, preserves success masks, logs status and never retries");
++    return 0;
++}
+diff --git a/tests/mux-discovery/eligibility.py b/tests/mux-discovery/eligibility.py
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/eligibility.py
+@@ -0,0 +1,32 @@
++#!/usr/bin/env python3
++"""Extract the actual eligibility query and fault-test its RM boundary."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++source = (root/'src/nvidia-modeset/src/nvkms-rm.c').read_text()
++start = source.index('static NVDpyIdList GetValidMuxDpys(')
++end = source.index('\nvoid nvRmMuxInit(', start)
++body = source[start:end]
++harness = (root/'tests/mux-discovery/eligibility.c').read_text()
++flags = ['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
++         '-fno-omit-frame-pointer', '-fsanitize=address,undefined',
++         '-fno-sanitize-recover=all', '-I'+str(root/'src/common/sdk/nvidia/inc'),
++         '-I'+str(root/'src/common/unix/common/inc')]
++with tempfile.TemporaryDirectory(prefix='mux-eligibility-') as directory:
++    directory = Path(directory)
++    for name, implementation in [('actual', body), ('accept-error-mask', body.replace(
++            'return nvNvU32ToDpyIdList(0);', 'return nvNvU32ToDpyIdList(params.muxDisplayMask);'))]:
++        program = directory/(name+'.c')
++        binary = directory/name
++        program.write_text(harness.replace('/* IMPLEMENTATION */', implementation))
++        subprocess.run([*flags, str(program), '-o', str(binary)], check=True)
++        result = subprocess.run([str(binary)], capture_output=True, text=True)
++        if name == 'actual':
++            result.check_returncode()
++            print(result.stdout, end='')
++        else:
++            if result.returncode == 0 or 'line ' not in result.stderr:
++                raise RuntimeError('Negative control did not fail at the expected assertion: '+result.stderr)
++            print('PASS: negative control detected acceptance of an error reply mask')
