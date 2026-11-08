@@ -1,0 +1,1170 @@
+diff --git a/kernel-open/nvidia/nv-acpi.c b/kernel-open/nvidia/nv-acpi.c
+--- a/kernel-open/nvidia/nv-acpi.c
++++ b/kernel-open/nvidia/nv-acpi.c
+@@ -806,115 +806,115 @@
+  */
+ NV_STATUS NV_API_CALL nv_acpi_ddc_method(
+     nv_state_t *nv,
++    NvU32 acpiId,
+     void *pEdidBuffer,
+     NvU32 *pSize,
+     NvBool bReadMultiBlock
+ )
+ {
+     acpi_status status;
+-    union acpi_object *ddc = NULL;
+-    NvU32 i, largestEdidSize;
+-    nv_linux_state_t *nvl  = NV_GET_NVL_FROM_NV_STATE(nv);
+-    acpi_handle dev_handle = ACPI_HANDLE(nvl->dev);
+-    acpi_handle lcd_dev_handle  = NULL;
++    NvU32 i, largestEdidSize, capacity, children = 0;
++    nv_linux_state_t *nvl;
++    acpi_handle dev_handle;
++    acpi_handle lcd_dev_handle = NULL;
+     acpi_handle handle = NULL;
+ 
+-    if (!dev_handle)
++    if (pSize == NULL)
+         return NV_ERR_INVALID_ARGUMENT;
+-
++    capacity = *pSize;
++    *pSize = 0;
++    if (nv == NULL || pEdidBuffer == NULL || capacity == 0)
++        return NV_ERR_INVALID_ARGUMENT;
++
++    nvl = NV_GET_NVL_FROM_NV_STATE(nv);
++    dev_handle = ACPI_HANDLE(nvl->dev);
++    if (dev_handle == NULL)
++        return NV_ERR_INVALID_ARGUMENT;
+     if (!NV_MAY_SLEEP())
+-    {
+-#if defined(DEBUG)
+-        nv_printf(NV_DBG_ERRORS,
+-                  "NVRM: %s: invalid context!\n",
+-                  __FUNCTION__);
+-#endif
+         return NV_ERR_NOT_SUPPORTED;
+-    }
+-
+-    while (lcd_dev_handle == NULL)
+-    {
++
++    for (;;) {
+         unsigned long long device_id = 0;
++        NvBool matches = NV_FALSE;
+ 
+         status = acpi_get_next_object(ACPI_TYPE_DEVICE, dev_handle,
+-                                      handle, &handle);
+-        if (ACPI_FAILURE(status) || (handle == NULL))
++                                     handle, &handle);
++        if (status == AE_NOT_FOUND)
+             break;
++        if (ACPI_FAILURE(status) || handle == NULL)
++            return NV_ERR_GENERIC;
++        /* Bound unexpected namespaces or a non-progressing enumeration. */
++        if (++children > 256)
++            return NV_ERR_INVALID_DATA;
+ 
+         status = acpi_evaluate_integer(handle, "_ADR", NULL, &device_id);
+-        if (ACPI_FAILURE(status))
+-            /* Couldnt query device_id for this device */
++        if (ACPI_FAILURE(status) || device_id > 0xffffffffULL)
+             continue;
+ 
+-        switch (device_id & 0xffff) {
+-            case 0x0110:
+-            case 0x0118:
+-            case 0x0400:
+-            case 0xA420:
+-                lcd_dev_handle = handle;
+-                nv_printf(NV_DBG_INFO, "NVRM: %s Found LCD: %llx\n",
+-                          __FUNCTION__, device_id);
+-                break;
+-            default:
+-                break;
+-        }
+-    }
+-
++        if (acpiId != 0) {
++            matches = device_id == acpiId;
++        } else {
++            /* ACPI's display-ID scheme uses bits 11:8 for the display type.
++             * Preserve the legacy identifiers for callers without an ID. */
++            if ((device_id & 0x80000000ULL) != 0 &&
++                ((device_id >> 8) & 0xf) == ACPI_VIDEO_DISPLAY_LCD) {
++                matches = NV_TRUE;
++            } else {
++                switch (device_id & 0xffff) {
++                    case 0x0110:
++                    case 0x0118:
++                    case 0x0400:
++                    case 0xA420:
++                        matches = NV_TRUE;
++                        break;
++                    default:
++                        break;
++                }
++            }
++            if (matches && !acpi_has_method(handle, "_DDC"))
++                matches = NV_FALSE;
++        }
++        if (matches) {
++            /* Never pick the first of several possible panels. */
++            if (lcd_dev_handle != NULL)
++                return NV_ERR_INVALID_DATA;
++            lcd_dev_handle = handle;
++        }
++    }
+     if (lcd_dev_handle == NULL)
+-    {
+-        nv_printf(NV_DBG_INFO, "NVRM: %s LCD not found\n", __FUNCTION__);
+-        return NV_ERR_GENERIC;
+-    }
+-
+-    //
+-    // As per ACPI Spec 3.0:
+-    // ARG0 = 0x1 for 128 bytes edid buffer
+-    // ARG0 = 0x2 for 256 bytes edid buffer
+-    //
+-
++        return NV_ERR_OBJECT_NOT_FOUND;
++
++    /* _DDC arguments 1 and 2 request 128 and 256 bytes respectively. */
+     largestEdidSize = bReadMultiBlock ? 2 : 1;
+-
+-    for (i = largestEdidSize; i >= 1; i--)
+-    {
++    for (i = largestEdidSize; i >= 1; i--) {
+         struct acpi_buffer output = { ACPI_ALLOCATE_BUFFER, NULL };
+         union acpi_object ddc_arg0 = { ACPI_TYPE_INTEGER };
+         struct acpi_object_list input = { 1, &ddc_arg0 };
++        union acpi_object *ddc;
++        NV_STATUS result = NV_ERR_INVALID_DATA;
+ 
+         ddc_arg0.integer.value = i;
+         status = acpi_evaluate_object(lcd_dev_handle, "_DDC", &input, &output);
+-        if (ACPI_SUCCESS(status)) {
+-            ddc = output.pointer;
+-            break;
+-        }
+-    }
+-
+-    if (ACPI_FAILURE(status))
+-    {
+-        nv_printf(NV_DBG_INFO,
+-                  "NVRM: %s: failed status: %08x \n",
+-                  __FUNCTION__,
+-                  status);
+-        return NV_ERR_GENERIC;
+-    }
+-    else
+-    {
+-        if (ddc && (ddc->type == ACPI_TYPE_BUFFER) && (ddc->buffer.length > 0))
+-        {
+-            if (ddc->buffer.length <= *pSize)
+-            {
+-                *pSize = NV_MIN(*pSize, ddc->buffer.length);
+-                memcpy(pEdidBuffer, ddc->buffer.pointer, *pSize);
++        if (ACPI_FAILURE(status)) {
++            kfree(output.pointer);
++            continue;
++        }
++        ddc = output.pointer;
++        if (ddc != NULL && ddc->type == ACPI_TYPE_BUFFER &&
++            ddc->buffer.pointer != NULL &&
++            (ddc->buffer.length == 128 || ddc->buffer.length == 256)) {
++            if (ddc->buffer.length > capacity) {
++                result = NV_ERR_BUFFER_TOO_SMALL;
++            } else {
++                memcpy(pEdidBuffer, ddc->buffer.pointer, ddc->buffer.length);
++                *pSize = ddc->buffer.length;
++                result = NV_OK;
+             }
+-            else
+-            {
+-                kfree(ddc);
+-                return NV_ERR_BUFFER_TOO_SMALL;
+-            }
+-        }
+-    }
+-
+-    kfree(ddc);
+-    return NV_OK;
++        }
++        kfree(output.pointer);
++        return result;
++    }
++    return NV_ERR_GENERIC;
+ }
+ 
+ /*
+@@ -989,70 +989,58 @@
+  */
+ NV_STATUS NV_API_CALL nv_acpi_dod_method(
+     nv_state_t *nv,
+-    NvU32      *pOutData,
+-    NvU32      *pSize
+-)
+-{
+-    acpi_status status;
++    NvU32 *pOutData,
++    NvU32 *pSize
++)
++{
+     struct acpi_buffer output = { ACPI_ALLOCATE_BUFFER, NULL };
+     union acpi_object *dod;
+-    nv_linux_state_t *nvl  = NV_GET_NVL_FROM_NV_STATE(nv);
+-    acpi_handle dev_handle = ACPI_HANDLE(nvl->dev);
+-    NvU32 i, count = (*pSize / sizeof(NvU32));
+-
+-    if (!dev_handle)
++    nv_linux_state_t *nvl;
++    acpi_handle dev_handle;
++    acpi_status status;
++    NvU32 capacity, i;
++    NV_STATUS result = NV_ERR_INVALID_DATA;
++
++    if (pSize == NULL)
+         return NV_ERR_INVALID_ARGUMENT;
+-
++    capacity = *pSize / sizeof(*pOutData);
++    *pSize = 0;
++    if (nv == NULL || pOutData == NULL || capacity == 0)
++        return NV_ERR_INVALID_ARGUMENT;
++    nvl = NV_GET_NVL_FROM_NV_STATE(nv);
++    dev_handle = ACPI_HANDLE(nvl->dev);
++    if (dev_handle == NULL)
++        return NV_ERR_INVALID_ARGUMENT;
+     if (!NV_MAY_SLEEP())
+-    {
+-#if defined(DEBUG)
+-        nv_printf(NV_DBG_ERRORS,
+-              "NVRM: %s: invalid context!\n", __FUNCTION__);
+-#endif
+         return NV_ERR_NOT_SUPPORTED;
+-    }
+ 
+     status = acpi_evaluate_object(dev_handle, "_DOD", NULL, &output);
+-
+-    if (ACPI_FAILURE(status))
+-    {
+-        nv_printf(NV_DBG_INFO,
+-              "NVRM: %s: failed to evaluate _DOD method!\n", __FUNCTION__);
++    if (ACPI_FAILURE(status)) {
++        kfree(output.pointer);
+         return NV_ERR_GENERIC;
+     }
+-    else
+-    {
+-        dod = output.pointer;
+-        *pSize = 0;
+-
+-        if ((dod != NULL) && (dod->type == ACPI_TYPE_PACKAGE) &&
+-            (dod->package.count <= count))
+-        {
+-            for (i = 0; i < dod->package.count; i++)
+-            {
+-                if (dod->package.elements[i].type != ACPI_TYPE_INTEGER)
+-                {
+-                    nv_printf(NV_DBG_INFO,
+-                            "NVRM: %s: _DOD entry invalid!\n", __FUNCTION__);
+-                    kfree(output.pointer);
+-                    return NV_ERR_GENERIC;
+-                }
+-
+-                pOutData[i] = dod->package.elements[i].integer.value;
+-                *pSize += sizeof(NvU32);
+-            }
+-        }
+-        else
+-        {
+-            nv_printf(NV_DBG_INFO,
+-                      "NVRM: %s: _DOD data too large!\n", __FUNCTION__);
+-            kfree(output.pointer);
+-            return NV_ERR_GENERIC;
+-        }
+-    }
+-
++    dod = output.pointer;
++    if (dod == NULL || dod->type != ACPI_TYPE_PACKAGE)
++        goto done;
++    if (dod->package.count > capacity) {
++        result = NV_ERR_BUFFER_TOO_SMALL;
++        goto done;
++    }
++    if (dod->package.count != 0 && dod->package.elements == NULL)
++        goto done;
++    /* Validate the entire response before publishing any truncated/partial IDs. */
++    for (i = 0; i < dod->package.count; i++) {
++        if (dod->package.elements[i].type != ACPI_TYPE_INTEGER ||
++            dod->package.elements[i].integer.value > 0xffffffffULL)
++            goto done;
++    }
++    for (i = 0; i < dod->package.count; i++)
++        pOutData[i] = (NvU32)dod->package.elements[i].integer.value;
++    *pSize = dod->package.count * sizeof(*pOutData);
++    result = NV_OK;
++done:
+     kfree(output.pointer);
+-    return NV_OK;
++    return result;
+ }
+ 
+ /*
+@@ -1477,11 +1465,14 @@
+ 
+ NV_STATUS NV_API_CALL nv_acpi_ddc_method(
+     nv_state_t *nv,
++    NvU32 acpiId,
+     void *pEdidBuffer,
+     NvU32 *pSize,
+     NvBool bReadMultiBlock
+ )
+ {
++    if (pSize != NULL)
++        *pSize = 0;
+     return NV_ERR_NOT_SUPPORTED;
+ }
+ 
+@@ -1500,6 +1491,8 @@
+     NvU32      *pSize
+ )
+ {
++    if (pSize != NULL)
++        *pSize = 0;
+     return NV_ERR_NOT_SUPPORTED;
+ }
+ 
+diff --git a/kernel-open/common/inc/nv.h b/kernel-open/common/inc/nv.h
+--- a/kernel-open/common/inc/nv.h
++++ b/kernel-open/common/inc/nv.h
+@@ -1023,7 +1023,7 @@
+ NV_STATUS  NV_API_CALL  nv_acpi_method           (NvU32, NvU32, NvU32, void *, NvU16, NvU32 *, void *, NvU16 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_d3cold_dsm_for_upstream_port (nv_state_t *, NvU8 *, NvU32, NvU32, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_dsm_method       (nv_state_t *, NvU8 *, NvU32, NvBool, NvU32, void *, NvU16, NvU32 *, void *, NvU16 *);
+-NV_STATUS  NV_API_CALL  nv_acpi_ddc_method       (nv_state_t *, void *, NvU32 *, NvBool);
++NV_STATUS  NV_API_CALL  nv_acpi_ddc_method       (nv_state_t *, NvU32, void *, NvU32 *, NvBool);
+ NV_STATUS  NV_API_CALL  nv_acpi_dod_method       (nv_state_t *, NvU32 *, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_rom_method       (nv_state_t *, NvU32 *, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_get_powersource  (NvU32 *);
+diff --git a/src/nvidia/arch/nvalloc/unix/include/nv.h b/src/nvidia/arch/nvalloc/unix/include/nv.h
+--- a/src/nvidia/arch/nvalloc/unix/include/nv.h
++++ b/src/nvidia/arch/nvalloc/unix/include/nv.h
+@@ -1023,7 +1023,7 @@
+ NV_STATUS  NV_API_CALL  nv_acpi_method           (NvU32, NvU32, NvU32, void *, NvU16, NvU32 *, void *, NvU16 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_d3cold_dsm_for_upstream_port (nv_state_t *, NvU8 *, NvU32, NvU32, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_dsm_method       (nv_state_t *, NvU8 *, NvU32, NvBool, NvU32, void *, NvU16, NvU32 *, void *, NvU16 *);
+-NV_STATUS  NV_API_CALL  nv_acpi_ddc_method       (nv_state_t *, void *, NvU32 *, NvBool);
++NV_STATUS  NV_API_CALL  nv_acpi_ddc_method       (nv_state_t *, NvU32, void *, NvU32 *, NvBool);
+ NV_STATUS  NV_API_CALL  nv_acpi_dod_method       (nv_state_t *, NvU32 *, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_rom_method       (nv_state_t *, NvU32 *, NvU32 *);
+ NV_STATUS  NV_API_CALL  nv_acpi_get_powersource  (NvU32 *);
+diff --git a/src/nvidia/arch/nvalloc/unix/src/os.c b/src/nvidia/arch/nvalloc/unix/src/os.c
+--- a/src/nvidia/arch/nvalloc/unix/src/os.c
++++ b/src/nvidia/arch/nvalloc/unix/src/os.c
+@@ -3356,7 +3356,7 @@
+ 
+     portMemSet(pOutData, 0, *pOutSize);
+ 
+-    rmStatus = nv_acpi_ddc_method(nv, pOutData, pOutSize, bReadMultiBlock);
++    rmStatus = nv_acpi_ddc_method(nv, ulAcpiId, pOutData, pOutSize, bReadMultiBlock);
+ 
+     return rmStatus;
+ }
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -23,6 +23,7 @@
+ 
+ 
+ 
++#include "nvkms-mux-discovery.h"
+ #include "dp/nvdp-connector.h"
+ #include "dp/nvdp-timer.h"
+ #include "dp/nvdp-device.h"
+@@ -5580,6 +5581,53 @@
+     pDispEvo->rmRgInterruptCallbackHandle = 0;
+ }
+ 
++/* Derive host-side ACPI mappings from RM's native map and current _DOD.
++ * No model-specific identifiers, connector-name matching or physical MUX operations.
++ */
++static NvBool InitMuxAcpiMapping(const NVDpyEvoRec *pDpyEvo)
++{
++    NVDevEvoPtr pDevEvo = pDpyEvo->pDispEvo->pDevEvo;
++    NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS nativeMap = { 0 };
++    NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_PARAMS method = { 0 };
++    NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS mapping;
++    NvU32 dod[NV0073_CTRL_SPECIFIC_MAX_ACPI_DEVICES] = { 0 };
++    NvU32 ret;
++
++    /* A multi-subdevice adapter needs an explicitly selected subdevice map. */
++    if (pDevEvo->numSubDevices != 1)
++        return FALSE;
++    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
++                        pDevEvo->displayCommonHandle,
++                        NV0073_CTRL_CMD_SYSTEM_GET_ACPI_ID_MAP,
++                        &nativeMap, sizeof(nativeMap));
++    if (ret != NVOS_STATUS_SUCCESS)
++        return FALSE;
++
++    method.method = NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_DOD;
++    /* The control requires a non-NULL input pointer even for zero input size. */
++    method.inData = NV_PTR_TO_NvP64(dod);
++    method.outData = NV_PTR_TO_NvP64(dod);
++    method.outDataSize = sizeof(dod);
++    method.outStatus = NV_ERR_GENERIC;
++    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
++                        pDevEvo->displayCommonHandle,
++                        NV0073_CTRL_CMD_SYSTEM_EXECUTE_ACPI_METHOD,
++                        &method, sizeof(method));
++    if (ret != NVOS_STATUS_SUCCESS || method.outStatus != NV_OK ||
++        method.outDataSize == 0 || method.outDataSize > sizeof(dod) ||
++        method.outDataSize % sizeof(dod[0]) != 0)
++        return FALSE;
++    if (!nvBuildMuxAcpiMapping(nvDpyEvoGetConnectorId(pDpyEvo), &nativeMap,
++            dod, method.outDataSize / sizeof(dod[0]), &mapping))
++        return FALSE;
++
++    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
++                        pDevEvo->displayCommonHandle,
++                        NV0073_CTRL_CMD_SPECIFIC_SET_ACPI_ID_MAPPING,
++                        &mapping, sizeof(mapping));
++    return ret == NVOS_STATUS_SUCCESS;
++}
++
+ /*!
+  * Initialize the dynamic display mux on supported systems.
+  *
+@@ -5604,25 +5652,13 @@
+          * order to accommodate mux initialization while the internal panel
+          * is disconnected from the GPU. */
+ 
+-        /* Map with hard-coded data for systems known to support dynamic mux
+-         * switching. This is a poor-man's alternative to the WDDM driver's
+-         * CDisplayMgr::NVInitializeACPIToDeviceMaskMap() */
+-        NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS acpiMap = {
+-            .mapTable = {
+-                {.acpiId = 0x8001a420, .displayId = 0x1000, .dodIndex = 0},
+-            }
+-        };
+         NVEdidRec edid = { };
+         NVParsedEdidEvoRec *pParsedEdid = NULL;
+         NVEvoInfoStringRec infoString;
+ 
+-        ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+-                             pDevEvo->displayCommonHandle,
+-                             NV0073_CTRL_CMD_SPECIFIC_SET_ACPI_ID_MAPPING,
+-                             &acpiMap, sizeof(acpiMap));
+-
+-        if (ret != NVOS_STATUS_SUCCESS) {
+-            nvEvoLogDebug(EVO_LOG_ERROR, "Failed to set ACPI ID map.");
++        if (!InitMuxAcpiMapping(pDpyEvo)) {
++            nvEvoLogDebug(EVO_LOG_ERROR,
++                          "No verified ACPI mapping for mux on %s.", pDpyEvo->name);
+             return;
+         }
+ 
+diff --git a/src/nvidia-modeset/include/nvkms-mux-discovery.h b/src/nvidia-modeset/include/nvkms-mux-discovery.h
+new file mode 100644
+--- /dev/null
++++ b/src/nvidia-modeset/include/nvkms-mux-discovery.h
+@@ -0,0 +1,17 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef NVKMS_MUX_DISCOVERY_H
++#define NVKMS_MUX_DISCOVERY_H
++#include "nvtypes.h"
++#include "ctrl/ctrl0073/ctrl0073system.h"
++#include "ctrl/ctrl0073/ctrl0073specific.h"
++
++/* Validate a native firmware-origin map against the current adapter's _DOD.
++ * Returns a complete verified _DOD-origin subset, never a guessed relation.
++ * Output is cleared on failure. This does not establish cross-GPU panel identity.
++ */
++NvBool nvBuildMuxAcpiMapping(
++    NvU32 targetDisplayId,
++    const NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS *nativeMap,
++    const NvU32 *dod, NvU32 dodCount,
++    NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS *mapping);
++#endif
+diff --git a/src/nvidia-modeset/src/nvkms-mux-discovery.c b/src/nvidia-modeset/src/nvkms-mux-discovery.c
+new file mode 100644
+--- /dev/null
++++ b/src/nvidia-modeset/src/nvkms-mux-discovery.c
+@@ -0,0 +1,69 @@
++/* SPDX-License-Identifier: MIT */
++#include "nvkms-mux-discovery.h"
++#include "nvmisc.h"
++#include <stddef.h>
++
++NvBool nvBuildMuxAcpiMapping(
++    NvU32 targetDisplayId,
++    const NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS *nativeMap,
++    const NvU32 *dod, NvU32 dodCount,
++    NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS *mapping)
++{
++    NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS candidate = { 0 };
++    NvU32 i, j, count = 0;
++    NvBool found = NV_FALSE;
++
++    if (mapping == NULL)
++        return NV_FALSE;
++    *mapping = candidate;
++    if (nativeMap == NULL || dod == NULL || dodCount == 0 ||
++        dodCount > NV0073_CTRL_SPECIFIC_MAX_ACPI_DEVICES ||
++        nativeMap->subDeviceInstance != 0 ||
++        targetDisplayId == 0 || (targetDisplayId & (targetDisplayId - 1)) != 0)
++        return NV_FALSE;
++
++    /* A malformed enumeration cannot authenticate a display relationship. */
++    for (i = 0; i < dodCount; i++) {
++        if (dod[i] == 0)
++            return NV_FALSE;
++        for (j = 0; j < i; j++)
++            if (dod[i] == dod[j])
++                return NV_FALSE;
++    }
++    for (i = 0; i < NV0073_CTRL_SYSTEM_ACPI_ID_MAP_MAX_DISPLAYS; i++) {
++        const NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS *entry = &nativeMap->acpiIdMap[i];
++        NvU32 dodIndex;
++        if (entry->displayId == 0)
++            continue;
++        if ((entry->displayId & (entry->displayId - 1)) != 0)
++            return NV_FALSE;
++        for (j = 0; j < i; j++) {
++            const NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS *previous = &nativeMap->acpiIdMap[j];
++            if (previous->displayId != 0 &&
++                (previous->displayId == entry->displayId ||
++                 (entry->acpiId != 0 && previous->acpiId == entry->acpiId)))
++                return NV_FALSE;
++        }
++        if (DRF_VAL(0073_CTRL_SYSTEM, _ACPI_ID_MAP, _ORIGIN, entry->flags) !=
++                NV0073_CTRL_SYSTEM_ACPI_ID_MAP_ORIGIN_DOD) {
++            if (entry->displayId == targetDisplayId)
++                return NV_FALSE;
++            continue;
++        }
++        for (dodIndex = 0; dodIndex < dodCount; dodIndex++)
++            if (dod[dodIndex] == entry->acpiId)
++                break;
++        if (dodIndex == dodCount || count == NV0073_CTRL_SPECIFIC_MAX_ACPI_DEVICES)
++            return NV_FALSE;
++        candidate.mapTable[count].displayId = entry->displayId;
++        candidate.mapTable[count].acpiId = entry->acpiId;
++        candidate.mapTable[count].dodIndex = dodIndex;
++        count++;
++        if (entry->displayId == targetDisplayId)
++            found = NV_TRUE;
++    }
++    if (!found)
++        return NV_FALSE;
++    *mapping = candidate;
++    return NV_TRUE;
++}
+diff --git a/src/nvidia-modeset/srcs.mk b/src/nvidia-modeset/srcs.mk
+--- a/src/nvidia-modeset/srcs.mk
++++ b/src/nvidia-modeset/srcs.mk
+@@ -215,6 +215,7 @@
+ SRCS += src/nvkms-prealloc.c
+ SRCS += src/nvkms-push.c
+ SRCS += src/nvkms-rm.c
++SRCS += src/nvkms-mux-discovery.c
+ SRCS += src/nvkms-rmapi-dgpu.c
+ SRCS += src/nvkms-stereo.c
+ SRCS += src/nvkms-surface.c
+diff --git a/tests/acpi-ddc/harness.c b/tests/acpi-ddc/harness.c
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-ddc/harness.c
+@@ -0,0 +1,176 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <stdint.h>
++#include "nvtypes.h"
++#include "nvstatus.h"
++
++#define CHECK(expr) do { if (!(expr)) { fprintf(stderr,"line %d: %s\n",__LINE__,#expr);exit(1); } } while (0)
++#ifndef NV_API_CALL
++#define NV_API_CALL
++#endif
++#define ACPI_TYPE_DEVICE 6
++#define ACPI_TYPE_INTEGER 1
++#define ACPI_TYPE_BUFFER 3
++#define ACPI_ALLOCATE_BUFFER ((size_t)-1)
++#define ACPI_VIDEO_DISPLAY_LCD 4
++#define AE_OK 0
++#define AE_NOT_FOUND 5
++#define AE_ERROR 1
++#define ACPI_FAILURE(status) ((status) != AE_OK)
++typedef unsigned acpi_status;
++struct node { uint64_t adr; int adr_ok, ddc_present; };
++typedef struct node *acpi_handle;
++struct acpi_buffer { size_t length; void *pointer; };
++union acpi_object {
++    unsigned type;
++    struct { unsigned type; uint64_t value; } integer;
++    struct { unsigned type; unsigned length; unsigned char *pointer; } buffer;
++};
++struct acpi_object_list { unsigned count; union acpi_object *pointer; };
++typedef struct { acpi_handle dev; } nv_linux_state_t;
++typedef struct { nv_linux_state_t *nvl; } nv_state_t;
++#define NV_GET_NVL_FROM_NV_STATE(nv) ((nv)->nvl)
++#define ACPI_HANDLE(dev) (dev)
++#define NV_MAY_SLEEP() may_sleep
++
++static struct node nodes[300], parent;
++static nv_linux_state_t linux_state;
++static nv_state_t state;
++static unsigned node_count, enum_calls, reads, allocations, frees;
++static unsigned enum_fail_at, enum_null_at, cycle;
++static unsigned reply_type, reply_size, null_object, null_bytes, fail_reads, failed_allocates;
++static unsigned requests[3];
++static int may_sleep;
++static struct node *expected_node;
++
++static acpi_status acpi_get_next_object(unsigned type, acpi_handle root,
++                                        acpi_handle previous, acpi_handle *next)
++{
++    unsigned i;
++    CHECK(type==ACPI_TYPE_DEVICE && root==&parent);
++    enum_calls++;
++    if (enum_calls==enum_fail_at) return AE_ERROR;
++    if (enum_calls==enum_null_at) { *next=NULL;return AE_OK; }
++    if (cycle) { *next=&nodes[0];return AE_OK; }
++    i=previous==NULL?0:(unsigned)(previous-nodes)+1;
++    if (i==node_count) return AE_NOT_FOUND;
++    CHECK(i<node_count);*next=&nodes[i];return AE_OK;
++}
++static acpi_status acpi_evaluate_integer(acpi_handle handle,const char *name,
++                                         void *args,unsigned long long *value)
++{
++    CHECK(strcmp(name,"_ADR")==0 && args==NULL);
++    CHECK(handle>=nodes && handle<nodes+node_count);
++    if (!handle->adr_ok) return AE_ERROR;
++    *value=handle->adr;return AE_OK;
++}
++static int acpi_has_method(acpi_handle handle,const char *name)
++{
++    CHECK(strcmp(name,"_DDC")==0);
++    return handle->ddc_present;
++}
++static void *response(struct node *node)
++{
++    union acpi_object *obj;
++    if (null_object) return NULL;
++    obj=malloc(sizeof(*obj)+512);CHECK(obj!=NULL);allocations++;
++    memset(obj,0,sizeof(*obj)+512);obj->type=reply_type;
++    obj->buffer.length=reply_size;
++    obj->buffer.pointer=null_bytes?NULL:(unsigned char *)(obj+1);
++    if (!null_bytes) memset(obj+1,(int)(node-nodes)+1,512);
++    return obj;
++}
++static acpi_status acpi_evaluate_object(acpi_handle handle,const char *name,
++                                       struct acpi_object_list *input,struct acpi_buffer *output)
++{
++    CHECK(strcmp(name,"_DDC")==0); /* Never invoke MUX or mode setters. */
++    CHECK(handle==expected_node);
++    CHECK(input->count==1 && input->pointer->type==ACPI_TYPE_INTEGER);
++    CHECK(output->length==ACPI_ALLOCATE_BUFFER && output->pointer==NULL);
++    CHECK(reads<3);requests[reads++]=(unsigned)input->pointer->integer.value;
++    if (reads<=fail_reads) {
++        if (failed_allocates) output->pointer=response(handle);
++        return AE_ERROR;
++    }
++    output->pointer=response(handle);return AE_OK;
++}
++static void kfree(void *ptr)
++{
++    if (ptr!=NULL) { frees++;free(ptr); }
++}
++
++/* IMPLEMENTATION */
++
++static void reset(void)
++{
++    memset(nodes,0,sizeof(nodes));node_count=1;
++    nodes[0]=(struct node){0x8000a450,1,1};expected_node=&nodes[0];
++    state.nvl=&linux_state;linux_state.dev=&parent;may_sleep=1;
++    enum_calls=reads=allocations=frees=0;enum_fail_at=enum_null_at=cycle=0;
++    reply_type=ACPI_TYPE_BUFFER;reply_size=128;null_object=null_bytes=fail_reads=failed_allocates=0;
++    memset(requests,0,sizeof(requests));
++}
++static void run(NvU32 id,NvU32 capacity,NvBool multi,NV_STATUS expected,unsigned expected_reads)
++{
++    unsigned char buffer[258];NvU32 size=capacity;unsigned i;
++    CHECK(capacity<=256);memset(buffer,0xa5,sizeof(buffer));
++    CHECK(nv_acpi_ddc_method(&state,id,buffer+1,&size,multi)==expected);
++    CHECK(reads==expected_reads && allocations==frees);
++    CHECK(buffer[0]==0xa5 && buffer[257]==0xa5);
++    if (expected==NV_OK) {
++        CHECK(size==reply_size);
++        for (i=1;i<=size;i++) CHECK(buffer[i]==(unsigned char)(expected_node-nodes+1));
++        for (;i<sizeof(buffer);i++) CHECK(buffer[i]==0xa5);
++    } else {
++        CHECK(size==0);
++        for (i=0;i<sizeof(buffer);i++) CHECK(buffer[i]==0xa5);
++    }
++}
++int main(void)
++{
++    unsigned i;NvU32 size;
++    reset();size=256;
++    CHECK(nv_acpi_ddc_method(NULL,1,nodes,&size,1)==NV_ERR_INVALID_ARGUMENT && size==0);
++    CHECK(nv_acpi_ddc_method(&state,1,nodes,NULL,1)==NV_ERR_INVALID_ARGUMENT);
++    size=256;CHECK(nv_acpi_ddc_method(&state,1,NULL,&size,1)==NV_ERR_INVALID_ARGUMENT && size==0);
++    run(1,0,1,NV_ERR_INVALID_ARGUMENT,0);
++    reset();linux_state.dev=NULL;run(1,256,1,NV_ERR_INVALID_ARGUMENT,0);
++    reset();may_sleep=0;run(1,256,1,NV_ERR_NOT_SUPPORTED,0);
++    reset();run(0x8000a450,256,1,NV_OK,1);CHECK(requests[0]==2);
++    reset();run(0x8000a450,128,0,NV_OK,1);CHECK(requests[0]==1);
++    reset();node_count=2;nodes[0].adr=0x8001a420;nodes[1]=(struct node){0x8000a450,1,1};expected_node=&nodes[1];run(0x8000a450,256,1,NV_OK,1);
++    reset();run(0x8001a420,256,1,NV_ERR_OBJECT_NOT_FOUND,0);
++    reset();run(0,256,1,NV_OK,1); /* Generic ACPI LCD type recognizes A450. */
++    for (i=0;i<4;i++) {
++        const NvU32 legacy[]={0x0110,0x0118,0x0400,0xA420};
++        reset();nodes[0].adr=legacy[i];run(0,256,1,NV_OK,1);
++    }
++    reset();node_count=2;nodes[1]=nodes[0];run(0x8000a450,256,1,NV_ERR_INVALID_DATA,0);
++    reset();node_count=2;nodes[1]=(struct node){0x8001a420,1,1};run(0,256,1,NV_ERR_INVALID_DATA,0);
++    reset();nodes[0].ddc_present=0;run(0,256,1,NV_ERR_OBJECT_NOT_FOUND,0);
++    reset();nodes[0].adr_ok=0;run(0x8000a450,256,1,NV_ERR_OBJECT_NOT_FOUND,0);
++    reset();nodes[0].adr=0x100000000ULL|0x8000a450;run(0,256,1,NV_ERR_OBJECT_NOT_FOUND,0);
++    reset();node_count=0;run(0,256,1,NV_ERR_OBJECT_NOT_FOUND,0);
++    reset();enum_fail_at=2;run(0x8000a450,256,1,NV_ERR_GENERIC,0);
++    reset();enum_null_at=2;run(0x8000a450,256,1,NV_ERR_GENERIC,0);
++    reset();cycle=1;nodes[0].adr=0x80000300;run(0,256,1,NV_ERR_INVALID_DATA,0);CHECK(enum_calls==257);
++    reset();fail_reads=1;failed_allocates=1;run(0x8000a450,256,1,NV_OK,2);CHECK(requests[0]==2 && requests[1]==1);
++    reset();fail_reads=2;failed_allocates=1;run(0x8000a450,256,1,NV_ERR_GENERIC,2);
++    reset();fail_reads=1;failed_allocates=1;run(0x8000a450,256,0,NV_ERR_GENERIC,1);
++    reset();reply_size=256;run(0x8000a450,256,1,NV_OK,1);
++    reset();run(0x8000a450,64,1,NV_ERR_BUFFER_TOO_SMALL,1);
++    for (i=0;i<6;i++) {
++        reset();
++        if (i==0) reply_type=ACPI_TYPE_INTEGER;
++        if (i==1) reply_size=0;
++        if (i==2) reply_size=129;
++        if (i==3) reply_size=512;
++        if (i==4) null_object=1;
++        if (i==5) null_bytes=1;
++        run(0x8000a450,256,1,NV_ERR_INVALID_DATA,1);
++    }
++    puts("PASS: exact identity, unique legacy/ACPI LCD fallback, ambiguity, enumeration faults/bounds, reply validation, allocation cleanup, zero-length errors, guarded buffer copies");
++    return 0;
++}
+diff --git a/tests/acpi-ddc/bridge.c b/tests/acpi-ddc/bridge.c
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-ddc/bridge.c
+@@ -0,0 +1,33 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "nvtypes.h"
++#include "nvstatus.h"
++#define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);exit(1);}}while(0)
++typedef struct {int token;}nv_state_t;
++typedef struct {nv_state_t *state;}OBJGPU;
++#define NV_GET_NV_STATE(gpu) ((gpu)->state)
++#define portMemSet memset
++static nv_state_t state;
++static unsigned calls;
++static NvU32 expected;
++static NV_STATUS nv_acpi_ddc_method(nv_state_t *nv,NvU32 id,void *buffer,NvU32 *size,NvBool multi)
++{
++    unsigned i;CHECK(nv==&state && id==expected && *size==16 && multi);
++    for(i=0;i<16;i++)CHECK(((unsigned char *)buffer)[i]==0);
++    calls++;*size=0;return NV_ERR_INVALID_DATA;
++}
++/* IMPLEMENTATION */
++int main(void)
++{
++    OBJGPU gpu={&state};const NvU32 ids[]={0,0x8000a450,0x8001a420,0xffffffffU};unsigned i;unsigned char buffer[18];NvU32 size;
++    for(i=0;i<4;i++){
++        expected=ids[i];memset(buffer,0xa5,sizeof(buffer));size=16;
++        CHECK(osCallACPI_DDC(&gpu,expected,buffer+1,&size,NV_TRUE)==NV_ERR_INVALID_DATA);
++        CHECK(size==0 && calls==i+1 && buffer[0]==0xa5 && buffer[17]==0xa5);
++    }
++    size=16;CHECK(osCallACPI_DDC(&gpu,0,NULL,&size,NV_TRUE)==NV_ERR_INVALID_POINTER);
++    CHECK(osCallACPI_DDC(&gpu,0,buffer,NULL,NV_TRUE)==NV_ERR_INVALID_POINTER && calls==4);
++    puts("PASS: actual OS bridge preserves every ACPI identity and propagates errors without invoking lookup for invalid pointers");return 0;
++}
+diff --git a/tests/acpi-ddc/run.py b/tests/acpi-ddc/run.py
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-ddc/run.py
+@@ -0,0 +1,56 @@
++#!/usr/bin/env python3
++"""Compile the actual kernel function body with fault-injected ACPI boundaries."""
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++root=Path(__file__).resolve().parents[2]
++source=(root/'kernel-open/nvidia/nv-acpi.c').read_text()
++start=source.index('NV_STATUS NV_API_CALL nv_acpi_ddc_method(')
++brace=source.index('{',start);end=brace+1;depth=1
++while depth:
++    if source[end]=='{':depth+=1
++    elif source[end]=='}':depth-=1
++    end+=1
++function=source[start:end]
++harness=(root/'tests/acpi-ddc/harness.c').read_text()
++assert harness.count('/* IMPLEMENTATION */')==1
++out=root/'tests/acpi-ddc/build';out.mkdir(exist_ok=True)
++program=out/'test.c';program.write_text(harness.replace('/* IMPLEMENTATION */',function))
++def build(program,binary):
++    subprocess.run(['cc','-I',str(root/'src/common/sdk/nvidia/inc'),'-std=gnu11','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers','-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined','-fno-sanitize-recover=all',str(program),'-o',str(binary)],check=True)
++build(program,out/'test')
++subprocess.run([str(out/'test')],check=True)
++# Exercise the actual OS wrapper too; it previously discarded this identity.
++os_source=(root/'src/nvidia/arch/nvalloc/unix/src/os.c').read_text()
++bridge_start=os_source.index('NV_STATUS osCallACPI_DDC');bridge_end=os_source.index('}',os_source.index('{',bridge_start))+1
++# This wrapper includes an inner if block, so count all braces.
++bridge_brace=os_source.index('{',bridge_start);bridge_end=bridge_brace+1;bridge_depth=1
++while bridge_depth:
++    if os_source[bridge_end]=='{':bridge_depth+=1
++    elif os_source[bridge_end]=='}':bridge_depth-=1
++    bridge_end+=1
++bridge=os_source[bridge_start:bridge_end]
++bridge_program=out/'bridge.c'
++bridge_program.write_text((root/'tests/acpi-ddc/bridge.c').read_text().replace('/* IMPLEMENTATION */',bridge))
++build(bridge_program,out/'bridge');subprocess.run([str(out/'bridge')],check=True)
++
++if '--negative-controls' in sys.argv:
++    variants=[
++        ('drop-exact-identity',function.replace('if (acpiId != 0)', 'if (0 && acpiId != 0)')),
++        ('choose-first-panel',function.replace('lcd_dev_handle = handle;', 'lcd_dev_handle = handle; break;')),
++        ('accept-malformed-reply',function.replace('NV_STATUS result = NV_ERR_INVALID_DATA;', 'NV_STATUS result = NV_OK;')),
++        ('retain-stale-length',function.replace('*pSize = 0;', '/* no length reset */')),
++        ('leak-failed-reply',function.replace('kfree(output.pointer);\n            continue;', '/* leak failed allocation */\n            continue;')),
++        ('ignore-caller-capacity',function.replace('if (ddc->buffer.length > capacity)', 'if (0)')),
++    ]
++    for name,mutated in variants:
++        assert mutated!=function,name
++        with tempfile.TemporaryDirectory(prefix='ddc-negative-') as tmp:
++            tmp=Path(tmp);program=tmp/'test.c';binary=tmp/'test'
++            program.write_text(harness.replace('/* IMPLEMENTATION */',mutated))
++            build(program,binary)
++            result=subprocess.run([str(binary)],capture_output=True,text=True)
++            if result.returncode==0 or 'line ' not in result.stderr:
++                raise RuntimeError(f'{name}: expected assertion failure, got {result.returncode}: {result.stderr}')
++            print(f'PASS: negative control detected {name}',flush=True)
+diff --git a/tests/acpi-ddc/README.md b/tests/acpi-ddc/README.md
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-ddc/README.md
+@@ -0,0 +1,9 @@
++# ACPI EDID fault tests
++
++Run `python tests/acpi-ddc/run.py --negative-controls` from the source root. The runner extracts the actual ACPI-enabled `nv_acpi_ddc_method` and `osCallACPI_DDC` function bodies and compiles them with a host ACPI/kernel boundary shim under ASan/UBSan. It does not maintain a second implementation of the algorithms.
++
++The shim injects missing/duplicate/malformed device identities, enumeration failures and a non-progressing iterator, missing methods, failed/allocated ACPI replies, wrong object types, empty or malformed lengths and insufficient output capacity. Checks cover exact A450 selection despite an earlier A420 child, all legacy fallback IDs, unique ACPI LCD type fallback, no fallback for a missing explicit ID, complete allocation cleanup and unchanged guarded buffers on helper failure. The real OS bridge is checked for identity preservation and error propagation.
++
++Six generated negative controls must fail an assertion: discard identity, choose the first panel, accept malformed replies, retain stale output length, leak failed replies and ignore output capacity. Production files are not mutated.
++
++This is host fault testing of actual function bodies with simulated kernel/ACPI APIs. The ACPI-enabled kernel object and full driver must also compile. These tests do not exercise ACPICA, real firmware, driver teardown/PM races or the ACPI-disabled kernel configuration.
+diff --git a/tests/acpi-dod/harness.c b/tests/acpi-dod/harness.c
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-dod/harness.c
+@@ -0,0 +1,77 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <stdint.h>
++#include "nvtypes.h"
++#include "nvstatus.h"
++#define CHECK(x) do{if(!(x)){fprintf(stderr,"line %d: %s\n",__LINE__,#x);exit(1);}}while(0)
++#ifndef NV_API_CALL
++#define NV_API_CALL
++#endif
++#define ACPI_ALLOCATE_BUFFER ((size_t)-1)
++#define ACPI_TYPE_INTEGER 1
++#define ACPI_TYPE_BUFFER 3
++#define ACPI_TYPE_PACKAGE 4
++#define ACPI_FAILURE(x) ((x)!=0)
++typedef unsigned acpi_status;
++typedef void *acpi_handle;
++struct acpi_buffer{size_t length;void *pointer;};
++union acpi_object{unsigned type;struct{unsigned type;uint64_t value;}integer;struct{unsigned type,count;union acpi_object *elements;}package;};
++typedef struct{acpi_handle dev;}nv_linux_state_t;
++typedef struct{nv_linux_state_t *nvl;}nv_state_t;
++#define NV_GET_NVL_FROM_NV_STATE(nv) ((nv)->nvl)
++#define ACPI_HANDLE(dev) (dev)
++#define NV_MAY_SLEEP() may_sleep
++static int parent,may_sleep,fail_call,null_object,null_elements;
++static unsigned calls,allocations,frees,reply_type,reply_count,invalid_entry,high_entry;
++static nv_linux_state_t linux_state;
++static nv_state_t state;
++static acpi_status acpi_evaluate_object(acpi_handle root,const char *name,void *args,struct acpi_buffer *output)
++{
++    union acpi_object *p;unsigned i;
++    CHECK(root==&parent && strcmp(name,"_DOD")==0 && args==NULL);
++    CHECK(output->length==ACPI_ALLOCATE_BUFFER && output->pointer==NULL);calls++;
++    if(null_object) return fail_call?1:0;
++    p=calloc(17,sizeof(*p));CHECK(p!=NULL);allocations++;
++    p->type=reply_type;p->package.count=reply_count;p->package.elements=null_elements?NULL:p+1;
++    for(i=0;i<16;i++){p[i+1].type=i==invalid_entry?ACPI_TYPE_BUFFER:ACPI_TYPE_INTEGER;p[i+1].integer.value=0x8000a450U+i;if(i==high_entry)p[i+1].integer.value|=0x100000000ULL;}
++    output->pointer=p;return fail_call?1:0;
++}
++static void kfree(void *ptr){if(ptr){frees++;free(ptr);}}
++/* IMPLEMENTATION */
++static void reset(void)
++{
++    linux_state.dev=&parent;state.nvl=&linux_state;may_sleep=1;fail_call=null_object=null_elements=0;
++    calls=allocations=frees=0;reply_type=ACPI_TYPE_PACKAGE;reply_count=2;invalid_entry=high_entry=99;
++}
++static void run(NvU32 size,NV_STATUS expected,unsigned expected_calls)
++{
++    NvU32 buffer[18],i;memset(buffer,0xa5,sizeof(buffer));
++    CHECK(nv_acpi_dod_method(&state,buffer+1,&size)==expected);
++    CHECK(calls==expected_calls && allocations==frees);CHECK(buffer[0]==0xa5a5a5a5 && buffer[17]==0xa5a5a5a5);
++    if(expected==NV_OK){CHECK(size==4*reply_count);for(i=0;i<reply_count;i++)CHECK(buffer[i+1]==0x8000a450U+i);}
++    else {CHECK(size==0);for(i=0;i<18;i++)CHECK(buffer[i]==0xa5a5a5a5);}
++}
++int main(void)
++{
++    NvU32 size=64;reset();
++    CHECK(nv_acpi_dod_method(NULL,&size,&size)==NV_ERR_INVALID_ARGUMENT && size==0);
++    size=64;CHECK(nv_acpi_dod_method(&state,NULL,&size)==NV_ERR_INVALID_ARGUMENT && size==0);
++    CHECK(nv_acpi_dod_method(&state,&size,NULL)==NV_ERR_INVALID_ARGUMENT);
++    reset();run(0,NV_ERR_INVALID_ARGUMENT,0);
++    reset();linux_state.dev=NULL;run(64,NV_ERR_INVALID_ARGUMENT,0);
++    reset();may_sleep=0;run(64,NV_ERR_NOT_SUPPORTED,0);
++    reset();run(64,NV_OK,1);
++    reset();reply_count=16;run(64,NV_OK,1);
++    reset();reply_count=0;null_elements=1;run(64,NV_OK,1);
++    reset();run(4,NV_ERR_BUFFER_TOO_SMALL,1);
++    reset();reply_count=17;run(64,NV_ERR_BUFFER_TOO_SMALL,1);
++    reset();fail_call=1;run(64,NV_ERR_GENERIC,1);
++    reset();null_object=1;run(64,NV_ERR_INVALID_DATA,1);
++    reset();reply_type=ACPI_TYPE_BUFFER;run(64,NV_ERR_INVALID_DATA,1);
++    reset();null_elements=1;run(64,NV_ERR_INVALID_DATA,1);
++    reset();invalid_entry=1;run(64,NV_ERR_INVALID_DATA,1);
++    reset();high_entry=1;run(64,NV_ERR_INVALID_DATA,1);
++    puts("PASS: bounded complete DOD validation, 64-bit rejection, no partial IDs, malformed/failed replies, cleanup and zero error lengths");return 0;
++}
+diff --git a/tests/acpi-dod/run.py b/tests/acpi-dod/run.py
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-dod/run.py
+@@ -0,0 +1,23 @@
++#!/usr/bin/env python3
++"""Compile the actual kernel function body with fault-injected ACPI boundaries."""
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++root=Path(__file__).resolve().parents[2]
++source=(root/'kernel-open/nvidia/nv-acpi.c').read_text()
++start=source.index('NV_STATUS NV_API_CALL nv_acpi_dod_method(')
++brace=source.index('{',start);end=brace+1;depth=1
++while depth:
++    if source[end]=='{':depth+=1
++    elif source[end]=='}':depth-=1
++    end+=1
++function=source[start:end]
++harness=(root/'tests/acpi-dod/harness.c').read_text()
++assert harness.count('/* IMPLEMENTATION */')==1
++out=root/'tests/acpi-dod/build';out.mkdir(exist_ok=True)
++program=out/'test.c';program.write_text(harness.replace('/* IMPLEMENTATION */',function))
++def build(program,binary):
++    subprocess.run(['cc','-I',str(root/'src/common/sdk/nvidia/inc'),'-std=gnu11','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers','-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined','-fno-sanitize-recover=all',str(program),'-o',str(binary)],check=True)
++build(program,out/'test')
++subprocess.run([str(out/'test')],check=True)
+diff --git a/tests/acpi-dod/README.md b/tests/acpi-dod/README.md
+new file mode 100644
+--- /dev/null
++++ b/tests/acpi-dod/README.md
+@@ -0,0 +1,5 @@
++# ACPI DOD fault tests
++
++`python tests/acpi-dod/run.py` extracts the actual ACPI-enabled DOD function and compiles it with a host boundary shim under ASan/UBSan. It checks full-package validation, response bounds, 64-bit values that would truncate to valid IDs, no partial output on malformed later entries, allocation cleanup and zero output length on error. Empty valid packages remain valid empty enumerations; MUX initialization rejects them separately.
++
++No ACPI method is executed on hardware. This does not replace kernel/firmware testing or an ACPI-disabled kernel build.
+diff --git a/tests/mux-discovery/mapping.c b/tests/mux-discovery/mapping.c
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/mapping.c
+@@ -0,0 +1,53 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "nvkms-mux-discovery.h"
++#define CHECK(x) do { if(!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x);exit(1);} } while(0)
++static NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS native;
++static NvU32 dod[16],count;
++static NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS output;
++static void reset(void)
++{
++    memset(&native,0,sizeof(native));memset(dod,0,sizeof(dod));count=1;
++    native.acpiIdMap[0]=(NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS){0x2000,0x8000a450,0x80000001};dod[0]=0x8000a450;
++}
++static void reject(NvU32 target)
++{
++    NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS zero={0};memset(&output,0xa5,sizeof(output));
++    CHECK(!nvBuildMuxAcpiMapping(target,&native,dod,count,&output));CHECK(memcmp(&output,&zero,sizeof(output))==0);
++}
++int main(void)
++{
++    unsigned i;reset();
++    CHECK(!nvBuildMuxAcpiMapping(0x2000,&native,dod,count,NULL));
++    CHECK(!nvBuildMuxAcpiMapping(0x2000,NULL,dod,count,&output));
++    CHECK(!nvBuildMuxAcpiMapping(0x2000,&native,NULL,count,&output));
++    CHECK(nvBuildMuxAcpiMapping(0x2000,&native,dod,count,&output));
++    CHECK(output.mapTable[0].displayId==0x2000 && output.mapTable[0].acpiId==0x8000a450 && output.mapTable[0].dodIndex==0);
++    reset();dod[0]=0x80000300;dod[1]=0x8000a450;count=2;
++    CHECK(nvBuildMuxAcpiMapping(0x2000,&native,dod,count,&output));CHECK(output.mapTable[0].dodIndex==1);
++    reset();reject(0);reject(3);reject(0x1000);
++    reset();native.subDeviceInstance=1;reject(0x2000);
++    reset();count=0;reject(0x2000);
++    reset();count=17;reject(0x2000);
++    reset();dod[0]=0;reject(0x2000);
++    reset();dod[1]=dod[0];count=2;reject(0x2000);
++    reset();native.acpiIdMap[0].displayId=3;reject(0x2000);
++    reset();native.acpiIdMap[0].acpiId=0;reject(0x2000);
++    reset();native.acpiIdMap[0].acpiId=0x8001a420;reject(0x2000);
++    reset();native.acpiIdMap[0].flags=0;reject(0x2000);
++    reset();native.acpiIdMap[0].flags=2;reject(0x2000);
++    reset();native.acpiIdMap[1]=native.acpiIdMap[0];native.acpiIdMap[1].acpiId=0x80000421;reject(0x2000);
++    reset();native.acpiIdMap[1]=native.acpiIdMap[0];native.acpiIdMap[1].displayId=0x1000;reject(0x2000);
++    reset();native.acpiIdMap[0].displayId=0x80000000U;
++    CHECK(nvBuildMuxAcpiMapping(0x80000000U,&native,dod,count,&output));CHECK(output.mapTable[0].displayId==0x80000000U);
++    reset();count=16;
++    for(i=0;i<16;i++) {dod[i]=0x80000400U+i;native.acpiIdMap[15-i]=(NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS){1U<<i,dod[i],0x80000001};}
++    CHECK(nvBuildMuxAcpiMapping(1U<<15,&native,dod,count,&output));
++    for(i=0;i<16;i++) {CHECK(output.mapTable[i].displayId==1U<<(15-i));CHECK(output.mapTable[i].dodIndex==15-i);CHECK(output.mapTable[i].subDeviceInstance==0);}
++    reset();native.acpiIdMap[1]=(NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS){1,0x1234,0};
++    CHECK(nvBuildMuxAcpiMapping(0x2000,&native,dod,count,&output));CHECK(output.mapTable[1].displayId==0);
++    puts("PASS: live-map fixture, reordered DOD, full mapping, high bit, missing/ambiguous/stale/untrusted mappings and cleared failure output");
++    return 0;
++}
+diff --git a/tests/mux-discovery/transport.c b/tests/mux-discovery/transport.c
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/transport.c
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "nvtypes.h"
++#include "nvos.h"
++#include "nvkms-mux-discovery.h"
++#define CHECK(x) do {if(!(x)) {fprintf(stderr,"line %d: %s\n",__LINE__,#x);exit(1);}} while(0)
++#define FALSE NV_FALSE
++#define TRUE NV_TRUE
++struct device { unsigned numSubDevices; NvU32 displayCommonHandle; };
++struct display { struct device *pDevEvo; };
++typedef struct device *NVDevEvoPtr;
++typedef struct { struct display *pDispEvo; } NVDpyEvoRec;
++static struct {NvU32 clientHandle;} nvEvoGlobal={19};
++static NvU32 target=0x2000,stage_failure,method_status,reported_size;
++static unsigned calls,set_calls;
++static struct device device;
++static struct display display;
++static NVDpyEvoRec dpy;
++static NvU32 nvDpyEvoGetConnectorId(const NVDpyEvoRec *p) {CHECK(p==&dpy);return target;}
++static NvU32 nvRmApiControl(NvU32 client,NvU32 object,NvU32 cmd,void *ptr,NvU32 size)
++{
++    CHECK(client==19 && object==device.displayCommonHandle);calls++;
++    if(cmd==NV0073_CTRL_CMD_SYSTEM_GET_ACPI_ID_MAP) {
++        NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS *p=ptr;
++        CHECK(calls==1 && size==sizeof(*p));
++        p->acpiIdMap[0]=(NV0073_CTRL_SYSTEM_ACPI_ID_MAP_PARAMS){0x2000,0x8000a450,0x80000001};
++    } else if(cmd==NV0073_CTRL_CMD_SYSTEM_EXECUTE_ACPI_METHOD) {
++        NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_PARAMS *p=ptr;NvU32 *out=NvP64_VALUE(p->outData);
++        CHECK(calls==2 && size==sizeof(*p));CHECK(p->method==NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_DOD);
++        CHECK(p->inData==p->outData && p->inDataSize==0 && p->outDataSize==16*sizeof(NvU32));
++        CHECK(p->outStatus==NV_ERR_GENERIC);out[0]=0x8000a450;
++        p->outStatus=method_status;p->outDataSize=(NvU16)reported_size;
++    } else {
++        NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS *p=ptr;
++        CHECK(cmd==NV0073_CTRL_CMD_SPECIFIC_SET_ACPI_ID_MAPPING); /* No physical MUX setter permitted. */
++        CHECK(calls==3 && size==sizeof(*p));set_calls++;
++        CHECK(p->mapTable[0].acpiId==0x8000a450 && p->mapTable[0].displayId==0x2000 && p->mapTable[0].dodIndex==0);
++        CHECK(p->mapTable[1].displayId==0);
++    }
++    return calls==stage_failure?NV_ERR_GENERIC:NV_OK;
++}
++/* IMPLEMENTATION */
++static void reset(void)
++{
++    device=(struct device){1,23};display.pDevEvo=&device;dpy.pDispEvo=&display;
++    target=0x2000;stage_failure=0;method_status=NV_OK;reported_size=4;calls=set_calls=0;
++}
++int main(void)
++{
++    unsigned i;const unsigned bad_sizes[]={0,3,65};
++    reset();CHECK(InitMuxAcpiMapping(&dpy));CHECK(calls==3 && set_calls==1);
++    for(i=1;i<=3;i++) {reset();stage_failure=i;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==i && set_calls==(i==3));}
++    reset();device.numSubDevices=2;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==0);
++    reset();method_status=NV_ERR_INVALID_DATA;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==2 && set_calls==0);
++    for(i=0;i<3;i++) {reset();reported_size=bad_sizes[i];CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==2 && set_calls==0);}
++    reset();target=0x1000;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==2 && set_calls==0);
++    puts("PASS: actual initialization transport validates both status layers and sizes before map install; no physical MUX calls or retries");
++    return 0;
++}
+diff --git a/tests/mux-discovery/run.py b/tests/mux-discovery/run.py
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/run.py
+@@ -0,0 +1,39 @@
++#!/usr/bin/env python3
++from pathlib import Path
++import subprocess
++import sys
++import tempfile
++root=Path(__file__).resolve().parents[2]
++work=root/'src/nvidia-modeset'
++out=root/'tests/mux-discovery/build';out.mkdir(exist_ok=True)
++args=['cc','-std=gnu11','-Wall','-Wextra','-Werror','-Wno-missing-field-initializers','-I',str(root/'src/common/sdk/nvidia/inc'),'-I',str(work/'include'),'-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined','-fno-sanitize-recover=all']
++impl=work/'src/nvkms-mux-discovery.c'
++subprocess.run([*args,str(root/'tests/mux-discovery/mapping.c'),str(impl),'-o',str(out/'mapping')],check=True)
++subprocess.run([str(out/'mapping')],check=True)
++source=(work/'src/nvkms-rm.c').read_text();start=source.index('static NvBool InitMuxAcpiMapping(');brace=source.index('{',start);end=brace+1;depth=1
++while depth:
++    if source[end]=='{':depth+=1
++    elif source[end]=='}':depth-=1
++    end+=1
++program=out/'transport.c';program.write_text((root/'tests/mux-discovery/transport.c').read_text().replace('/* IMPLEMENTATION */',source[start:end]))
++subprocess.run([*args,str(program),str(impl),'-o',str(out/'transport')],check=True)
++subprocess.run([str(out/'transport')],check=True)
++
++if '--negative-controls' in sys.argv:
++    body=impl.read_text()
++    variants=[
++        ('missing-target',body.replace('if (!found)\n        return NV_FALSE;', 'if (!found)\n        return NV_TRUE;')),
++        ('guessed-index',body.replace('candidate.mapTable[count].dodIndex = dodIndex;','candidate.mapTable[count].dodIndex = 0;')),
++        ('duplicate-dod',body.replace('if (dod[i] == dod[j])','if (0)')),
++        ('wrong-subdevice',body.replace('nativeMap->subDeviceInstance != 0 ||','')),
++        ('partial-failed-map',body.replace('if (!found)\n        return NV_FALSE;','if (!found) { *mapping = candidate; return NV_FALSE; }')),
++    ]
++    for name,mutated in variants:
++        assert mutated!=body,name
++        with tempfile.TemporaryDirectory(prefix='mapping-negative-') as tmp:
++            tmp=Path(tmp);module=tmp/'discovery.c';binary=tmp/'test';module.write_text(mutated)
++            subprocess.run([*args,str(root/'tests/mux-discovery/mapping.c'),str(module),'-o',str(binary)],check=True)
++            result=subprocess.run([str(binary)],capture_output=True,text=True)
++            if result.returncode==0 or 'line ' not in result.stderr:
++                raise RuntimeError(f'{name}: expected assertion failure, got {result.returncode}: {result.stderr}')
++            print(f'PASS: negative control detected {name}',flush=True)
+diff --git a/tests/mux-discovery/README.md b/tests/mux-discovery/README.md
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/README.md
+@@ -0,0 +1,9 @@
++# Native mapping discovery tests
++
++Run `python tests/mux-discovery/run.py --negative-controls`. The actual mapping implementation is linked directly with official NVIDIA headers. The actual `InitMuxAcpiMapping` transport function is extracted and linked against fault-injected RM controls. ASan/UBSan are enabled.
++
++The positive fixture comes from the user's live privileged read-only RM query: display 0x2000, ACPI 0x8000A450, flags 0x80000001 (DOD origin). Tests also cover reordered DOD lists, full 16-entry maps, display bit 31, missing targets, wrong subdevices, aliases, duplicate IDs, stale entries, untrusted origins and cleared failure output. The transport double accepts only GET_ACPI_ID_MAP, EXECUTE_ACPI_METHOD with method DOD, and SET_ACPI_ID_MAPPING after successful validation. It rejects physical MUX commands and checks there are no retries.
++
++Five negative controls must fail: accept missing targets, assume DOD index zero, accept duplicate DOD IDs, ignore subdevice mismatch and publish partial failed maps. These do not mutate production files.
++
++The mapping setter updates existing driver lookup state; it is not a physical MUX switch. Tests mock the RM transport and cannot establish real firmware initialization success, concurrency safety or physical handoff.
