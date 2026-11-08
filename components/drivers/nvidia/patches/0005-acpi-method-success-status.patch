@@ -1,0 +1,55 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5615,7 +5615,11 @@
+     method.inData = NV_PTR_TO_NvP64(dod);
+     method.outData = NV_PTR_TO_NvP64(dod);
+     method.outDataSize = sizeof(dod);
+-    method.outStatus = NV_ERR_GENERIC;
++    /* This RM control writes outStatus on method failure, but leaves the
++     * caller's value unchanged on success. The transport return remains
++     * mandatory, including errors that do not populate outStatus.
++     */
++    method.outStatus = NV_OK;
+     ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+                         pDevEvo->displayCommonHandle,
+                         NV0073_CTRL_CMD_SYSTEM_EXECUTE_ACPI_METHOD,
+diff --git a/tests/mux-discovery/transport.c b/tests/mux-discovery/transport.c
+--- a/tests/mux-discovery/transport.c
++++ b/tests/mux-discovery/transport.c
+@@ -32,8 +32,10 @@
+         NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_PARAMS *p=ptr;NvU32 *out=NvP64_VALUE(p->outData);
+         CHECK(calls==2 && size==sizeof(*p));CHECK(p->method==NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_DOD);
+         CHECK(p->inData==p->outData && p->inDataSize==0 && p->outDataSize==16*sizeof(NvU32));
+-        CHECK(p->outStatus==NV_ERR_GENERIC);out[0]=0x8000a450;
+-        p->outStatus=method_status;p->outDataSize=(NvU16)reported_size;
++        CHECK(p->outStatus==NV_OK);out[0]=0x8000a450;
++        /* Match the real handler: success leaves outStatus untouched. */
++        if(method_status!=NV_OK)p->outStatus=method_status;
++        p->outDataSize=(NvU16)reported_size;
+     } else {
+         NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS *p=ptr;
+         CHECK(cmd==NV0073_CTRL_CMD_SPECIFIC_SET_ACPI_ID_MAPPING); /* No physical MUX setter permitted. */
+diff --git a/tests/mux-discovery/run.py b/tests/mux-discovery/run.py
+--- a/tests/mux-discovery/run.py
++++ b/tests/mux-discovery/run.py
+@@ -20,6 +20,19 @@
+ subprocess.run([str(out/'transport')],check=True)
+ 
+ if '--negative-controls' in sys.argv:
++    # The real RM handler leaves the caller's outStatus unchanged on success.
++    # A nonzero sentinel must therefore reproduce the v2 boot regression.
++    with tempfile.TemporaryDirectory(prefix='dod-status-negative-') as tmp:
++        tmp=Path(tmp);program=tmp/'transport.c';binary=tmp/'test'
++        actual=source[start:end]
++        mutated=actual.replace('method.outStatus = NV_OK;', 'method.outStatus = NV_ERR_GENERIC;')
++        assert mutated!=actual
++        program.write_text((root/'tests/mux-discovery/transport.c').read_text().replace('/* IMPLEMENTATION */',mutated))
++        subprocess.run([*args,str(program),str(impl),'-o',str(binary)],check=True)
++        result=subprocess.run([str(binary)],capture_output=True,text=True)
++        if result.returncode==0 or 'line ' not in result.stderr:
++            raise RuntimeError('DOD stale-status negative control did not fail at an assertion')
++        print('PASS: negative control detected stale error sentinel on successful DOD query',flush=True)
+     body=impl.read_text()
+     variants=[
+         ('missing-target',body.replace('if (!found)\n        return NV_FALSE;', 'if (!found)\n        return NV_TRUE;')),
