@@ -1,0 +1,217 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -26,6 +26,7 @@
+ #include "nvidia-drm-drv.h"
+ #include "nvidia-drm-fb.h"
+ #include "nvidia-drm-modeset.h"
++#include "nvidia-drm-handoff.h"
+ #include "nvidia-drm-encoder.h"
+ #include "nvidia-drm-connector.h"
+ #include "nvidia-drm-gem.h"
+@@ -81,6 +82,9 @@
+ 
+ #include <linux/pci.h>
+ #include <linux/workqueue.h>
++#include <linux/file.h>
++#include <linux/pm_runtime.h>
++#include <drm/drm_framebuffer.h>
+ #include <linux/sort.h>
+ 
+ /*
+@@ -2147,6 +2151,168 @@
+ };
+ 
+ 
++/* HANDOFF RESERVATIONS BEGIN: copied verbatim into kernel boundary tests. */
++struct nv_drm_handoff_pin {
++    struct drm_device *dev;
++    struct file *file;
++    struct drm_framebuffer *fb;
++    struct NvKmsKapiDevice *device;
++    bool pm_held;
++};
++
++static int nv_drm_handoff_authority_locked(struct drm_device *dev,
++                                          struct drm_file *priv, u64 epoch)
++{
++    lockdep_assert_held(&dev->master_mutex);
++    if (!priv->is_master || !priv->master || priv->master->lessor ||
++        priv->master != dev->master) {
++        return -EACCES;
++    }
++#ifdef CONFIG_DRM_DMUX_AUTH_EPOCH
++    if (dev->master_epoch == U64_MAX) {
++        return -EOVERFLOW;
++    }
++    if (dev->master_epoch != epoch) {
++        return -ESTALE;
++    }
++#else
++    return -EOPNOTSUPP;
++#endif
++    return 0;
++}
++
++void nv_drm_handoff_pin_put(struct nv_drm_handoff_pin *pin)
++{
++    if (pin == NULL) {
++        return;
++    }
++    /* FB destruction may call NVKMS and must precede the last reservation
++     * release. PM autosuspend is queued asynchronously, never waited on here.
++     * Request-owned file/module refs remain live until this callback returns.
++     */
++    if (pin->fb != NULL) {
++        drm_framebuffer_put(pin->fb);
++    }
++    if (pin->pm_held) {
++        pm_runtime_put_autosuspend(pin->dev->dev);
++    }
++    fput(pin->file);
++    if (pin->device != NULL) {
++        nvKms->releaseDevice(pin->device);
++    }
++    drm_dev_put(pin->dev);
++    kfree(pin);
++}
++
++bool nv_drm_handoff_pin_retiring(struct nv_drm_handoff_pin *pin)
++{
++    return pin == NULL || nvKms->deviceIsRetiring(pin->device);
++}
++
++int nv_drm_handoff_pin_get(struct drm_device *dev, struct file *file,
++                          u64 master_epoch, struct drm_framebuffer *fb,
++                          struct nv_drm_handoff_pin **out)
++{
++    struct nv_drm_handoff_pin *pin;
++    struct nv_drm_device *nv_dev;
++    struct drm_file *priv;
++    int idx, ret;
++
++    if (out == NULL) {
++        return -EINVAL;
++    }
++    *out = NULL;
++    if (!IS_ENABLED(CONFIG_DRM_DMUX_AUTH_EPOCH)) {
++        return -EOPNOTSUPP;
++    }
++    if (dev == NULL || dev->driver != &nv_drm_driver || file == NULL ||
++        file->f_op != dev->driver->fops || fb == NULL || fb->dev != dev) {
++        return -EINVAL;
++    }
++    priv = file->private_data;
++    if (priv == NULL || priv->filp != file || priv->minor == NULL ||
++        priv->minor->dev != dev || !drm_is_primary_client(priv)) {
++        return -EINVAL;
++    }
++    pin = kzalloc(sizeof(*pin), GFP_KERNEL);
++    if (pin == NULL) {
++        return -ENOMEM;
++    }
++    pin->dev = dev;
++    pin->file = get_file(file);
++    drm_dev_get(dev);
++
++    /* No private-device pointer is read until unplug protection is held.
++     * Validate before PM wake, then recheck after that sleeping boundary.
++     */
++    if (!drm_dev_enter(dev, &idx)) {
++        ret = -ENODEV;
++        goto fail;
++    }
++    if (!mutex_trylock(&dev->master_mutex)) {
++        ret = -EAGAIN;
++    } else {
++        ret = nv_drm_handoff_authority_locked(dev, priv, master_epoch);
++        mutex_unlock(&dev->master_mutex);
++    }
++    drm_dev_exit(idx);
++    if (ret != 0) {
++        goto fail;
++    }
++    /* Resume outside SRCU/master/private locks. No reservation is held that
++     * device removal could wait for while resume needs its driver lock.
++     */
++    ret = pm_runtime_resume_and_get(dev->dev);
++    if (ret < 0) {
++        goto fail;
++    }
++    pin->pm_held = true;
++    if (!drm_dev_enter(dev, &idx)) {
++        ret = -ENODEV;
++        goto fail;
++    }
++    if (!mutex_trylock(&dev->master_mutex)) {
++        ret = -EAGAIN;
++        goto exit_srcu;
++    }
++    ret = nv_drm_handoff_authority_locked(dev, priv, master_epoch);
++    if (ret != 0) {
++        goto exit_master;
++    }
++    nv_dev = dev->dev_private;
++    if (nv_dev == NULL || nv_dev->dev != dev) {
++        ret = -ENODEV;
++        goto exit_master;
++    }
++    if (!mutex_trylock(&nv_dev->lock)) {
++        ret = -EAGAIN;
++        goto exit_master;
++    }
++    if (nv_dev->pDevice == NULL || !nvKms->retainDevice(nv_dev->pDevice)) {
++        ret = -ESHUTDOWN;
++    } else {
++        pin->device = nv_dev->pDevice;
++        /* The reservation now prevents DRM-private teardown until put. */
++        drm_framebuffer_get(fb);
++        pin->fb = fb;
++        ret = 0;
++    }
++    mutex_unlock(&nv_dev->lock);
++exit_master:
++    mutex_unlock(&dev->master_mutex);
++exit_srcu:
++    drm_dev_exit(idx);
++    if (ret != 0) {
++        goto fail;
++    }
++    *out = pin;
++    return 0;
++fail:
++    nv_drm_handoff_pin_put(pin);
++    return ret;
++}
++/* HANDOFF RESERVATIONS END */
++
+ /*
+  * Update the global nv_drm_driver for the intended features.
+  *
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-handoff.h b/kernel-open/nvidia-drm/nvidia-drm-handoff.h
+new file mode 100644
+--- /dev/null
++++ b/kernel-open/nvidia-drm/nvidia-drm-handoff.h
+@@ -0,0 +1,22 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef __NVIDIA_DRM_HANDOFF_H__
++#define __NVIDIA_DRM_HANDOFF_H__
++#include <linux/types.h>
++struct drm_device;
++struct drm_framebuffer;
++struct file;
++struct nv_drm_handoff_pin;
++/* Internal resource reservation, not a userspace ABI or authority to switch.
++ * Process context. Input file/device/framebuffer references are live and owned
++ * by the request. The request owner pins the supplying module and keeps its
++ * authority/file references until put returns. master_epoch is captured from
++ * the paired DRM authority guard. No caller locks may be held across get/put:
++ * PM resume and framebuffer destruction may sleep or invoke driver callbacks.
++ * Stock kernels without DRM authority epochs return EOPNOTSUPP.
++ */
++int nv_drm_handoff_pin_get(struct drm_device *dev, struct file *file,
++                          u64 master_epoch, struct drm_framebuffer *fb,
++                          struct nv_drm_handoff_pin **out);
++void nv_drm_handoff_pin_put(struct nv_drm_handoff_pin *pin);
++bool nv_drm_handoff_pin_retiring(struct nv_drm_handoff_pin *pin);
++#endif
