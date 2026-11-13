@@ -1,0 +1,91 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2377,6 +2377,44 @@
+ }
+ /* HANDOFF RESERVATIONS END */
+ 
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++static int nv_drm_submit_pinned_switch(struct nv_drm_handoff_pin *pin,
++    struct drm_connector *panel, u32 display, bool discrete, u32 *rm_status)
++{
++    struct nv_drm_connector *nv_panel = to_nv_connector(panel);
++    struct drm_encoder *encoder;
++    struct NvKmsKapiMuxSwitchResult result;
++    enum NvKmsKapiDisplayMuxState target = discrete ?
++        NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE :
++        NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED;
++
++    if (!nv_panel->internal || pin->nv_dev->subOwnershipGranted) {
++        return -EACCES;
++    }
++    /* Use attached encoder identity because the NVIDIA panel can be
++     * disconnected when Intel owns the physical route.
++     */
++    drm_for_each_encoder(encoder, pin->dev) {
++        struct nv_drm_encoder *nv_encoder = to_nv_encoder(encoder);
++
++        if (nv_encoder->nv_connector == nv_panel &&
++            nv_encoder->hDisplay == display) {
++            result = nvKms->submitDisplayMuxSwitch(pin->device, display, target);
++            *rm_status = result.rmStatus;
++            switch (result.submission) {
++                case NVKMS_KAPI_MUX_NOT_SUBMITTED:
++                    return -EAGAIN;
++                case NVKMS_KAPI_MUX_ACCEPTED:
++                    return 0;
++                default:
++                    return -ENOTRECOVERABLE;
++            }
++        }
++    }
++    return -ESTALE;
++}
++#endif
++
+ /* ENDPOINT PUBLICATION BEGIN: compiled verbatim in boundary KUnit tests. */
+ #if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+ static int nv_drm_registered_pin(struct drm_device *dev, struct file *file,
+@@ -2449,6 +2487,30 @@
+     }
+     return nv_drm_atomic_commit_guarded(state->dev, state, &admission);
+ }
++static int nv_drm_registered_switch(void *opaque, struct drm_connector *panel,
++    u32 display, bool discrete, u32 *rm_status)
++{
++    struct nv_drm_handoff_pin *pin = opaque;
++    struct nv_drm_device *nv_dev = pin->nv_dev;
++    int ret;
++
++    if (pin->dev != panel->dev || pin->device == NULL || !pin->pm_held) {
++        return -EINVAL;
++    }
++    if (!mutex_trylock(&nv_dev->lock)) {
++        return -EAGAIN;
++    }
++    ret = nv_drm_handoff_gate_locked(nv_dev);
++    if (ret == 0 && (nv_dev->handoff_generation != pin->generation ||
++                     nv_dev->pDevice != pin->device)) {
++        ret = -ESTALE;
++    }
++    if (ret == 0) {
++        ret = nv_drm_submit_pinned_switch(pin, panel, display, discrete, rm_status);
++    }
++    mutex_unlock(&nv_dev->lock);
++    return ret;
++}
+ #endif
+ 
+ int nv_drm_handoff_publish(struct nv_drm_device *nv_dev)
+@@ -2474,8 +2536,9 @@
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+         return -ESHUTDOWN;
+     }
+-    endpoint = drm_handoff_endpoint_register_commit(nv_dev->dev, &ops,
+-                                                    nv_drm_registered_commit);
++    endpoint = drm_handoff_endpoint_register_switch(nv_dev->dev, &ops,
++                                                    nv_drm_registered_commit,
++                                                    nv_drm_registered_switch);
+     if (IS_ERR(endpoint)) {
+         return PTR_ERR(endpoint);
+     }
