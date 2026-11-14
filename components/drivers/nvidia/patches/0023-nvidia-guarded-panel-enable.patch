@@ -1,0 +1,143 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2521,7 +2521,7 @@
+     if (pin->dev != state->dev || pin->device == NULL || !pin->pm_held) {
+         return -EINVAL;
+     }
+-    return nv_drm_atomic_commit_guarded(state->dev, state, &admission);
++    return nv_drm_atomic_commit_guarded(state->dev, state, pin->fb, &admission);
+ }
+ static int nv_drm_mux_enter(struct nv_drm_handoff_pin *pin, struct drm_connector *panel)
+ {
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-modeset.c b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-modeset.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+@@ -1022,45 +1022,82 @@
+ }
+ 
+ #if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+-int nv_drm_atomic_commit_guarded(struct drm_device *dev,
+-    nv_drm_atomic_state_base_t *state,
+-    const struct drm_handoff_admission *admission)
+-{
+-    struct drm_crtc *crtc, *source = NULL;
++static int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
++                                       struct drm_framebuffer *reserved)
++{
++    struct drm_crtc *crtc, *pipe = NULL;
+     struct drm_crtc_state *old_state, *new_state;
+     struct drm_plane *plane;
+     struct drm_plane_state *old_plane, *new_plane;
+     struct drm_connector *connector;
+     struct drm_connector_state *old_connector, *new_connector;
+-    int i, ret;
+-
+-    ret = drm_atomic_check_only(state);
++    bool enabling = false, found_primary = false, found_panel = false;
++    int i;
++
++    for_each_oldnew_crtc_in_state(state, crtc, old_state, new_state, i) {
++        if (pipe != NULL || new_state->event != NULL) {
++            return -EINVAL;
++        }
++        pipe = crtc;
++        enabling = new_state->active;
++        if (enabling) {
++            if (old_state->active || old_state->enable || old_state->plane_mask ||
++                old_state->connector_mask || !new_state->enable || !crtc->primary ||
++                !new_state->mode_blob ||
++                new_state->plane_mask != drm_plane_mask(crtc->primary)) {
++                return -EINVAL;
++            }
++        } else if (!old_state->active || !old_state->enable || new_state->enable ||
++                   new_state->plane_mask || new_state->connector_mask) {
++            return -EINVAL;
++        }
++    }
++    if (pipe == NULL) {
++        return -EINVAL;
++    }
++    for_each_oldnew_plane_in_state(state, plane, old_plane, new_plane, i) {
++        if (enabling) {
++            if (plane != pipe->primary || old_plane->crtc || old_plane->fb ||
++                new_plane->crtc != pipe || !reserved || new_plane->fb != reserved) {
++                return -EINVAL;
++            }
++            found_primary = true;
++        } else if (old_plane->crtc != pipe || new_plane->crtc || new_plane->fb) {
++            return -EINVAL;
++        }
++    }
++    for_each_oldnew_connector_in_state(state, connector, old_connector,
++                                       new_connector, i) {
++        if (connector->connector_type != DRM_MODE_CONNECTOR_eDP) {
++            return -EINVAL;
++        }
++        if (enabling) {
++            if (found_panel || old_connector->crtc || new_connector->crtc != pipe ||
++                drm_atomic_get_new_crtc_state(state, pipe)->connector_mask !=
++                    drm_connector_mask(connector)) {
++                return -EINVAL;
++            }
++            found_panel = true;
++        } else if (old_connector->crtc != pipe || new_connector->crtc) {
++            return -EINVAL;
++        }
++    }
++    return enabling && !(found_panel && found_primary) ? -EINVAL : 0;
++}
++
++int nv_drm_atomic_commit_guarded(struct drm_device *dev,
++    nv_drm_atomic_state_base_t *state,
++    struct drm_framebuffer *reserved,
++    const struct drm_handoff_admission *admission)
++{
++    int ret = drm_atomic_check_only(state);
++
++    if (ret == 0) {
++        ret = nv_drm_handoff_check_scanout(state, reserved);
++    }
+     if (ret != 0) {
+         return ret;
+     }
+-    for_each_oldnew_crtc_in_state(state, crtc, old_state, new_state, i) {
+-        if (source != NULL || !old_state->active || !old_state->enable ||
+-            new_state->active || new_state->enable || new_state->event ||
+-            new_state->plane_mask || new_state->connector_mask) {
+-            return -EINVAL;
+-        }
+-        source = crtc;
+-    }
+-    if (source == NULL) {
+-        return -EINVAL;
+-    }
+-    for_each_oldnew_plane_in_state(state, plane, old_plane, new_plane, i) {
+-        if (old_plane->crtc != source || new_plane->crtc || new_plane->fb) {
+-            return -EINVAL;
+-        }
+-    }
+-    for_each_oldnew_connector_in_state(state, connector, old_connector,
+-                                       new_connector, i) {
+-        if (old_connector->crtc != source || new_connector->crtc ||
+-            connector->connector_type != DRM_MODE_CONNECTOR_eDP) {
+-            return -EINVAL;
+-        }
+-    }
+     return nv_drm_atomic_commit_internal(dev, state, false, admission);
+ }
+ #endif
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-modeset.h b/kernel-open/nvidia-drm/nvidia-drm-modeset.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-modeset.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-modeset.h
+@@ -45,8 +45,10 @@
+                          nv_drm_atomic_state_base_t *state, bool nonblock);
+ 
+ #if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++struct drm_framebuffer;
+ int nv_drm_atomic_commit_guarded(struct drm_device *dev,
+     nv_drm_atomic_state_base_t *state,
++    struct drm_framebuffer *reserved,
+     const struct drm_handoff_admission *admission);
+ #endif
+ 
