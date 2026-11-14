@@ -1,0 +1,374 @@
+diff --git a/src/nvidia-modeset/include/nvkms-mux-aux.h b/src/nvidia-modeset/include/nvkms-mux-aux.h
+new file mode 100644
+--- /dev/null
++++ b/src/nvidia-modeset/include/nvkms-mux-aux.h
+@@ -0,0 +1,19 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef NVKMS_MUX_AUX_H
++#define NVKMS_MUX_AUX_H
++
++/* Serialized by NVKMS. Unpaired connectors start with normal AUX access. */
++enum NvKmsMuxAuxState {
++    NVKMS_MUX_AUX_UNMANAGED = 0,
++    NVKMS_MUX_AUX_HELD,
++    NVKMS_MUX_AUX_AWAIT_DISCRETE,
++    NVKMS_MUX_AUX_DISCRETE,
++    NVKMS_MUX_AUX_UNCERTAIN,
++};
++
++static inline int nvMuxAuxBlocked(enum NvKmsMuxAuxState state)
++{
++    return state != NVKMS_MUX_AUX_UNMANAGED && state != NVKMS_MUX_AUX_DISCRETE;
++}
++
++#endif
+diff --git a/src/nvidia-modeset/include/nvkms-types.h b/src/nvidia-modeset/include/nvkms-types.h
+--- a/src/nvidia-modeset/include/nvkms-types.h
++++ b/src/nvidia-modeset/include/nvkms-types.h
+@@ -43,6 +43,7 @@
+ #include <ctrl/ctrl0073/ctrl0073dfp.h>
+ 
+ #include "nvkms-api.h"
++#include "nvkms-mux-aux.h"
+ #include "nvkms-prealloc-types.h"
+ 
+ #include "nvos.h"
+@@ -1640,6 +1641,7 @@
+  *  2-Heads-1-OR:   2       2       1       1
+  */
+ typedef struct _NVConnectorEvoRec {
++    enum NvKmsMuxAuxState muxAuxState;
+     char name[NVKMS_DPY_NAME_SIZE];
+ 
+     NVDispEvoPtr pDispEvo;
+diff --git a/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp b/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp
+--- a/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp
++++ b/src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp
+@@ -28,6 +28,7 @@
+ #include "nvdp-evo-interface.hpp"
+ 
+ #include "nvkms-rmapi.h"
++#include <ctrl/ctrl0073/ctrl0073dp.h>
+ 
+ #include "nvdp-connector-event-sink.hpp"
+ 
+@@ -42,6 +43,11 @@
+                                   NvU32 paramSize)
+ {
+     NVDevEvoPtr pDevEvo = pConnectorEvo->pDispEvo->pDevEvo;
++
++    if (command == NV0073_CTRL_CMD_DP_AUXCH_CTRL &&
++        nvMuxAuxBlocked(pConnectorEvo->muxAuxState)) {
++        return NV_ERR_STATE_IN_USE;
++    }
+ 
+     return nvRmApiControl(nvEvoGlobal.clientHandle,
+                           pDevEvo->displayCommonHandle,
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -1470,6 +1470,10 @@
+     NV0073_CTRL_DP_AUXCH_CTRL_PARAMS params = { };
+     NVDevEvoPtr pDevEvo = pConnectorEvo->pDispEvo->pDevEvo;
+ 
++    if (nvMuxAuxBlocked(pConnectorEvo->muxAuxState)) {
++        return FALSE;
++    }
++
+     params.displayId = nvDpyIdToNvU32(pConnectorEvo->displayId);
+ 
+     params.cmd = DRF_DEF(0073_CTRL, _DP, _AUXCH_CMD_TYPE, _AUX);
+@@ -1508,6 +1512,10 @@
+ {
+     NV0073_CTRL_DP_AUXCH_CTRL_PARAMS params = { };
+     NVDevEvoPtr pDevEvo = pConnectorEvo->pDispEvo->pDevEvo;
++
++    if (nvMuxAuxBlocked(pConnectorEvo->muxAuxState)) {
++        return FALSE;
++    }
+ 
+     params.displayId = nvDpyIdToNvU32(pConnectorEvo->displayId);
+ 
+@@ -5910,8 +5918,13 @@
+      */
+     if (!pDpyEvo->internal ||
+         !nvConnectorUsesDPLib(pDpyEvo->pConnectorEvo) ||
++        pDpyEvo->pConnectorEvo->muxAuxState == NVKMS_MUX_AUX_UNCERTAIN ||
++        pDpyEvo->pConnectorEvo->muxAuxState == NVKMS_MUX_AUX_HELD ||
+         nvRmMuxState(pDpyEvo) != MUX_STATE_DISCRETE) {
+         return FALSE;
++    }
++    if (pDpyEvo->pConnectorEvo->muxAuxState == NVKMS_MUX_AUX_AWAIT_DISCRETE) {
++        pDpyEvo->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_DISCRETE;
+     }
+     MuxTrainDiscreteLink(pDpyEvo);
+     return TRUE;
+diff --git a/src/nvidia-modeset/src/nvkms.c b/src/nvidia-modeset/src/nvkms.c
+--- a/src/nvidia-modeset/src/nvkms.c
++++ b/src/nvidia-modeset/src/nvkms.c
+@@ -4171,6 +4171,7 @@
+     struct NvKmsPerOpenDev *pOpenDev;
+     NVDpyEvoPtr pDpyEvo;
+     NvMuxState expected, requested;
++    enum NvKmsMuxAuxState previous;
+     struct NvRmMuxSwitchResult rm;
+ 
+     if (pOpen == NULL || pOpen->clientType != NVKMS_CLIENT_KERNEL_SPACE ||
+@@ -4199,19 +4200,27 @@
+     pDpyEvo = GetPerOpenDpy(pOpen, deviceHandle, nvNvU32ToDpyId(display));
+     if (pDpyEvo == NULL || !pDpyEvo->internal ||
+         !nvConnectorUsesDPLib(pDpyEvo->pConnectorEvo) ||
++        pDpyEvo->pConnectorEvo->muxAuxState == NVKMS_MUX_AUX_UNCERTAIN ||
+         nvRmMuxState(pDpyEvo) != expected) {
+         return rejected;
+     }
+ 
++    previous = pDpyEvo->pConnectorEvo->muxAuxState;
++    pDpyEvo->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_HELD;
+     rm = nvRmMuxSwitchResult(pDpyEvo, requested);
+     switch (rm.submission) {
+         case NV_RM_MUX_NOT_SUBMITTED:
++            pDpyEvo->pConnectorEvo->muxAuxState = previous;
+             return rejected;
+         case NV_RM_MUX_ACCEPTED:
++            if (requested == MUX_STATE_DISCRETE) {
++                pDpyEvo->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_AWAIT_DISCRETE;
++            }
+             return (struct NvKmsKapiMuxSwitchResult) {
+                 NVKMS_KAPI_MUX_ACCEPTED, rm.status,
+             };
+         default:
++            pDpyEvo->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_UNCERTAIN;
+             return (struct NvKmsKapiMuxSwitchResult) {
+                 NVKMS_KAPI_MUX_UNRESOLVED, rm.status,
+             };
+@@ -4228,7 +4237,8 @@
+     NVDpyEvoPtr pDpyEvo;
+ 
+     pDpyEvo = GetPerOpenDpy(pOpen, r->deviceHandle, r->dpyId);
+-    if (pDpyEvo == NULL) {
++    if (pDpyEvo == NULL ||
++        pDpyEvo->pConnectorEvo->muxAuxState != NVKMS_MUX_AUX_UNMANAGED) {
+         return FALSE;
+     }
+ 
+diff --git a/tests/display-mux/submit.py b/tests/display-mux/submit.py
+--- a/tests/display-mux/submit.py
++++ b/tests/display-mux/submit.py
+@@ -14,6 +14,7 @@
+ #include <assert.h>
+ #include <stddef.h>
+ #include <stdint.h>
++#include "nvkms-mux-aux.h"
+ typedef uint32_t NvU32, NvKmsKapiDisplay;
+ typedef enum { MUX_STATE_UNKNOWN, MUX_STATE_INTEGRATED, MUX_STATE_DISCRETE } NvMuxState;
+ enum NvKmsKapiDisplayMuxState { NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN,
+@@ -25,7 +26,8 @@
+ struct NvRmMuxSwitchResult { int submission; NvU32 status; };
+ struct NvKmsPerOpen { int clientType, type; };
+ struct NvKmsPerOpenDev { int permitted; } owner = { 1 };
+-struct dpy { int internal; int pConnectorEvo; } panel = { 1, 1 };
++struct connector { enum NvKmsMuxAuxState muxAuxState; } port;
++struct dpy { int internal; struct connector *pConnectorEvo; } panel = { 1, &port };
+ typedef struct dpy *NVDpyEvoPtr;
+ static NvMuxState current, expected_target;
+ static struct NvRmMuxSwitchResult reply;
+@@ -41,11 +43,11 @@
+ static NvU32 nvNvU32ToDpyId(NvU32 id) { return id; }
+ static NVDpyEvoPtr GetPerOpenDpy(struct NvKmsPerOpen *open, NvU32 handle, NvU32 id)
+ { return GetPerOpenDev(open, handle) && id == 1 ? &panel : NULL; }
+-static int nvConnectorUsesDPLib(int connector) { return connector; }
++static int nvConnectorUsesDPLib(struct connector *connector) { return connector == &port; }
+ static NvMuxState nvRmMuxState(const struct dpy *dpy)
+ { assert(dpy == &panel); return current; }
+ static struct NvRmMuxSwitchResult nvRmMuxSwitchResult(const struct dpy *dpy, NvMuxState target)
+-{ assert(dpy == &panel && target == expected_target); switches++; return reply; }
++{ assert(dpy == &panel && target == expected_target); assert(port.muxAuxState == NVKMS_MUX_AUX_HELD); switches++; return reply; }
+ '''
+ 
+ cases = r'''
+@@ -74,15 +76,27 @@
+     assert(switches == 0);
+ 
+     expected_target = MUX_STATE_DISCRETE;
+-    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_UNRESOLVED, 123 };
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_NOT_SUBMITTED, 0 };
++    assert(nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, discrete).submission == rejected);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_UNMANAGED);
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_ACCEPTED, 0 };
+     result = nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, discrete);
+-    assert(result.submission == NVKMS_KAPI_MUX_UNRESOLVED && result.rmStatus == 123);
++    assert(result.submission == NVKMS_KAPI_MUX_ACCEPTED);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_AWAIT_DISCRETE);
+     current = MUX_STATE_DISCRETE;
+     expected_target = MUX_STATE_INTEGRATED;
+     reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_ACCEPTED, 0 };
+     result = nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, integrated);
+     assert(result.submission == NVKMS_KAPI_MUX_ACCEPTED && result.rmStatus == 0);
+-    assert(switches == 2);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_HELD);
++    current = MUX_STATE_INTEGRATED;
++    expected_target = MUX_STATE_DISCRETE;
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_UNRESOLVED, 123 };
++    result = nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, discrete);
++    assert(result.submission == NVKMS_KAPI_MUX_UNRESOLVED && result.rmStatus == 123);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_UNCERTAIN);
++    assert(nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, discrete).submission == rejected);
++    assert(switches == 4);
+ }
+ '''
+ 
+@@ -90,7 +104,7 @@
+     test_source = Path(directory) / 'submit.c'
+     executable = Path(directory) / 'submit'
+     test_source.write_text(preamble + dispatch + cases)
+-    subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
++    subprocess.run(['cc', '-I'+str(root/'src/nvidia-modeset/include'), '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
+                     '-fno-sanitize-recover=all', str(test_source), '-o', str(executable)], check=True)
+     subprocess.run([str(executable)], check=True)
+ print('PASS: actual NVKMS dispatch rejects wrong routes, clients, permissions and displays, and preserves RM disposition in both directions')
+diff --git a/tests/display-mux/aux.py b/tests/display-mux/aux.py
+new file mode 100644
+--- /dev/null
++++ b/tests/display-mux/aux.py
+@@ -0,0 +1,83 @@
++#!/usr/bin/env python3
++"""Exercise the NVKMS direct DPCD and DP-library RM boundaries with a fake RM."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++rm = (root / 'src/nvidia-modeset/src/nvkms-rm.c').read_text()
++adapter = (root / 'src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp').read_text()
++
++def function(source, signature):
++    start = source.index(signature)
++    return source[start:source.index('\n}', start) + 2]
++
++harness = r'''
++#include <cassert>
++#include "nvtypes.h"
++#include "nvos.h"
++#include "ctrl/ctrl0073/ctrl0073dp.h"
++#include "nvkms-mux-aux.h"
++struct device { NvU32 displayCommonHandle; };
++typedef device *NVDevEvoPtr;
++struct disp { device *pDevEvo; };
++struct port { enum NvKmsMuxAuxState muxAuxState; NvU32 displayId; disp *pDispEvo; };
++typedef port *NVConnectorEvoPtr;
++static struct { NvU32 clientHandle; } nvEvoGlobal;
++static unsigned calls;
++static NvU32 nvDpyIdToNvU32(NvU32 id) { return id; }
++#define TRUE NV_TRUE
++#define FALSE NV_FALSE
++#define nvEvoLogDev(...) ((void)0)
++static NvU32 nvRmApiControl(NvU32, NvU32, NvU32 cmd, void *params, NvU32 size)
++{
++    ++calls;
++    if (cmd == NV0073_CTRL_CMD_DP_AUXCH_CTRL) {
++        assert(size == sizeof(NV0073_CTRL_DP_AUXCH_CTRL_PARAMS));
++        auto *p = static_cast<NV0073_CTRL_DP_AUXCH_CTRL_PARAMS *>(params);
++        p->size = 1;
++        p->data[0] = 0x5a;
++    }
++    return NV_OK;
++}
++struct EvoInterface {
++    port *pConnectorEvo;
++    NvU32 rmControl0073(NvU32, void *, NvU32);
++};
++'''
++cases = r'''
++int main()
++{
++    device dev = {};
++    disp display = { &dev };
++    port panel = { NVKMS_MUX_AUX_UNMANAGED, 0x2000, &display };
++    port other = { NVKMS_MUX_AUX_UNMANAGED, 0x4000, &display };
++    EvoInterface dp = { &panel };
++    NV0073_CTRL_DP_AUXCH_CTRL_PARAMS msg = {};
++    const NvKmsMuxAuxState states[] = { NVKMS_MUX_AUX_UNMANAGED, NVKMS_MUX_AUX_HELD,
++        NVKMS_MUX_AUX_AWAIT_DISCRETE, NVKMS_MUX_AUX_DISCRETE, NVKMS_MUX_AUX_UNCERTAIN };
++    for (auto state : states) {
++        panel.muxAuxState = state;
++        const bool allowed = state == NVKMS_MUX_AUX_UNMANAGED || state == NVKMS_MUX_AUX_DISCRETE;
++        NvU8 data = 0;
++        unsigned before = calls;
++        assert(!!ReadDPCDReg(&panel, 0, &data) == allowed);
++        assert(data == (allowed ? 0x5a : 0));
++        assert(!!nvWriteDPCDReg(&panel, 0, 7) == allowed);
++        assert((dp.rmControl0073(NV0073_CTRL_CMD_DP_AUXCH_CTRL, &msg, sizeof(msg)) == NV_OK) == allowed);
++        assert(calls == before + (allowed ? 3U : 0U));
++        assert(ReadDPCDReg(&other, 0, &data));
++    }
++}
++'''
++with tempfile.TemporaryDirectory(prefix='nvkms-aux-') as directory:
++    source = Path(directory) / 'aux.cpp'
++    binary = source.with_suffix('')
++    source.write_text(harness + function(rm, 'static NvBool ReadDPCDReg(') +
++                      function(rm, 'NvBool nvWriteDPCDReg(') +
++                      function(adapter, 'NvU32 EvoInterface::rmControl0073(') + cases)
++    subprocess.run(['c++', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
++                    '-I'+str(root/'src/common/sdk/nvidia/inc'), '-I'+str(root/'src/nvidia-modeset/include'),
++                    str(source), '-o', str(binary)], check=True)
++    subprocess.run([str(binary)], check=True)
++print('PASS: all three NVKMS raw AUX paths, five states, unaffected peer connector')
+diff --git a/tests/mux-discovery/switch-failure.py b/tests/mux-discovery/switch-failure.py
+--- a/tests/mux-discovery/switch-failure.py
++++ b/tests/mux-discovery/switch-failure.py
+@@ -24,7 +24,7 @@
+ flags = ['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
+          '-fno-omit-frame-pointer', '-fsanitize=address,undefined',
+          '-fno-sanitize-recover=all', '-I'+str(root/'src/common/sdk/nvidia/inc'),
+-         '-I'+str(root/'src/common/unix/common/inc')]
++         '-I'+str(root/'src/nvidia-modeset/include'), '-I'+str(root/'src/common/unix/common/inc')]
+ with tempfile.TemporaryDirectory(prefix='mux-switch-failure-') as directory:
+     directory = Path(directory)
+     for name, implementation in [('actual', body), ('unguarded', unguarded),
+diff --git a/tests/mux-discovery/switch-failure.c b/tests/mux-discovery/switch-failure.c
+--- a/tests/mux-discovery/switch-failure.c
++++ b/tests/mux-discovery/switch-failure.c
+@@ -2,6 +2,7 @@
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include "nvtypes.h"
++#include "nvkms-mux-aux.h"
+ #include "nvos.h"
+ #include "nv_dpy_id.h"
+ #include "ctrl/ctrl0073/ctrl0073dfp.h"
+@@ -12,7 +13,7 @@
+ typedef enum { MUX_STATE_UNKNOWN, MUX_STATE_INTEGRATED, MUX_STATE_DISCRETE } NvMuxState;
+ typedef struct { NvU32 displayCommonHandle; } *NVDevEvoPtr;
+ typedef struct { NVDevEvoPtr pDevEvo; NVDpyIdList muxDisplays; } *NVDispEvoPtr;
+-struct connector { NVDpyId displayId; void *pDpLibConnector; };
++struct connector { NVDpyId displayId; void *pDpLibConnector; enum NvKmsMuxAuxState muxAuxState; };
+ typedef struct { NVDispEvoPtr pDispEvo; NVDpyId id; NvBool internal;
+                  struct connector *pConnectorEvo; } NVDpyEvoRec;
+ static struct { NvU32 clientHandle; } nvEvoGlobal = {19};
+@@ -47,7 +48,7 @@
+     struct { NvU32 displayCommonHandle; } device = {23};
+     struct { NVDevEvoPtr pDevEvo; NVDpyIdList muxDisplays; } display = {
+         (NVDevEvoPtr)&device, nvNvU32ToDpyIdList(0x2000)};
+-    struct connector connector = {nvNvU32ToDpyId(0x2000), &device};
++    struct connector connector = {nvNvU32ToDpyId(0x2000), &device, NVKMS_MUX_AUX_UNMANAGED};
+     NVDpyEvoRec dpy = {(NVDispEvoPtr)&display, nvNvU32ToDpyId(0x2000), TRUE, &connector};
+     const NvU32 statuses[] = {NV_OK, NV_ERR_GENERIC, NV_ERR_TIMEOUT,
+         NV_ERR_INSUFFICIENT_PERMISSIONS, NV_ERR_NOT_SUPPORTED, NV_ERR_INVALID_ARGUMENT};
+@@ -92,9 +93,15 @@
+     CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
+     CHECK(queries == 3 && pulses == 0 && timers == 0);
+     query_route = NV0073_CTRL_DFP_DISP_MUX_STATE_DISCRETE_GPU;
++    connector.muxAuxState = NVKMS_MUX_AUX_UNCERTAIN;
++    CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
++    connector.muxAuxState = NVKMS_MUX_AUX_HELD;
++    CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
++    connector.muxAuxState = NVKMS_MUX_AUX_AWAIT_DISCRETE;
+     order = 2;
+     CHECK(nvRmMuxEnableDiscreteLink(&dpy));
+     CHECK(queries == 4 && pulses == 1 && timers == 1);
++    CHECK(connector.muxAuxState == NVKMS_MUX_AUX_DISCRETE);
+     calls = sleeps = pulses = timers = order = 0;
+     display.muxDisplays = nvNvU32ToDpyIdList(0);
+     struct NvRmMuxSwitchResult unsupported = nvRmMuxSwitchResult(&dpy, MUX_STATE_DISCRETE);
