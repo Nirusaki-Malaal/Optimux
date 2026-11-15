@@ -1,0 +1,340 @@
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc6"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc7"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -247,6 +247,8 @@
+ };
+ 
+ struct NvKmsKapiDisplayMuxInfo {
++    /* Zero without a verified native mapping for this initialized panel. */
++    NvU32 acpiId;
+     /* True only when NVKMS reports successful dynamic MUX initialization. */
+     NvBool initialized;
+     /* UNKNOWN on a failed/unrecognized route query, even if initialized. */
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc6"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc7"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -247,6 +247,8 @@
+ };
+ 
+ struct NvKmsKapiDisplayMuxInfo {
++    /* Zero without a verified native mapping for this initialized panel. */
++    NvU32 acpiId;
+     /* True only when NVKMS reports successful dynamic MUX initialization. */
+     NvBool initialized;
+     /* UNKNOWN on a failed/unrecognized route query, even if initialized. */
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+@@ -17,6 +17,7 @@
+         return NV_FALSE;
+     }
+     info->initialized = NV_FALSE;
++    info->acpiId = 0;
+     info->state = NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN;
+ 
+     /* A display handle is one nonzero bit, not an index or a set of displays. */
+@@ -29,7 +30,7 @@
+     discovery.request.deviceHandle = device->hKmsDevice;
+     discovery.request.dispHandle = device->hKmsDisp;
+     if (!nvkms_query_display_mux_from_kapi(device->pKmsOpen,
+-            NVKMS_IOCTL_QUERY_DISP, &discovery, sizeof(discovery))) {
++            NVKMS_IOCTL_QUERY_DISP, &discovery, sizeof(discovery), NULL)) {
+         return NV_FALSE;
+     }
+     if ((nvDpyIdListToNvU32(discovery.reply.validDpys) & display) == 0) {
+@@ -45,7 +46,7 @@
+     /* display was validated as one bit above. */
+     route.request.dpyId = nvNvU32ToDpyId(display);
+     if (!nvkms_query_display_mux_from_kapi(device->pKmsOpen,
+-            NVKMS_IOCTL_GET_MUX_STATE, &route, sizeof(route))) {
++            NVKMS_IOCTL_GET_MUX_STATE, &route, sizeof(route), &info->acpiId)) {
+         return NV_TRUE;
+     }
+     switch (route.reply.state) {
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-encoder.c b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-encoder.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+@@ -188,9 +188,9 @@
+     }
+     NV_DRM_DEV_LOG_INFO(nv_dev,
+         "NVKMS dynamic MUX initialized for display 0x%08x; observed route %s; "
+-        "connector %s object %u type %u; coordinated DRM handoff not implemented",
++        "connector %s object %u type %u; native ACPI ID 0x%08x",
+         display, route, connector->name, connector->base.id,
+-        connector->connector_type);
++        connector->connector_type, info.acpiId);
+ }
+ 
+ /*
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+--- a/tests/display-mux/query.c
++++ b/tests/display-mux/query.c
+@@ -20,7 +20,7 @@
+ 
+ NvBool nvkms_query_display_mux_from_kapi(
+     struct nvkms_per_open *popen,
+-    NvU32 cmd, void *address, const size_t size)
++    NvU32 cmd, void *address, const size_t size, NvU32 *acpiId)
+ {
+     CHECK(popen == device.pKmsOpen);
+     calls++;
+@@ -28,6 +28,7 @@
+         struct NvKmsQueryDispParams *p = address;
+         CHECK(size == sizeof(*p));
+         CHECK(calls == 1);
++        CHECK(acpiId == NULL);
+         CHECK(p->request.deviceHandle == device.hKmsDevice);
+         CHECK(p->request.dispHandle == device.hKmsDisp);
+         p->reply.validDpys = nvNvU32ToDpyIdList(valid);
+@@ -42,6 +43,8 @@
+         CHECK(p->request.deviceHandle == device.hKmsDevice);
+         CHECK(p->request.dispHandle == device.hKmsDisp);
+         CHECK(nvDpyIdToNvU32(p->request.dpyId) == requested);
++        CHECK(acpiId != NULL);
++        if (routeOk) *acpiId = 0x8000a450;
+         p->reply.state = routeState;
+     }
+     return routeOk;
+@@ -87,6 +90,7 @@
+ {
+     struct NvKmsKapiDisplayMuxInfo info;
+     info.initialized = NV_TRUE;
++    info.acpiId = 0xdeadbeef;
+     info.state = NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE;
+     return info;
+ }
+@@ -94,6 +98,7 @@
+ static void unknown(const struct NvKmsKapiDisplayMuxInfo *info)
+ {
+     CHECK(!info->initialized);
++    CHECK(info->acpiId == 0);
+     CHECK(info->state == NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN);
+ }
+ 
+@@ -104,8 +109,8 @@
+ 
+ static void check_abi_gate(void)
+ {
+-    const char *expected = "620.70.06-display-mux-rfc6";
+-    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "620.70.06-display-mux-rfc3", "620.70.06-display-mux-rfc4", "620.70.06-display-mux-rfc5", "old-display-mux-rfc0"};
++    const char *expected = "620.70.06-display-mux-rfc7";
++    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "620.70.06-display-mux-rfc3", "620.70.06-display-mux-rfc4", "620.70.06-display-mux-rfc5", "620.70.06-display-mux-rfc6", "old-display-mux-rfc0"};
+     struct NvKmsKapiFunctionsTable table = {0};
+     unsigned i;
+     CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
+@@ -225,6 +230,7 @@
+             routeState = i == 0 ? MUX_STATE_INTEGRATED : MUX_STATE_DISCRETE;
+             CHECK(nvKmsKapiGetDisplayMuxInfo(&device, requested, &info));
+             CHECK(info.initialized);
++            CHECK(info.acpiId == 0x8000a450);
+             CHECK(info.state == (i == 0 ? NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED : NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE));
+             CHECK(calls == 2);
+         }
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5592,7 +5592,7 @@
+ /* Derive host-side ACPI mappings from RM's native map and current _DOD.
+  * No model-specific identifiers, connector-name matching or physical MUX operations.
+  */
+-static NvBool InitMuxAcpiMapping(const NVDpyEvoRec *pDpyEvo)
++static NvU32 InitMuxAcpiMapping(const NVDpyEvoRec *pDpyEvo)
+ {
+     NVDevEvoPtr pDevEvo = pDpyEvo->pDispEvo->pDevEvo;
+     NV0073_CTRL_SYSTEM_GET_ACPI_ID_MAP_PARAMS nativeMap = { 0 };
+@@ -5666,10 +5666,10 @@
+                          "ACPI 0x%08x DOD index %u.",
+                          displayId, mapping.mapTable[i].acpiId,
+                          mapping.mapTable[i].dodIndex);
+-            break;
+-        }
+-    }
+-    return TRUE;
++            return mapping.mapTable[i].acpiId;
++        }
++    }
++    return 0;
+ }
+ 
+ /*!
+@@ -5677,14 +5677,16 @@
+  *
+  * \param[in] pDpyEvo    The dpy on which to initialize the mux.
+  */
+-static void MuxInit(const NVDpyEvoRec *pDpyEvo)
++static void MuxInit(NVDpyEvoRec *pDpyEvo)
+ {
+     NV0073_CTRL_CMD_DFP_INIT_MUX_DATA_PARAMS params = { 0 };
+     NVDispEvoPtr pDispEvo = pDpyEvo->pDispEvo;
+     NVDevEvoPtr pDevEvo = pDispEvo->pDevEvo;
+ 
+     NvU32 ret;
+-
++    NvU32 acpiId = 0;
++
++    pDpyEvo->muxAcpiId = 0;
+     params.displayId = nvDpyEvoGetConnectorId(pDpyEvo);
+ 
+     if (pDpyEvo->internal) {
+@@ -5700,7 +5702,8 @@
+         NVParsedEdidEvoRec *pParsedEdid = NULL;
+         NVEvoInfoStringRec infoString;
+ 
+-        if (!InitMuxAcpiMapping(pDpyEvo)) {
++        acpiId = InitMuxAcpiMapping(pDpyEvo);
++        if (acpiId == 0) {
+             nvEvoLogDebug(EVO_LOG_ERROR,
+                           "No verified ACPI mapping for mux on %s.", pDpyEvo->name);
+             return;
+@@ -5745,6 +5748,7 @@
+                          sizeof(params));
+ 
+     if (ret == NVOS_STATUS_SUCCESS) {
++        pDpyEvo->muxAcpiId = acpiId;
+         pDispEvo->muxDisplays = nvAddDpyIdToDpyIdList(pDpyEvo->id,
+                                                       pDispEvo->muxDisplays);
+     } else {
+diff --git a/tests/mux-discovery/transport.c b/tests/mux-discovery/transport.c
+--- a/tests/mux-discovery/transport.c
++++ b/tests/mux-discovery/transport.c
+@@ -54,7 +54,7 @@
+ int main(void)
+ {
+     unsigned i;const unsigned bad_sizes[]={0,3,65};
+-    reset();CHECK(InitMuxAcpiMapping(&dpy));CHECK(calls==3 && set_calls==1);
++    reset();CHECK(InitMuxAcpiMapping(&dpy)==0x8000a450);CHECK(calls==3 && set_calls==1);
+     for(i=1;i<=3;i++) {reset();stage_failure=i;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==i && set_calls==(i==3));}
+     reset();device.numSubDevices=2;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==0);
+     reset();method_status=NV_ERR_INVALID_DATA;CHECK(!InitMuxAcpiMapping(&dpy));CHECK(calls==2 && set_calls==0);
+diff --git a/tests/mux-discovery/run.py b/tests/mux-discovery/run.py
+--- a/tests/mux-discovery/run.py
++++ b/tests/mux-discovery/run.py
+@@ -10,7 +10,7 @@
+ impl=work/'src/nvkms-mux-discovery.c'
+ subprocess.run([*args,str(root/'tests/mux-discovery/mapping.c'),str(impl),'-o',str(out/'mapping')],check=True)
+ subprocess.run([str(out/'mapping')],check=True)
+-source=(work/'src/nvkms-rm.c').read_text();start=source.index('static NvBool InitMuxAcpiMapping(');brace=source.index('{',start);end=brace+1;depth=1
++source=(work/'src/nvkms-rm.c').read_text();start=source.index('static NvU32 InitMuxAcpiMapping(');brace=source.index('{',start);end=brace+1;depth=1
+ while depth:
+     if source[end]=='{':depth+=1
+     elif source[end]=='}':depth-=1
+diff --git a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+--- a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
++++ b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+@@ -1624,7 +1624,7 @@
+ }
+ 
+ NvBool nvkms_query_display_mux_from_kapi(struct nvkms_per_open *popen,
+-    NvU32 cmd, void *params, size_t size)
++    NvU32 cmd, void *params, size_t size, NvU32 *acpiId)
+ {
+     NvBool ret = NV_FALSE;
+ 
+@@ -1633,7 +1633,7 @@
+     }
+     if (down_trylock(&nvkms_lock) == 0) {
+         if (popen->data != NULL) {
+-            ret = nvKmsQueryDisplayMux(popen->data, cmd, (NvU64)(NvUPtr)params, size);
++            ret = nvKmsQueryDisplayMux(popen->data, cmd, params, size, acpiId);
+         }
+         up(&nvkms_lock);
+     }
+diff --git a/kernel-open/nvidia-modeset/nvkms.h b/kernel-open/nvidia-modeset/nvkms.h
+--- a/kernel-open/nvidia-modeset/nvkms.h
++++ b/kernel-open/nvidia-modeset/nvkms.h
+@@ -83,11 +83,11 @@
+     void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
+     enum NvKmsKapiDisplayMuxState target);
+ 
+-NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, NvU64 address, size_t size);
++NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, void *params, size_t size, NvU32 *acpiId);
+ 
+ /* Route discovery must not wait behind NVKMS while DRM admission is held. */
+ NvBool nvkms_query_display_mux_from_kapi(struct nvkms_per_open *popen,
+-    NvU32 cmd, void *params, size_t size);
++    NvU32 cmd, void *params, size_t size, NvU32 *acpiId);
+ 
+ struct NvKmsKapiMuxSwitchResult nvkms_submit_display_mux_from_kapi(
+     struct nvkms_per_open *popen, NvU32 deviceHandle, NvKmsKapiDisplay display,
+diff --git a/src/nvidia-modeset/os-interface/include/nvkms.h b/src/nvidia-modeset/os-interface/include/nvkms.h
+--- a/src/nvidia-modeset/os-interface/include/nvkms.h
++++ b/src/nvidia-modeset/os-interface/include/nvkms.h
+@@ -83,11 +83,11 @@
+     void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
+     enum NvKmsKapiDisplayMuxState target);
+ 
+-NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, NvU64 address, size_t size);
++NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, void *params, size_t size, NvU32 *acpiId);
+ 
+ /* Route discovery must not wait behind NVKMS while DRM admission is held. */
+ NvBool nvkms_query_display_mux_from_kapi(struct nvkms_per_open *popen,
+-    NvU32 cmd, void *params, size_t size);
++    NvU32 cmd, void *params, size_t size, NvU32 *acpiId);
+ 
+ struct NvKmsKapiMuxSwitchResult nvkms_submit_display_mux_from_kapi(
+     struct nvkms_per_open *popen, NvU32 deviceHandle, NvKmsKapiDisplay display,
+diff --git a/src/nvidia-modeset/src/nvkms.c b/src/nvidia-modeset/src/nvkms.c
+--- a/src/nvidia-modeset/src/nvkms.c
++++ b/src/nvidia-modeset/src/nvkms.c
+@@ -4151,7 +4151,7 @@
+     return ret;
+ }
+ 
+-NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, NvU64 address, size_t size)
++NvBool nvKmsQueryDisplayMux(void *pOpenVoid, NvU32 cmd, void *params, size_t size, NvU32 *acpiId)
+ {
+     struct NvKmsPerOpen *pOpen = pOpenVoid;
+ 
+@@ -4159,7 +4159,22 @@
+         (cmd != NVKMS_IOCTL_QUERY_DISP && cmd != NVKMS_IOCTL_GET_MUX_STATE)) {
+         return NV_FALSE;
+     }
+-    return nvKmsIoctl(pOpenVoid, cmd, address, size);
++    if (acpiId != NULL) {
++        const struct NvKmsGetMuxStateParams *route = params;
++        NVDpyEvoPtr panel;
++
++        *acpiId = 0;
++        if (cmd != NVKMS_IOCTL_GET_MUX_STATE || size != sizeof(*route) ||
++            route == NULL || pOpen->type != NvKmsPerOpenTypeIoctl) {
++            return FALSE;
++        }
++        panel = GetPerOpenDpy(pOpen, route->request.deviceHandle, route->request.dpyId);
++        if (panel != NULL && panel->internal &&
++            nvDpyIdIsInDpyIdList(panel->id, panel->pDispEvo->muxDisplays)) {
++            *acpiId = panel->muxAcpiId;
++        }
++    }
++    return nvKmsIoctl(pOpenVoid, cmd, (NvU64)(NvUPtr)params, size);
+ }
+ 
+ NvBool nvKmsEnableDisplayMuxLink(void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display)
+diff --git a/src/nvidia-modeset/include/nvkms-types.h b/src/nvidia-modeset/include/nvkms-types.h
+--- a/src/nvidia-modeset/include/nvkms-types.h
++++ b/src/nvidia-modeset/include/nvkms-types.h
+@@ -2329,6 +2329,7 @@
+ } NVDpyAttributeRequestedDitheringConfig;
+ 
+ typedef struct _NVDpyEvoRec {
++    NvU32 muxAcpiId;
+     NVListRec dpyListEntry;
+     NVDpyId  id;
+ 
