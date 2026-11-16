@@ -1,0 +1,50 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-modeset.c b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-modeset.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+@@ -761,6 +761,31 @@
+     nv_drm_free(nv_flip);
+ }
+ 
++/* UNRESERVED PUBLICATION BEGIN: compiled verbatim in boundary KUnit tests. */
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++static int nv_drm_swap_unreserved(struct nv_drm_device *nv_dev,
++                                  nv_drm_atomic_state_base_t *state)
++{
++    int ret;
++
++    /* A kernel fbdev client also reaches this path, without a userspace
++     * master file. Serialize its publication against reservation acquisition.
++     * Never wait for the private lock while holding DRM modeset locks.
++     */
++    if (!mutex_trylock(&nv_dev->lock)) {
++        return -EAGAIN;
++    }
++    if (nv_dev->handoff_borrowers != 0) {
++        ret = -EBUSY;
++    } else {
++        ret = drm_atomic_helper_swap_state(state, false);
++    }
++    mutex_unlock(&nv_dev->lock);
++    return ret;
++}
++#endif
++/* UNRESERVED PUBLICATION END */
++
+ static int nv_drm_atomic_commit_internal(struct drm_device *dev,
+     nv_drm_atomic_state_base_t *state, bool nonblock,
+     const struct drm_handoff_admission *admission)
+@@ -849,7 +874,14 @@
+     } else
+ #endif
+     {
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++        ret = nv_drm_swap_unreserved(nv_dev, state);
++        if (ret != 0) {
++            return ret;
++        }
++#else
+         ret = drm_atomic_helper_swap_state(state, false /* stall */);
++#endif
+     }
+     if (WARN_ON(ret != 0)) {
+         return ret;
