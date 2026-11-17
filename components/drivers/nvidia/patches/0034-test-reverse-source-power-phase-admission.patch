@@ -1,0 +1,41 @@
+diff --git a/tests/display-mux/submit.py b/tests/display-mux/submit.py
+--- a/tests/display-mux/submit.py
++++ b/tests/display-mux/submit.py
+@@ -60,11 +60,14 @@
+     port.muxAuxState = NVKMS_MUX_AUX_DISCRETE;
+     return 1;
+ }
++static unsigned wakeCalls;
++static NvBool wakeSuccess = 1;
+ static NvBool nvRmMuxWakeIntegratedSource(struct dpy *dpy)
+ {
+     assert(dpy == &panel);
+     assert(port.muxAuxState != NVKMS_MUX_AUX_HELD);
+-    return 1;
++    wakeCalls++;
++    return wakeSuccess;
+ }
+ static unsigned phaseCalls, expectedPost;
+ static struct NvRmMuxSwitchResult nvRmMuxPhase(struct dpy *dpy, NvMuxState target,
+@@ -159,7 +162,20 @@
+     assert(result.submission == NVKMS_KAPI_MUX_UNRESOLVED && result.rmStatus == 456);
+     assert(port.muxAuxState == NVKMS_MUX_AUX_UNCERTAIN);
+     assert(nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 1).submission == rejected);
+-    assert(phaseCalls == 3);
++    assert(phaseCalls == 3 && wakeCalls == 0);
++    port.muxAuxState = NVKMS_MUX_AUX_DISCRETE;
++    current = MUX_STATE_DISCRETE;
++    expected_target = MUX_STATE_INTEGRATED;
++    expectedPost = 0;
++    wakeSuccess = 0;
++    result = nvKmsRunDisplayMuxPhase(&open, 42, 1, integrated, 0);
++    assert(result.submission == rejected && phaseCalls == 3);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_DISCRETE && wakeCalls == 1);
++    wakeSuccess = 1;
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_ACCEPTED, 0 };
++    result = nvKmsRunDisplayMuxPhase(&open, 42, 1, integrated, 0);
++    assert(result.submission == NVKMS_KAPI_MUX_ACCEPTED && phaseCalls == 4);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_HELD && wakeCalls == 2);
+ }
+ '''
+ 
