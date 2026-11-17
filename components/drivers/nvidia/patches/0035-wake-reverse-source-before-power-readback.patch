@@ -1,0 +1,110 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5808,26 +5808,29 @@
+  * \return TRUE on success; FALSE on failure
+  */
+ /*
+- * The paired provider has drained and disabled NVIDIA scanout, but the
+- * firmware switch still needs an accessible sink/retimer. Head detach can
+- * put an eDP sink in D3. Restore only an observed D3 sink while NVIDIA still
+- * owns AUX, and verify D0 before freezing AUX for PRE/SWITCH.
++ * Paired reverse PRE runs after source scanout is disabled. Head detach can
++ * remove AUX access along with panel power, so a failed initial DPCD read
++ * must not prevent waking the source that still owns the physical route.
++ * Verify D0 after the existing DP power API has restored panel/AUX access.
+  */
+ NvBool nvRmMuxWakeIntegratedSource(NVDpyEvoPtr panel)
+ {
+-    NvU8 before, after;
++    NvU8 before = 0, after;
++    NvBool readable;
+     NVDevEvoPtr dev = panel->pDispEvo->pDevEvo;
+ 
+-    if (!ReadDPCDReg(panel->pConnectorEvo, NV_DPCD_SET_POWER, &before)) {
+-        nvEvoLogDev(dev, EVO_LOG_ERROR, "Mux reverse: source sink power read failed");
++    if (nvMuxAuxBlocked(panel->pConnectorEvo->muxAuxState)) {
+         return FALSE;
+     }
+-    if (DRF_VAL(_DPCD, _SET_POWER, _VAL, before) == NV_DPCD_SET_POWER_VAL_D0_NORMAL) {
+-        return TRUE;
+-    }
+-    if (DRF_VAL(_DPCD, _SET_POWER, _VAL, before) != NV_DPCD_SET_POWER_VAL_D3_PWRDWN) {
+-        nvEvoLogDev(dev, EVO_LOG_ERROR, "Mux reverse: unexpected source sink power 0x%x", before);
+-        return FALSE;
++    readable = ReadDPCDReg(panel->pConnectorEvo, NV_DPCD_SET_POWER, &before);
++    if (readable) {
++        if (DRF_VAL(_DPCD, _SET_POWER, _VAL, before) == NV_DPCD_SET_POWER_VAL_D0_NORMAL) {
++            return TRUE;
++        }
++        if (DRF_VAL(_DPCD, _SET_POWER, _VAL, before) != NV_DPCD_SET_POWER_VAL_D3_PWRDWN) {
++            nvEvoLogDev(dev, EVO_LOG_ERROR, "Mux reverse: unexpected source sink power 0x%x", before);
++            return FALSE;
++        }
+     }
+     nvDPDeviceSetPowerState(panel, TRUE);
+     if (!ReadDPCDReg(panel->pConnectorEvo, NV_DPCD_SET_POWER, &after) ||
+@@ -5835,7 +5838,7 @@
+         nvEvoLogDev(dev, EVO_LOG_ERROR, "Mux reverse: source sink D0 restoration failed");
+         return FALSE;
+     }
+-    nvEvoLogDev(dev, EVO_LOG_INFO, "Mux reverse: restored source sink D3 to D0 before PRE");
++    nvEvoLogDev(dev, EVO_LOG_INFO, "Mux reverse: restored source panel/AUX before PRE (initial_read=%u)", readable);
+     return TRUE;
+ }
+ 
+diff --git a/tests/display-mux/source-power.py b/tests/display-mux/source-power.py
+--- a/tests/display-mux/source-power.py
++++ b/tests/display-mux/source-power.py
+@@ -16,10 +16,12 @@
+ #define FALSE NV_FALSE
+ #include "displayport/dpcd.h"
+ #include "nvmisc.h"
++#include "nvkms-mux-aux.h"
+ struct device { int unused; };
+ typedef struct device *NVDevEvoPtr;
+ struct display { NVDevEvoPtr pDevEvo; };
+-struct panel { struct display *pDispEvo; void *pConnectorEvo; };
++struct connector { int muxAuxState; };
++struct panel { struct display *pDispEvo; struct connector *pConnectorEvo; };
+ typedef struct panel *NVDpyEvoPtr;
+ static unsigned reads, wakes;
+ static NvU8 power, restored;
+@@ -48,14 +50,15 @@
+ int main(void) {
+     struct device dev = {0};
+     struct display display = {&dev};
+-    struct panel panel = {&display, &dev};
++    struct connector connector = {NVKMS_MUX_AUX_DISCRETE};
++    struct panel panel = {&display, &connector};
+     reset(NV_DPCD_SET_POWER_VAL_D0_NORMAL);
+     assert(nvRmMuxWakeIntegratedSource(&panel) && reads == 1 && wakes == 0);
+     reset(NV_DPCD_SET_POWER_VAL_D3_PWRDWN);
+     assert(nvRmMuxWakeIntegratedSource(&panel) && reads == 2 && wakes == 1);
+     reset(NV_DPCD_SET_POWER_VAL_D3_PWRDWN);
+     fail_first = 1;
+-    assert(!nvRmMuxWakeIntegratedSource(&panel) && wakes == 0);
++    assert(nvRmMuxWakeIntegratedSource(&panel) && wakes == 1 && reads == 2);
+     reset(NV_DPCD_SET_POWER_VAL_D3_PWRDWN);
+     fail_second = 1;
+     assert(!nvRmMuxWakeIntegratedSource(&panel) && wakes == 1);
+@@ -64,6 +67,9 @@
+     assert(!nvRmMuxWakeIntegratedSource(&panel) && wakes == 1);
+     reset(0);
+     assert(!nvRmMuxWakeIntegratedSource(&panel) && wakes == 0);
++    reset(NV_DPCD_SET_POWER_VAL_D0_NORMAL);
++    connector.muxAuxState = NVKMS_MUX_AUX_HELD;
++    assert(!nvRmMuxWakeIntegratedSource(&panel) && wakes == 0 && reads == 0);
+     return 0;
+ }
+ '''
+@@ -75,7 +81,8 @@
+         'cc', '-Wall', '-Wextra', '-Werror',
+         '-I', str(root / 'src/common/sdk/nvidia/inc'),
+         '-I', str(root / 'src/common/inc'),
++        '-I', str(root / 'src/nvidia-modeset/include'),
+         str(code), '-o', str(binary),
+     ], check=True)
+     subprocess.run([str(binary)], check=True)
+-print('PASS: extracted helper handles D0, D3, failed reads, failed restoration and unknown power; hardware AUX is mocked')
++print('PASS: extracted helper handles D0, D3, AUX wake after an unreadable source, failed restoration, blocked AUX and unknown power; hardware AUX is mocked')
