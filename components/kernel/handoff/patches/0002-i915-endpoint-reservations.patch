@@ -1,0 +1,392 @@
+diff --git a/drivers/gpu/drm/i915/Makefile b/drivers/gpu/drm/i915/Makefile
+--- a/drivers/gpu/drm/i915/Makefile
++++ b/drivers/gpu/drm/i915/Makefile
+@@ -31,6 +31,7 @@
+ 	i915_freq.o \
+ 	i915_getparam.o \
+ 	i915_gmch.o \
++	i915_handoff.o \
+ 	i915_ioctl.o \
+ 	i915_irq.o \
+ 	i915_mitigations.o \
+diff --git a/drivers/gpu/drm/i915/i915_drv.h b/drivers/gpu/drm/i915/i915_drv.h
+--- a/drivers/gpu/drm/i915/i915_drv.h
++++ b/drivers/gpu/drm/i915/i915_drv.h
+@@ -50,6 +50,7 @@
+ #include "i915_drm_client.h"
+ #include "i915_gem.h"
+ #include "i915_gpu_error.h"
++#include "i915_handoff.h"
+ #include "i915_params.h"
+ #include "i915_perf_types.h"
+ #include "i915_scheduler.h"
+@@ -174,6 +175,8 @@
+ 
+ 	/* FIXME: Device release actions should all be moved to drmm_ */
+ 	bool do_release;
++
++	struct i915_handoff_gate handoff;
+ 
+ 	/* i915 device parameters */
+ 	struct i915_params params;
+diff --git a/drivers/gpu/drm/i915/i915_driver.c b/drivers/gpu/drm/i915/i915_driver.c
+--- a/drivers/gpu/drm/i915/i915_driver.c
++++ b/drivers/gpu/drm/i915/i915_driver.c
+@@ -127,6 +127,11 @@
+ 
+ static const struct drm_driver i915_drm_driver;
+ 
++bool i915_handoff_is_device(struct drm_device *dev)
++{
++	return dev->driver == &i915_drm_driver;
++}
++
+ static int i915_workqueues_init(struct drm_i915_private *dev_priv)
+ {
+ 	/*
+@@ -787,6 +792,7 @@
+ 	if (IS_ERR(i915))
+ 		return i915;
+ 
++	i915_handoff_init(i915);
+ 	pci_set_drvdata(pdev, &i915->drm);
+ 
+ 	/* Device parameters start as a copy of module parameters. */
+@@ -934,6 +940,8 @@
+ 	struct intel_display *display = i915->display;
+ 	intel_wakeref_t wakeref;
+ 
++	/* Close admission before unregister disables PM/display resources. */
++	i915_handoff_retire(i915);
+ 	wakeref = intel_runtime_pm_get(&i915->runtime_pm);
+ 
+ 	i915_driver_unregister(i915);
+@@ -1016,6 +1024,8 @@
+ void i915_driver_shutdown(struct drm_i915_private *i915)
+ {
+ 	struct intel_display *display = i915->display;
++
++	i915_handoff_retire(i915);
+ 
+ 	disable_rpm_wakeref_asserts(&i915->runtime_pm);
+ 	intel_runtime_pm_disable(&i915->runtime_pm);
+@@ -1056,11 +1066,17 @@
+ 	struct drm_i915_private *i915 = to_i915(dev);
+ 
+ 	intel_pxp_resume_complete(i915->pxp);
++	i915_handoff_resume_complete(i915);
+ }
+ 
+ static int i915_drm_prepare(struct drm_device *dev)
+ {
+ 	struct drm_i915_private *i915 = to_i915(dev);
++	int ret;
++
++	ret = i915_handoff_suspend_prepare(i915);
++	if (ret)
++		return ret;
+ 
+ 	intel_pxp_suspend_prepare(i915->pxp);
+ 
+@@ -1070,7 +1086,10 @@
+ 	 * split out that work and pull it forward so that after point, the GPU
+ 	 * is not woken again.
+ 	 */
+-	return i915_gem_backup_suspend(i915);
++	ret = i915_gem_backup_suspend(i915);
++	if (ret)
++		i915_handoff_resume_complete(i915);
++	return ret;
+ }
+ 
+ static int i915_drm_suspend(struct drm_device *dev)
+diff --git a/drivers/gpu/drm/i915/i915_handoff.c b/drivers/gpu/drm/i915/i915_handoff.c
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/drm/i915/i915_handoff.c
+@@ -0,0 +1,237 @@
++// SPDX-License-Identifier: MIT
++#include <linux/file.h>
++#include <linux/pm_runtime.h>
++#include <linux/slab.h>
++#include <drm/drm_auth.h>
++#include <drm/drm_drv.h>
++#include <drm/drm_file.h>
++#include <drm/drm_framebuffer.h>
++
++#include "i915_drv.h"
++#include "i915_handoff.h"
++
++/* I915 HANDOFF BODY BEGIN: compiled verbatim in boundary KUnit tests. */
++struct i915_handoff_pin {
++	struct drm_device *dev;
++	struct file *file;
++	struct drm_framebuffer *fb;
++	intel_wakeref_t wakeref;
++	bool pm_held, borrowed;
++};
++
++void i915_handoff_init(struct drm_i915_private *i915)
++{
++	struct i915_handoff_gate *g = &i915->handoff;
++
++	mutex_init(&g->lock);
++	init_completion(&g->drained);
++	complete_all(&g->drained);
++	g->generation = 1;
++	g->borrowers = 0;
++	g->blocked = false;
++	g->retiring = false;
++}
++
++void i915_handoff_retire(struct drm_i915_private *i915)
++{
++	struct i915_handoff_gate *g = &i915->handoff;
++
++	/* No PM, master or modeset locks may be held across this drain. */
++	mutex_lock(&g->lock);
++	g->retiring = true;
++	g->blocked = true;
++	if (g->generation != U64_MAX)
++		g->generation++;
++	mutex_unlock(&g->lock);
++	wait_for_completion(&g->drained);
++}
++
++int i915_handoff_suspend_prepare(struct drm_i915_private *i915)
++{
++	struct i915_handoff_gate *g = &i915->handoff;
++	int ret = 0;
++
++	mutex_lock(&g->lock);
++	if (g->retiring || g->generation == U64_MAX) {
++		ret = -ESHUTDOWN;
++	} else if (g->borrowers || g->blocked) {
++		ret = -EBUSY;
++	} else {
++		g->blocked = true;
++		g->generation++;
++	}
++	mutex_unlock(&g->lock);
++	return ret;
++}
++
++void i915_handoff_resume_complete(struct drm_i915_private *i915)
++{
++	struct i915_handoff_gate *g = &i915->handoff;
++
++	mutex_lock(&g->lock);
++	if (!g->retiring && g->generation != U64_MAX)
++		g->blocked = false;
++	mutex_unlock(&g->lock);
++}
++
++static int i915_handoff_authority_locked(struct drm_device *dev,
++					 struct drm_file *priv, u64 epoch)
++{
++	lockdep_assert_held(&dev->master_mutex);
++	if (!priv->is_master || !priv->master || priv->master->lessor ||
++	    priv->master != dev->master)
++		return -EACCES;
++#ifdef CONFIG_DRM_DMUX_AUTH_EPOCH
++	if (dev->master_epoch == U64_MAX)
++		return -EOVERFLOW;
++	if (dev->master_epoch != epoch)
++		return -ESTALE;
++#else
++	return -EOPNOTSUPP;
++#endif
++	return 0;
++}
++
++static int i915_handoff_gate_check(struct i915_handoff_gate *g)
++{
++	lockdep_assert_held(&g->lock);
++	if (g->retiring || g->generation == U64_MAX)
++		return -ESHUTDOWN;
++	if (g->blocked)
++		return -EBUSY;
++	return 0;
++}
++
++void i915_handoff_pin_put(struct i915_handoff_pin *pin)
++{
++	struct drm_i915_private *i915;
++	struct i915_handoff_gate *g;
++
++	if (!pin)
++		return;
++	i915 = to_i915(pin->dev);
++	g = &i915->handoff;
++	/* Framebuffer destruction and tracked RPM cleanup precede the final
++	 * borrow release. Removal cannot tear down display/PM while they run.
++	 */
++	if (pin->fb)
++		drm_framebuffer_put(pin->fb);
++	if (pin->wakeref)
++		intel_runtime_pm_put(&i915->runtime_pm, pin->wakeref);
++	if (pin->pm_held)
++		pm_runtime_put_autosuspend(pin->dev->dev);
++	fput(pin->file);
++	if (pin->borrowed) {
++		mutex_lock(&g->lock);
++		if (!--g->borrowers)
++			complete_all(&g->drained);
++		mutex_unlock(&g->lock);
++	}
++	drm_dev_put(pin->dev);
++	kfree(pin);
++}
++
++int i915_handoff_pin_get(struct drm_device *dev, struct file *file,
++			 u64 master_epoch, struct drm_framebuffer *fb,
++			 struct i915_handoff_pin **out)
++{
++	struct drm_i915_private *i915;
++	struct i915_handoff_gate *g;
++	struct i915_handoff_pin *pin;
++	struct drm_file *priv;
++	u64 generation = 0;
++	int idx, ret;
++	bool initial = true;
++
++	if (!out)
++		return -EINVAL;
++	*out = NULL;
++	if (!IS_ENABLED(CONFIG_DRM_DMUX_AUTH_EPOCH))
++		return -EOPNOTSUPP;
++	if (!dev || !i915_handoff_is_device(dev) || !file ||
++	    file->f_op != dev->driver->fops || !fb || fb->dev != dev)
++		return -EINVAL;
++	priv = file->private_data;
++	if (!priv || priv->filp != file || !priv->minor ||
++	    priv->minor->dev != dev || !drm_is_primary_client(priv))
++		return -EINVAL;
++	pin = kzalloc_obj(*pin);
++	if (!pin)
++		return -ENOMEM;
++	pin->dev = dev;
++	pin->file = get_file(file);
++	drm_dev_get(dev);
++	/* i915 is embedded in the DRM allocation. The held DRM reference keeps
++	 * the gate address alive; only a borrow protects its display resources.
++	 */
++	i915 = to_i915(dev);
++	g = &i915->handoff;
++admit:
++	if (!drm_dev_enter(dev, &idx)) {
++		ret = -ENODEV;
++		goto fail;
++	}
++	if (!mutex_trylock(&dev->master_mutex)) {
++		ret = -EAGAIN;
++		goto exit_srcu;
++	}
++	ret = i915_handoff_authority_locked(dev, priv, master_epoch);
++	if (ret)
++		goto exit_master;
++	if (!mutex_trylock(&g->lock)) {
++		ret = -EAGAIN;
++		goto exit_master;
++	}
++	ret = i915_handoff_gate_check(g);
++	if (ret)
++		goto exit_gate;
++	if (initial) {
++		generation = g->generation;
++	} else {
++		if (generation != g->generation) {
++			ret = -ESTALE;
++			goto exit_gate;
++		}
++		if (g->borrowers == UINT_MAX) {
++			ret = -EOVERFLOW;
++			goto exit_gate;
++		}
++		/* Non-resuming Intel API tracks its own wakeref and PM count. The
++		 * external PM reference was acquired outside all admission locks.
++		 */
++		pin->wakeref = intel_runtime_pm_get_if_active(&i915->runtime_pm);
++		if (!pin->wakeref) {
++			ret = -EAGAIN;
++			goto exit_gate;
++		}
++		if (!g->borrowers++)
++			reinit_completion(&g->drained);
++		pin->borrowed = true;
++		drm_framebuffer_get(fb);
++		pin->fb = fb;
++	}
++exit_gate:
++	mutex_unlock(&g->lock);
++exit_master:
++	mutex_unlock(&dev->master_mutex);
++exit_srcu:
++	drm_dev_exit(idx);
++	if (ret)
++		goto fail;
++	if (initial) {
++		/* No gate borrow is held while resume might need a remove/PM lock. */
++		ret = pm_runtime_resume_and_get(dev->dev);
++		if (ret < 0)
++			goto fail;
++		pin->pm_held = true;
++		initial = false;
++		goto admit;
++	}
++	*out = pin;
++	return 0;
++fail:
++	i915_handoff_pin_put(pin);
++	return ret;
++}
++
++/* I915 HANDOFF BODY END */
+diff --git a/drivers/gpu/drm/i915/i915_handoff.h b/drivers/gpu/drm/i915/i915_handoff.h
+new file mode 100644
+--- /dev/null
++++ b/drivers/gpu/drm/i915/i915_handoff.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: MIT */
++#ifndef __I915_HANDOFF_H__
++#define __I915_HANDOFF_H__
++
++#include <linux/completion.h>
++#include <linux/mutex.h>
++#include <linux/types.h>
++
++struct drm_device;
++struct drm_framebuffer;
++struct drm_i915_private;
++struct file;
++struct i915_handoff_pin;
++
++/* Embedded lifetime gate, initialized before DRM publication. This is not a
++ * hardware capability or a userspace interface. Removal closes admission and
++ * drains before runtime PM or display teardown. System prepare refuses active
++ * borrowers rather than waiting for a potentially frozen completion worker.
++ */
++struct i915_handoff_gate {
++	/* Protects admission, generation, borrower count and drained rearming. */
++	struct mutex lock;
++	struct completion drained;
++	u64 generation;
++	unsigned int borrowers;
++	bool blocked, retiring;
++};
++
++void i915_handoff_init(struct drm_i915_private *i915);
++void i915_handoff_retire(struct drm_i915_private *i915);
++int i915_handoff_suspend_prepare(struct drm_i915_private *i915);
++void i915_handoff_resume_complete(struct drm_i915_private *i915);
++bool i915_handoff_is_device(struct drm_device *dev);
++
++/* Process context, no caller locks. Caller owns live input references and
++ * pins the callback module. Epoch is captured by the paired DRM guard.
++ * These reservations prevent removal, not GPU reset or hardware mutation.
++ */
++int i915_handoff_pin_get(struct drm_device *dev, struct file *file, u64 master_epoch,
++			 struct drm_framebuffer *fb, struct i915_handoff_pin **out);
++void i915_handoff_pin_put(struct i915_handoff_pin *pin);
++
++#endif
