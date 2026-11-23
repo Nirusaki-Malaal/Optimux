@@ -1,0 +1,359 @@
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index e873dd2..fc837ae 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -115,6 +115,20 @@ impl Backend {
+         }
+     }
+ 
++    /// Update context-local state on all rendering GPUs. Windowed and headless
++    /// backends have one renderer.
++    pub fn with_renderers(&mut self, f: impl FnMut(&mut GlesRenderer)) {
++        match self {
++            Backend::Tty(tty) => tty.with_renderers(f),
++            Backend::Winit(winit) => {
++                winit.with_primary_renderer(f);
++            }
++            Backend::Headless(headless) => {
++                headless.with_primary_renderer(f);
++            }
++        }
++    }
++
+     /// DRM render node of the primary renderer, if it has one.
+     ///
+     /// This is the node clients should allocate dma-bufs on for the primary renderer to import
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 4f83943..3e3df23 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -829,6 +829,29 @@ impl Tty {
+                 .add_node(render_node, gbm.clone())
+                 .context("error adding render node to GPU manager")?;
+ 
++            // Compositor-owned programs and VBOs belong to each EGL context,
++            // including contexts which currently only receive copied frames.
++            let mut renderer = self
++                .gpu_manager
++                .single_renderer(&render_node)
++                .context("error creating renderer")?;
++            let gles_renderer = renderer.as_gles_renderer();
++            resources::init(gles_renderer);
++            shaders::init(gles_renderer);
++            let config = self.config.borrow();
++            shaders::set_custom_resize_program(
++                gles_renderer,
++                config.animations.window_resize.custom_shader.as_deref(),
++            );
++            shaders::set_custom_close_program(
++                gles_renderer,
++                config.animations.window_close.custom_shader.as_deref(),
++            );
++            shaders::set_custom_open_program(
++                gles_renderer,
++                config.animations.window_open.custom_shader.as_deref(),
++            );
++
+             Ok(render_node)
+         };
+ 
+@@ -859,22 +882,6 @@ impl Tty {
+                 debug!("bound legacy EGL to wl_display");
+             }
+ 
+-            let gles_renderer = renderer.as_gles_renderer();
+-            resources::init(gles_renderer);
+-            shaders::init(gles_renderer);
+-
+-            let config = self.config.borrow();
+-            if let Some(src) = config.animations.window_resize.custom_shader.as_deref() {
+-                shaders::set_custom_resize_program(gles_renderer, Some(src));
+-            }
+-            if let Some(src) = config.animations.window_close.custom_shader.as_deref() {
+-                shaders::set_custom_close_program(gles_renderer, Some(src));
+-            }
+-            if let Some(src) = config.animations.window_open.custom_shader.as_deref() {
+-                shaders::set_custom_open_program(gles_renderer, Some(src));
+-            }
+-            drop(config);
+-
+             niri.update_shaders();
+ 
+             // Create the dmabuf global.
+@@ -1888,6 +1895,24 @@ impl Tty {
+         Some(f(renderer.as_gles_renderer()))
+     }
+ 
++    /// Visit every registered rendering context once, including the primary
++    /// context when it has no active output. One unavailable GPU must not stop
++    /// updates on the remaining GPUs.
++    pub fn with_renderers(&mut self, mut f: impl FnMut(&mut GlesRenderer)) {
++        let mut nodes = self
++            .devices
++            .values()
++            .filter_map(|device| device.render_node)
++            .collect::<HashSet<_>>();
++        nodes.insert(self.primary_render_node);
++        for node in nodes {
++            match self.gpu_manager.single_renderer(&node) {
++                Ok(mut renderer) => f(renderer.as_gles_renderer()),
++                Err(err) => debug!("renderer unavailable during state update on {node}: {err:?}"),
++            }
++        }
++    }
++
+     pub fn rendering_info(&self) -> niri_ipc::RenderingInfo {
+         let node_path = |node: DrmNode| {
+             node.dev_path()
+diff --git a/src/niri.rs b/src/niri.rs
+index ad63894..0c16058 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -1866,7 +1866,7 @@ impl State {
+             != old_config.animations.window_resize.custom_shader
+         {
+             let src = config.animations.window_resize.custom_shader.as_deref();
+-            self.backend.with_primary_renderer(|renderer| {
++            self.backend.with_renderers(|renderer| {
+                 shaders::set_custom_resize_program(renderer, src);
+             });
+             shaders_changed = true;
+@@ -1876,7 +1876,7 @@ impl State {
+             != old_config.animations.window_close.custom_shader
+         {
+             let src = config.animations.window_close.custom_shader.as_deref();
+-            self.backend.with_primary_renderer(|renderer| {
++            self.backend.with_renderers(|renderer| {
+                 shaders::set_custom_close_program(renderer, src);
+             });
+             shaders_changed = true;
+@@ -1886,7 +1886,7 @@ impl State {
+             != old_config.animations.window_open.custom_shader
+         {
+             let src = config.animations.window_open.custom_shader.as_deref();
+-            self.backend.with_primary_renderer(|renderer| {
++            self.backend.with_renderers(|renderer| {
+                 shaders::set_custom_open_program(renderer, src);
+             });
+             shaders_changed = true;
+diff --git a/src/render_helpers/mod.rs b/src/render_helpers/mod.rs
+index ec9c478..5b093de 100644
+--- a/src/render_helpers/mod.rs
++++ b/src/render_helpers/mod.rs
+@@ -41,6 +41,8 @@ pub mod offscreen;
+ pub mod primary_gpu_texture;
+ pub mod render_elements;
+ pub mod renderer;
++#[cfg(test)]
++pub(crate) mod renderer_state_tests;
+ pub mod resize;
+ pub mod resources;
+ pub mod shader_element;
+diff --git a/src/render_helpers/renderer_state_tests.rs b/src/render_helpers/renderer_state_tests.rs
+new file mode 100644
+index 0000000..c71a767
+--- /dev/null
++++ b/src/render_helpers/renderer_state_tests.rs
+@@ -0,0 +1,150 @@
++//! Exercise the actual compositor programs and VBOs in independent EGL contexts.
++use std::cell::RefCell;
++use std::collections::HashMap;
++use std::rc::Rc;
++
++use smithay::backend::allocator::Fourcc;
++use smithay::backend::egl::native::EGLSurfacelessDisplay;
++use smithay::backend::egl::{EGLContext, EGLDisplay};
++use smithay::backend::renderer::element::Kind;
++use smithay::backend::renderer::gles::GlesRenderer;
++use smithay::backend::renderer::ExportMem;
++use smithay::utils::Transform;
++
++use super::render_and_download;
++use super::resources::{self, Resources};
++use super::shader_element::ShaderRenderElement;
++use super::shaders::{self, ProgramType, Shaders};
++
++const RED: &str = "vec4 close_color(vec3 p, vec3 s) { return vec4(1., 0., 0., 1.); }";
++const GREEN: &str = "vec4 close_color(vec3 p, vec3 s) { return vec4(0., 1., 0., 1.); }";
++const BLUE: &str = "vec4 close_color(vec3 p, vec3 s) { return vec4(0., 0., 1., 1.); }";
++
++fn assert_color(renderer: &mut GlesRenderer, expected: [u8; 4]) {
++    for program in [ProgramType::Close, ProgramType::Open, ProgramType::Resize] {
++        assert_program_color(renderer, program, expected);
++    }
++}
++
++fn set_programs(renderer: &mut GlesRenderer, source: Option<&str>) {
++    shaders::set_custom_close_program(renderer, source);
++    let open = source.map(|source| source.replace("close_color", "open_color"));
++    shaders::set_custom_open_program(renderer, open.as_deref());
++    let resize = source.map(|source| source.replace("close_color", "resize_color"));
++    shaders::set_custom_resize_program(renderer, resize.as_deref());
++}
++
++fn assert_program_color(renderer: &mut GlesRenderer, program: ProgramType, expected: [u8; 4]) {
++    let element = ShaderRenderElement::new(
++        program,
++        (8., 6.).into(),
++        None,
++        1.,
++        1.,
++        Rc::new([]),
++        HashMap::new(),
++        Kind::Unspecified,
++    );
++    let mapping = render_and_download(
++        renderer,
++        (8, 6).into(),
++        1.0.into(),
++        Transform::Normal,
++        Fourcc::Abgr8888,
++        [element].into_iter(),
++    )
++    .unwrap();
++    let pixels = renderer.map_texture(&mapping).unwrap();
++    assert_eq!(pixels.len(), 8 * 6 * 4);
++    for pixel in pixels.chunks_exact(4) {
++        for (actual, expected) in pixel.iter().zip(expected) {
++            assert!(
++                actual.abs_diff(expected) <= 2,
++                "unexpected shader pixel: {pixel:?}"
++            );
++        }
++    }
++}
++
++pub(crate) fn check(a: &mut GlesRenderer, b: &mut GlesRenderer) {
++    for renderer in [&mut *a, &mut *b] {
++        resources::init(renderer);
++        shaders::init(renderer);
++        assert!(Shaders::get(renderer)
++            .program(ProgramType::Border)
++            .is_some());
++        assert!(Shaders::get(renderer)
++            .program(ProgramType::Resize)
++            .is_some());
++        set_programs(renderer, Some(RED));
++        let resources = renderer
++            .egl_context()
++            .user_data()
++            .get::<Rc<RefCell<Resources>>>()
++            .unwrap()
++            .clone();
++        let shaders = Shaders::get(renderer) as *const Shaders;
++        // Shared-node registration must not replace VBOs, recompile programs,
++        // or discard an already configured custom program.
++        resources::init(renderer);
++        shaders::init(renderer);
++        assert!(Rc::ptr_eq(
++            &resources,
++            renderer
++                .egl_context()
++                .user_data()
++                .get::<Rc<RefCell<Resources>>>()
++                .unwrap()
++        ));
++        assert_eq!(shaders, Shaders::get(renderer) as *const Shaders);
++        assert_color(renderer, [255, 0, 0, 255]);
++    }
++    let resources_a = a
++        .egl_context()
++        .user_data()
++        .get::<Rc<RefCell<Resources>>>()
++        .unwrap();
++    let resources_b = b
++        .egl_context()
++        .user_data()
++        .get::<Rc<RefCell<Resources>>>()
++        .unwrap();
++    assert!(!Rc::ptr_eq(resources_a, resources_b));
++
++    set_programs(b, Some(GREEN));
++    for _ in 0..3 {
++        assert_color(a, [255, 0, 0, 255]);
++        assert_color(b, [0, 255, 0, 255]);
++    }
++    // Reload on both contexts, then fail/revoke just one program. A failed
++    // compilation keeps the last working program; removal affects only its GPU.
++    for renderer in [&mut *a, &mut *b] {
++        set_programs(renderer, Some(BLUE));
++        assert_color(renderer, [0, 0, 255, 255]);
++    }
++    set_programs(a, Some("invalid shader source"));
++    assert_color(a, [0, 0, 255, 255]);
++    assert_color(b, [0, 0, 255, 255]);
++    set_programs(a, None);
++    assert_program_color(a, ProgramType::Close, [0, 0, 0, 0]);
++    assert_program_color(a, ProgramType::Open, [0, 0, 0, 0]);
++    // Resize has a built-in fallback, unlike open/close. Its selection must be
++    // restored after removing the custom override.
++    assert!(Shaders::get(a).custom_resize.borrow().is_none());
++    assert!(Shaders::get(a).program(ProgramType::Resize).is_some());
++    assert_color(b, [0, 0, 255, 255]);
++}
++
++#[test]
++#[ignore = "requires surfaceless EGL; run explicitly with LIBGL_ALWAYS_SOFTWARE=1"]
++fn renderer_context_tests_shader_resources_and_reload() {
++    // SAFETY: the display has no native surface; objects remain on this thread.
++    let (mut a, mut b) = unsafe {
++        let display = EGLDisplay::new(EGLSurfacelessDisplay).unwrap();
++        (
++            GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap(),
++            GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap(),
++        )
++    };
++    check(&mut a, &mut b);
++}
+diff --git a/src/render_helpers/resources.rs b/src/render_helpers/resources.rs
+index 0aa1fed..849c38d 100644
+--- a/src/render_helpers/resources.rs
++++ b/src/render_helpers/resources.rs
+@@ -92,6 +92,16 @@ impl Resources {
+ }
+ 
+ pub fn init(renderer: &mut GlesRenderer) {
++    // A render node may be shared by several KMS devices. Do not allocate new
++    // VBOs when its existing context is registered again.
++    if renderer
++        .egl_context()
++        .user_data()
++        .get::<Rc<RefCell<Resources>>>()
++        .is_some()
++    {
++        return;
++    }
+     match Resources::create(renderer) {
+         Ok(resources) => {
+             let data = renderer.egl_context().user_data();
+diff --git a/src/render_helpers/shaders/mod.rs b/src/render_helpers/shaders/mod.rs
+index 7be9b15..3d35ae6 100644
+--- a/src/render_helpers/shaders/mod.rs
++++ b/src/render_helpers/shaders/mod.rs
+@@ -212,6 +212,14 @@ impl Shaders {
+ }
+ 
+ pub fn init(renderer: &mut GlesRenderer) {
++    if renderer
++        .egl_context()
++        .user_data()
++        .get::<Shaders>()
++        .is_some()
++    {
++        return;
++    }
+     let shaders = Shaders::compile(renderer);
+     let data = renderer.egl_context().user_data();
+     if !data.insert_if_missing(|| shaders) {
+diff --git a/src/ui/gpu_context_tests.rs b/src/ui/gpu_context_tests.rs
+index 2ab1d15..c44a83b 100644
+--- a/src/ui/gpu_context_tests.rs
++++ b/src/ui/gpu_context_tests.rs
+@@ -84,6 +84,7 @@ fn ui_caches_render_on_two_physical_gpus() {
+     }
+     super::mru::context_tests::check(&mut a, &mut b);
+     crate::render_helpers::snapshot::tests::check(&mut a, &mut b);
++    crate::render_helpers::renderer_state_tests::check(&mut a, &mut b);
+ }
+ 
+ pub(super) fn assert_pixels_close(expected: &[u8], actual: &[u8]) {
