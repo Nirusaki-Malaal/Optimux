@@ -1,0 +1,1307 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 3e3df23..0fde47b 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -836,6 +836,7 @@ impl Tty {
+                 .single_renderer(&render_node)
+                 .context("error creating renderer")?;
+             let gles_renderer = renderer.as_gles_renderer();
++            crate::render_helpers::captured_texture::init_allocator(gles_renderer, gbm.clone());
+             resources::init(gles_renderer);
+             shaders::init(gles_renderer);
+             let config = self.config.borrow();
+diff --git a/src/layout/closing_window.rs b/src/layout/closing_window.rs
+index ca28f59..8a2c559 100644
+--- a/src/layout/closing_window.rs
++++ b/src/layout/closing_window.rs
+@@ -4,39 +4,39 @@ use std::rc::Rc;
+ use anyhow::Context as _;
+ use glam::{Mat3, Vec2};
+ use niri_config::BlockOutFrom;
+-use smithay::backend::allocator::Fourcc;
+ use smithay::backend::renderer::element::utils::{
+     Relocate, RelocateRenderElement, RescaleRenderElement,
+ };
+ use smithay::backend::renderer::element::{Kind, RenderElement};
+-use smithay::backend::renderer::gles::{GlesRenderer, GlesTexture, Uniform};
++use smithay::backend::renderer::gles::{GlesRenderer, Uniform};
+ use smithay::backend::renderer::Texture;
+-use smithay::utils::{Logical, Point, Rectangle, Scale, Size, Transform};
++use smithay::utils::{Logical, Point, Rectangle, Scale, Size};
+ use smithay::wayland::compositor::{Blocker, BlockerState};
+ 
+ use crate::animation::Animation;
+ use crate::niri_render_elements;
++use crate::render_helpers::captured_texture::CapturedTexture;
+ use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
+ use crate::render_helpers::shader_element::ShaderRenderElement;
+ use crate::render_helpers::shaders::{mat3_uniform, ProgramType, Shaders};
+ use crate::render_helpers::snapshot::RenderSnapshot;
+-use crate::render_helpers::texture::{TextureBuffer, TextureRenderElement};
+-use crate::render_helpers::{render_to_encompassing_texture, RenderCtx, RenderTarget};
++use crate::render_helpers::texture::TextureRenderElement;
++use crate::render_helpers::{RenderCtx, RenderTarget};
+ use crate::utils::transaction::TransactionBlocker;
+ 
+ #[derive(Debug)]
+ pub struct ClosingWindow {
+     /// Contents of the window.
+-    buffer: TextureBuffer<GlesTexture>,
++    buffer: CapturedTexture,
+ 
+     /// Contents that are not blocked out, but the background is blocked out.
+     ///
+     /// If `None` then the background doesn't have any blocked-out surfaces, and normal `buffer`
+     /// can be used instead.
+-    buffer_with_blocked_out_bg: Option<TextureBuffer<GlesTexture>>,
++    buffer_with_blocked_out_bg: Option<CapturedTexture>,
+ 
+     /// Blocked-out contents of the window.
+-    blocked_out_buffer: TextureBuffer<GlesTexture>,
++    blocked_out_buffer: CapturedTexture,
+ 
+     /// Where the window should be blocked out from.
+     block_out_from: Option<BlockOutFrom>,
+@@ -106,22 +106,8 @@ impl ClosingWindow {
+         let _span = tracy_client::span!("ClosingWindow::new");
+ 
+         let mut render_to_texture = |elements: Vec<E>| -> anyhow::Result<_> {
+-            let (texture, _sync_point, geo) = render_to_encompassing_texture(
+-                renderer,
+-                scale,
+-                Transform::Normal,
+-                Fourcc::Abgr8888,
+-                &elements,
+-            )
+-            .context("error rendering to texture")?;
+-
+-            let buffer = TextureBuffer::from_texture(
+-                renderer,
+-                texture,
+-                scale,
+-                Transform::Normal,
+-                Vec::new(),
+-            );
++            let (buffer, geo) = CapturedTexture::render_encompassing(renderer, scale, &elements)
++                .context("error rendering to texture")?;
+ 
+             let offset = geo.loc.to_f64().to_logical(scale);
+ 
+@@ -181,7 +167,7 @@ impl ClosingWindow {
+         ctx: RenderCtx<GlesRenderer>,
+         view_rect: Rectangle<f64, Logical>,
+         scale: Scale<f64>,
+-    ) -> ClosingWindowRenderElement {
++    ) -> Option<ClosingWindowRenderElement> {
+         let (buffer, offset) = if ctx.target.should_block_out(self.block_out_from) {
+             (&self.blocked_out_buffer, self.blocked_out_buffer_offset)
+         } else if ctx.target != RenderTarget::Output && self.buffer_with_blocked_out_bg.is_some() {
+@@ -192,6 +178,7 @@ impl ClosingWindow {
+         } else {
+             (&self.buffer, self.buffer_offset)
+         };
++        let buffer = buffer.texture(ctx.renderer)?;
+ 
+         let anim = match &self.anim_state {
+             AnimationState::Waiting { .. } => {
+@@ -215,7 +202,7 @@ impl ClosingWindow {
+                     Relocate::Relative,
+                 );
+ 
+-                return elem.into();
++                return Some(elem.into());
+             }
+             AnimationState::Animating(anim) => anim,
+         };
+@@ -241,34 +228,36 @@ impl ClosingWindow {
+             let input_to_geo = Mat3::from_scale(area_size / geo_size)
+                 * Mat3::from_translation((area_loc - geo_loc) / area_size);
+ 
+-            let tex_scale = self.buffer.texture_scale();
++            let tex_scale = buffer.texture_scale();
+             let tex_scale = Vec2::new(tex_scale.x as f32, tex_scale.y as f32);
+             let tex_loc = Vec2::new(offset.x as f32, offset.y as f32);
+-            let tex_size = self.buffer.texture().size();
++            let tex_size = buffer.texture().size();
+             let tex_size = Vec2::new(tex_size.w as f32, tex_size.h as f32) / tex_scale;
+ 
+             let geo_to_tex =
+                 Mat3::from_translation(-tex_loc / tex_size) * Mat3::from_scale(geo_size / tex_size);
+ 
+-            return ShaderRenderElement::new(
+-                ProgramType::Close,
+-                view_rect.size,
+-                None,
+-                scale.x as f32,
+-                1.,
+-                Rc::new([
+-                    mat3_uniform("niri_input_to_geo", input_to_geo),
+-                    Uniform::new("niri_geo_size", geo_size.to_array()),
+-                    mat3_uniform("niri_geo_to_tex", geo_to_tex),
+-                    Uniform::new("niri_progress", progress as f32),
+-                    Uniform::new("niri_clamped_progress", clamped_progress as f32),
+-                    Uniform::new("niri_random_seed", self.random_seed),
+-                ]),
+-                HashMap::from([(String::from("niri_tex"), buffer.texture().clone())]),
+-                Kind::Unspecified,
+-            )
+-            .with_location(Point::from((0., 0.)))
+-            .into();
++            return Some(
++                ShaderRenderElement::new(
++                    ProgramType::Close,
++                    view_rect.size,
++                    None,
++                    scale.x as f32,
++                    1.,
++                    Rc::new([
++                        mat3_uniform("niri_input_to_geo", input_to_geo),
++                        Uniform::new("niri_geo_size", geo_size.to_array()),
++                        mat3_uniform("niri_geo_to_tex", geo_to_tex),
++                        Uniform::new("niri_progress", progress as f32),
++                        Uniform::new("niri_clamped_progress", clamped_progress as f32),
++                        Uniform::new("niri_random_seed", self.random_seed),
++                    ]),
++                    HashMap::from([(String::from("niri_tex"), buffer.texture().clone())]),
++                    Kind::Unspecified,
++                )
++                .with_location(Point::from((0., 0.)))
++                .into(),
++            );
+         }
+ 
+         let elem = TextureRenderElement::from_texture_buffer(
+@@ -297,6 +286,6 @@ impl ClosingWindow {
+             Relocate::Relative,
+         );
+ 
+-        elem.into()
++        Some(elem.into())
+     }
+ }
+diff --git a/src/layout/floating.rs b/src/layout/floating.rs
+index 5fe1d29..db2193a 100644
+--- a/src/layout/floating.rs
++++ b/src/layout/floating.rs
+@@ -1081,8 +1081,9 @@ impl<W: LayoutElement> FloatingSpace<W> {
+         // FIXME: I guess this should rather preserve the stacking order when the window is closed.
+         if layer.is_normal() {
+             for closing in self.closing_windows.iter().rev() {
+-                let elem = closing.render(ctx.as_gles(), view_rect, scale);
+-                push(elem.into());
++                if let Some(elem) = closing.render(ctx.as_gles(), view_rect, scale) {
++                    push(elem.into());
++                }
+             }
+         }
+ 
+diff --git a/src/layout/scrolling.rs b/src/layout/scrolling.rs
+index 5363611..636c457 100644
+--- a/src/layout/scrolling.rs
++++ b/src/layout/scrolling.rs
+@@ -3002,8 +3002,9 @@ impl<W: LayoutElement> ScrollingSpace<W> {
+         if layer.is_normal() {
+             let view_rect = Rectangle::new(Point::from((self.view_pos(), 0.)), self.view_size);
+             for closing in self.closing_windows.iter().rev() {
+-                let elem = closing.render(ctx.as_gles(), view_rect, scale);
+-                push(elem.into());
++                if let Some(elem) = closing.render(ctx.as_gles(), view_rect, scale) {
++                    push(elem.into());
++                }
+             }
+         }
+ 
+diff --git a/src/niri.rs b/src/niri.rs
+index 0c16058..9a2c102 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -4688,7 +4688,9 @@ impl Niri {
+         // Next, the screen transition texture.
+         {
+             if let Some(transition) = &state.screen_transition {
+-                push(transition.render(ctx.target).into());
++                if let Some(element) = transition.render(ctx.as_gles()) {
++                    push(element.into());
++                }
+             }
+         }
+ 
+@@ -7299,13 +7301,8 @@ impl Niri {
+                     let elements = self.render_to_vec(ctx, &output, false);
+                     let elements = elements.iter().rev();
+ 
+-                    let res = render_to_texture(
+-                        renderer,
+-                        size,
+-                        scale,
+-                        transform,
+-                        Fourcc::Abgr8888,
+-                        elements,
++                    let res = crate::render_helpers::captured_texture::CapturedTexture::render(
++                        renderer, size, scale, transform, elements,
+                     );
+ 
+                     if let Err(err) = &res {
+@@ -7319,16 +7316,7 @@ impl Niri {
+                     return None;
+                 }
+ 
+-                let textures = textures.map(|res| {
+-                    let texture = res.unwrap().0;
+-                    TextureBuffer::from_texture(
+-                        renderer,
+-                        texture,
+-                        scale,
+-                        transform,
+-                        Vec::new(), // We want windows below to get frame callbacks.
+-                    )
+-                });
++                let textures = textures.map(Result::unwrap);
+ 
+                 Some((output, textures))
+             })
+diff --git a/src/render_helpers/captured_texture.rs b/src/render_helpers/captured_texture.rs
+new file mode 100644
+index 0000000..4dbaae9
+--- /dev/null
++++ b/src/render_helpers/captured_texture.rs
+@@ -0,0 +1,456 @@
++//! Immutable compositor captures with optional DMA-BUF backing and local GPU copies.
++use std::cell::RefCell;
++use std::rc::{Rc, Weak};
++
++use anyhow::{ensure, Context as _};
++use smithay::backend::allocator::dmabuf::{AsDmabuf, Dmabuf};
++use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
++use smithay::backend::allocator::{Allocator, Buffer as _, Format, Fourcc};
++use smithay::backend::egl::fence::EGLFence;
++use smithay::backend::renderer::element::utils::{Relocate, RelocateRenderElement};
++use smithay::backend::renderer::element::{Kind, RenderElement};
++use smithay::backend::renderer::gles::{ffi, GlesMapping, GlesRenderer, GlesTexture};
++use smithay::backend::renderer::sync::SyncPoint;
++use smithay::backend::renderer::{Bind, ExportMem, ImportDma, ImportMem, Renderer, Texture as _};
++use smithay::reexports::gbm::Modifier;
++use smithay::utils::{DeviceFd, Physical, Rectangle, Scale, Size, Transform};
++
++use super::context_cache::ContextCache;
++use super::texture::{TextureBuffer, TextureRenderElement};
++use super::{encompassing_geo, render_elements, render_to_texture};
++
++#[derive(Debug)]
++struct CaptureAllocator(RefCell<GbmAllocator<DeviceFd>>);
++
++#[derive(Debug, Default)]
++struct TransferRegistry(RefCell<Vec<Weak<TransferState>>>);
++
++#[derive(Debug)]
++struct TransferState {
++    source: TextureBuffer<GlesTexture>,
++    readback: RefCell<Readback>,
++}
++
++#[derive(Debug, Default)]
++enum Readback {
++    #[default]
++    NotStarted,
++    Pending {
++        mapping: GlesMapping,
++        ready: SyncPoint,
++    },
++    Ready {
++        pixels: Vec<u8>,
++        flipped: bool,
++    },
++}
++
++/// A preparation poll never waits on a CPU fence. The handoff caller must defer
++/// renderer selection while `pending` is nonzero or this operation returns Err.
++#[derive(Debug, Default)]
++pub struct TransferProgress {
++    pub pending: usize,
++    pub queued_readbacks: usize,
++    pub completed_readbacks: usize,
++    pub downloaded_bytes: usize,
++}
++
++pub fn prepare_renderer_change(renderer: &mut GlesRenderer) -> anyhow::Result<TransferProgress> {
++    let transfers = {
++        let Some(registry) = renderer.egl_context().user_data().get::<TransferRegistry>() else {
++            return Ok(TransferProgress::default());
++        };
++        let mut entries = registry.0.borrow_mut();
++        entries.retain(|entry| entry.strong_count() > 0);
++        entries.iter().filter_map(Weak::upgrade).collect::<Vec<_>>()
++    };
++    let total_bytes = transfers.iter().try_fold(0usize, |bytes, transfer| {
++        let size = transfer.source.texture().size();
++        bytes.checked_add(size.w as usize * size.h as usize * 4)
++    });
++    ensure!(
++        total_bytes.is_some_and(|bytes| bytes <= MAX_CAPTURE_BYTES),
++        "live capture readbacks exceed the preparation memory limit"
++    );
++    let mut progress = TransferProgress::default();
++    for transfer in transfers {
++        ensure!(
++            transfer.source.is_compatible_with(renderer),
++            "capture preparation requires its source renderer"
++        );
++        let mut state = transfer.readback.borrow_mut();
++        if matches!(*state, Readback::NotStarted) {
++            let mapping = renderer
++                .copy_texture(
++                    transfer.source.texture(),
++                    Rectangle::from_size(transfer.source.texture().size()),
++                    Fourcc::Abgr8888,
++                )
++                .context("queueing capture readback")?;
++            let display = renderer.egl_context().display().clone();
++            let ready = renderer.with_context(|gl| {
++                let fence = EGLFence::create(&display)?;
++                // SAFETY: this renderer is current. Flush submits the PBO copy
++                // and fence without waiting for their completion.
++                unsafe {
++                    gl.Flush();
++                }
++                Ok::<_, smithay::backend::egl::Error>(SyncPoint::from(fence))
++            })??;
++            *state = Readback::Pending { mapping, ready };
++            progress.queued_readbacks += 1;
++        }
++        if let Readback::Pending { mapping, ready } = &*state {
++            if !ready.is_reached() {
++                progress.pending += 1;
++                continue;
++            }
++            // The completion fence was queried with zero timeout before mapping.
++            // copy_texture preserves the texture's raw texel rows. Keep its
++            // sampling orientation when importing those rows on another GPU;
++            // TextureMapping::flipped describes CPU-image orientation instead.
++            let flipped = transfer.source.texture().is_y_inverted();
++            let data = renderer
++                .map_texture(mapping)
++                .context("mapping completed capture readback")?;
++            let expected = transfer.source.texture().width() as usize
++                * transfer.source.texture().height() as usize
++                * 4;
++            ensure!(data.len() == expected, "capture readback size mismatch");
++            let mut pixels = Vec::new();
++            pixels
++                .try_reserve_exact(data.len())
++                .context("allocating capture transfer memory")?;
++            pixels.extend_from_slice(data);
++            progress.completed_readbacks += 1;
++            progress.downloaded_bytes += pixels.len();
++            *state = Readback::Ready { pixels, flipped };
++        }
++    }
++    Ok(progress)
++}
++
++// Bound each frozen image before GBM can allocate it. Privacy variants have
++// independent allocations; this is not a global GPU memory reservation.
++const MAX_CAPTURE_BYTES: usize = 256 * 1024 * 1024;
++
++/// Register allocation for this context, without replacing an existing allocator.
++pub fn init_allocator(renderer: &GlesRenderer, gbm: GbmDevice<DeviceFd>) {
++    renderer.egl_context().user_data().insert_if_missing(|| {
++        CaptureAllocator(RefCell::new(GbmAllocator::new(
++            gbm,
++            GbmBufferFlags::RENDERING,
++        )))
++    });
++}
++
++/// A frozen image. Each context receives a distinct texture, never a foreign GL name.
++///
++/// The owned DMA-BUF and producer fence remain alive for the capture's lifetime.
++/// Cross-context imports are copied once into a destination-local texture. If DMA
++/// capture is unsupported, explicit source-context preparation queues one fenced
++/// readback instead. Normal draws never trigger readback or repeat a transfer.
++#[derive(Debug)]
++pub struct CapturedTexture {
++    source: TextureBuffer<GlesTexture>,
++    backing: Option<Dmabuf>,
++    ready: SyncPoint,
++    textures: RefCell<ContextCache<(), Option<TextureBuffer<GlesTexture>>>>,
++    transfer: Option<Rc<TransferState>>,
++}
++
++fn valid_scale(scale: Scale<f64>) -> bool {
++    scale.x.is_finite() && scale.y.is_finite() && scale.x > 0. && scale.y > 0.
++}
++
++impl CapturedTexture {
++    pub fn render(
++        renderer: &mut GlesRenderer,
++        size: Size<i32, Physical>,
++        scale: Scale<f64>,
++        transform: Transform,
++        elements: impl Iterator<Item = impl RenderElement<GlesRenderer>>,
++    ) -> anyhow::Result<Self> {
++        ensure!(
++            size.w > 0 && size.h > 0 && valid_scale(scale),
++            "invalid capture geometry"
++        );
++        let bytes = (size.w as usize)
++            .checked_mul(size.h as usize)
++            .and_then(|pixels| pixels.checked_mul(4));
++        ensure!(
++            bytes.is_some_and(|bytes| bytes <= MAX_CAPTURE_BYTES),
++            "capture exceeds the per-image memory limit"
++        );
++        let limit = renderer.with_context(|gl| {
++            let mut limit = 0;
++            // SAFETY: with_context makes this renderer current and the output
++            // pointer is valid for one GLint.
++            unsafe {
++                gl.GetIntegerv(ffi::MAX_TEXTURE_SIZE, &mut limit);
++            }
++            limit
++        })?;
++        ensure!(
++            limit > 0 && size.w <= limit && size.h <= limit,
++            "capture exceeds this renderer's texture size limit"
++        );
++        let elements = elements.collect::<Vec<_>>();
++        let dma = Self::render_dma(renderer, size, scale, transform, &elements);
++        let (texture, ready, backing) = match dma {
++            Ok((texture, ready, backing)) => (texture, ready, Some(backing)),
++            Err(err) => {
++                // Windowed/software renderers may have no GBM allocator. Preserve
++                // same-context captures; foreign contexts will explicitly fail.
++                debug!("DMA-BUF capture unavailable, using context-local capture: {err:#}");
++                let (texture, ready) = render_to_texture(
++                    renderer,
++                    size,
++                    scale,
++                    transform,
++                    Fourcc::Abgr8888,
++                    elements.iter(),
++                )?;
++                (texture, ready, None)
++            }
++        };
++        let source = TextureBuffer::from_texture(renderer, texture, scale, transform, Vec::new());
++        let transfer = if backing.is_none() {
++            let transfer = Rc::new(TransferState {
++                source: source.clone(),
++                readback: RefCell::new(Readback::NotStarted),
++            });
++            let data = renderer.egl_context().user_data();
++            data.insert_if_missing(TransferRegistry::default);
++            let mut entries = data.get::<TransferRegistry>().unwrap().0.borrow_mut();
++            entries.retain(|entry| entry.strong_count() > 0);
++            entries.push(Rc::downgrade(&transfer));
++            Some(transfer)
++        } else {
++            None
++        };
++        Ok(Self {
++            source,
++            backing,
++            ready,
++            textures: RefCell::new(ContextCache::default()),
++            transfer,
++        })
++    }
++
++    pub fn render_encompassing(
++        renderer: &mut GlesRenderer,
++        scale: Scale<f64>,
++        elements: &[impl RenderElement<GlesRenderer>],
++    ) -> anyhow::Result<(Self, Rectangle<i32, Physical>)> {
++        ensure!(valid_scale(scale), "invalid capture scale");
++        let geo = encompassing_geo(scale, elements.iter());
++        let elements = elements.iter().rev().map(|element| {
++            RelocateRenderElement::from_element(element, geo.loc.upscale(-1), Relocate::Relative)
++        });
++        let texture = Self::render(renderer, geo.size, scale, Transform::Normal, elements)?;
++        Ok((texture, geo))
++    }
++
++    fn render_dma(
++        renderer: &mut GlesRenderer,
++        size: Size<i32, Physical>,
++        scale: Scale<f64>,
++        transform: Transform,
++        elements: &[impl RenderElement<GlesRenderer>],
++    ) -> anyhow::Result<(GlesTexture, SyncPoint, Dmabuf)> {
++        ensure!(
++            EGLFence::supports_importing(renderer.egl_context().display()),
++            "native GPU fences unavailable"
++        );
++        ensure!(
++            renderer
++                .egl_context()
++                .dmabuf_render_formats()
++                .contains(&Format {
++                    code: Fourcc::Abgr8888,
++                    modifier: Modifier::Linear,
++                }),
++            "renderer does not advertise linear ABGR8888 rendering"
++        );
++        let mut backing = {
++            let allocator = renderer
++                .egl_context()
++                .user_data()
++                .get::<CaptureAllocator>()
++                .context("no capture allocator for this renderer")?;
++            let buffer = allocator
++                .0
++                .borrow_mut()
++                .create_buffer(
++                    size.w as u32,
++                    size.h as u32,
++                    Fourcc::Abgr8888,
++                    &[Modifier::Linear],
++                )
++                .context("allocating linear capture")?;
++            // The GBM helper may fall back to implicit modifiers. Do not label an
++            // unknown layout as a portable, explicitly linear allocation.
++            ensure!(
++                buffer.format().modifier == Modifier::Linear,
++                "capture modifier is not explicit linear"
++            );
++            buffer.export().context("exporting capture")?
++        };
++        let ready = {
++            let mut target = renderer.bind(&mut backing).context("binding capture")?;
++            render_elements(
++                renderer,
++                &mut target,
++                size,
++                scale,
++                transform,
++                elements.iter(),
++            )?
++        };
++        ensure!(
++            ready.is_reached() || ready.is_exportable(),
++            "capture fence is not exportable"
++        );
++        let texture = renderer
++            .import_dmabuf(&backing, None)
++            .context("importing source capture")?;
++        Ok((texture, ready, backing))
++    }
++
++    /// Enqueue a GPU wait only. Never fall back to a blocking CPU fence wait.
++    fn wait_for_producer(&self, renderer: &mut GlesRenderer) -> anyhow::Result<()> {
++        if self.ready.is_reached() {
++            return Ok(());
++        }
++        let display = renderer.egl_context().display().clone();
++        ensure!(
++            EGLFence::supports_importing(&display),
++            "destination cannot import native fences"
++        );
++        let native = self
++            .ready
++            .export()
++            .context("producer fence export failed")?;
++        renderer.with_context(|_| {
++            let fence = EGLFence::import(&display, native)?;
++            fence.wait(&display)
++        })??;
++        Ok(())
++    }
++
++    pub fn texture(&self, renderer: &mut GlesRenderer) -> Option<TextureBuffer<GlesTexture>> {
++        if self.backing.is_none() && self.source.is_compatible_with(renderer) {
++            return Some(self.source.clone());
++        }
++        if self.backing.is_none()
++            && self.transfer.as_ref().is_some_and(|transfer| {
++                !matches!(*transfer.readback.borrow(), Readback::Ready { .. })
++            })
++        {
++            // Preparation is explicit and polled on the source context. Do not
++            // read back on every draw or cache this temporary unprepared state.
++            return None;
++        }
++        let mut textures = self.textures.borrow_mut();
++        let buffer = textures.get_or_insert_with(renderer.context_id(), (), || {
++            let mut create = || -> anyhow::Result<_> {
++                if let Some(transfer) = &self.transfer {
++                    let state = transfer.readback.borrow();
++                    let Readback::Ready { pixels, flipped } = &*state else {
++                        anyhow::bail!("capture transfer is not prepared");
++                    };
++                    let texture = renderer
++                        .import_memory(
++                            pixels,
++                            Fourcc::Abgr8888,
++                            self.source.texture().size(),
++                            *flipped,
++                        )
++                        .context("uploading prepared capture")?;
++                    return Ok(TextureBuffer::from_texture(
++                        renderer,
++                        texture,
++                        self.source.texture_scale(),
++                        self.source.texture_transform(),
++                        Vec::new(),
++                    ));
++                }
++                let backing = self
++                    .backing
++                    .as_ref()
++                    .context("capture has no portable backing")?;
++                self.wait_for_producer(renderer)?;
++                if self.source.is_compatible_with(renderer) {
++                    return Ok(self.source.clone());
++                }
++                let texture = renderer
++                    .import_dmabuf(backing, None)
++                    .context("importing capture on destination")?;
++                let imported = TextureBuffer::from_texture(
++                    renderer,
++                    texture,
++                    1.,
++                    Transform::Normal,
++                    Vec::new(),
++                );
++                let element = TextureRenderElement::from_texture_buffer(
++                    imported,
++                    (0., 0.),
++                    1.,
++                    None,
++                    None,
++                    Kind::Unspecified,
++                );
++                let (texture, _ready) = render_to_texture(
++                    renderer,
++                    Size::from((
++                        self.source.texture().width() as i32,
++                        self.source.texture().height() as i32,
++                    )),
++                    1.0.into(),
++                    Transform::Normal,
++                    Fourcc::Abgr8888,
++                    [element].into_iter(),
++                )
++                .context("copying capture into destination-local texture")?;
++                Ok(TextureBuffer::from_texture(
++                    renderer,
++                    texture,
++                    self.source.texture_scale(),
++                    self.source.texture_transform(),
++                    Vec::new(),
++                ))
++            };
++            match create() {
++                Ok(texture) => Some(texture),
++                Err(err) => {
++                    warn!("capture unavailable in renderer context: {err:#}");
++                    None
++                }
++            }
++        });
++        if let Some(buffer) = buffer {
++            buffer.set_texture_scale(self.source.texture_scale());
++            buffer.set_texture_transform(self.source.texture_transform());
++        }
++        buffer.clone()
++    }
++
++    pub fn set_texture_scale(&mut self, scale: Scale<f64>) {
++        self.source.set_texture_scale(scale);
++    }
++
++    pub fn set_texture_transform(&mut self, transform: Transform) {
++        self.source.set_texture_transform(transform);
++    }
++
++    /// DMA backing permits cross-context import attempts; each destination must
++    /// still accept its format and producer fence.
++    pub fn has_dma_backing(&self) -> bool {
++        self.backing.is_some()
++    }
++}
++
++#[cfg(test)]
++pub(crate) mod tests;
+diff --git a/src/render_helpers/captured_texture/tests.rs b/src/render_helpers/captured_texture/tests.rs
+new file mode 100644
+index 0000000..64c1ed7
+--- /dev/null
++++ b/src/render_helpers/captured_texture/tests.rs
+@@ -0,0 +1,442 @@
++use std::os::fd::OwnedFd;
++use std::sync::atomic::{AtomicUsize, Ordering};
++use std::sync::Arc;
++use std::time::Duration;
++
++use smithay::backend::egl::native::EGLSurfacelessDisplay;
++use smithay::backend::egl::{EGLContext, EGLDisplay};
++use smithay::backend::renderer::sync::{Fence, Interrupted};
++use smithay::backend::renderer::{ExportMem, Texture};
++
++use super::*;
++use crate::animation::{Animation, Clock, Curve};
++use crate::layout::closing_window::ClosingWindow;
++use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
++use crate::render_helpers::snapshot::RenderSnapshot;
++use crate::render_helpers::solid_color::{SolidColorBuffer, SolidColorRenderElement};
++use crate::render_helpers::{render_and_download, RenderCtx, RenderTarget};
++use crate::ui::screen_transition::ScreenTransition;
++use crate::utils::transaction::Transaction;
++use niri_config::BlockOutFrom;
++
++const SIZE: (i32, i32) = (32, 24);
++
++fn pattern() -> Vec<SolidColorRenderElement> {
++    [
++        ((0., 0.), [1., 0., 0., 1.]),
++        ((16., 0.), [0., 1., 0., 1.]),
++        ((0., 12.), [0., 0., 1., 1.]),
++        ((16., 12.), [1., 1., 0., 1.]),
++    ]
++    .into_iter()
++    .map(|(position, color)| {
++        SolidColorRenderElement::from_buffer(
++            &SolidColorBuffer::new((16., 12.), color),
++            position,
++            1.,
++            Kind::Unspecified,
++        )
++    })
++    .collect()
++}
++
++fn capture(renderer: &mut GlesRenderer) -> CapturedTexture {
++    CapturedTexture::render(
++        renderer,
++        SIZE.into(),
++        1.0.into(),
++        Transform::Normal,
++        pattern().into_iter(),
++    )
++    .unwrap()
++}
++
++fn pixels(renderer: &mut GlesRenderer, buffer: TextureBuffer<GlesTexture>) -> Vec<u8> {
++    let element = PrimaryGpuTextureRenderElement(TextureRenderElement::from_texture_buffer(
++        buffer,
++        (0., 0.),
++        1.,
++        None,
++        None,
++        Kind::Unspecified,
++    ));
++    download(renderer, [element].into_iter())
++}
++
++fn download(
++    renderer: &mut GlesRenderer,
++    elements: impl Iterator<Item = impl RenderElement<GlesRenderer>>,
++) -> Vec<u8> {
++    let mapping = render_and_download(
++        renderer,
++        SIZE.into(),
++        1.0.into(),
++        Transform::Normal,
++        Fourcc::Abgr8888,
++        elements,
++    )
++    .unwrap();
++    renderer.map_texture(&mapping).unwrap().to_vec()
++}
++
++fn assert_pixels(expected: &[u8], actual: &[u8]) {
++    assert_eq!(expected.len(), actual.len());
++    assert!(
++        expected
++            .iter()
++            .zip(actual)
++            .all(|(a, b)| a.abs_diff(*b) <= 2),
++        "capture changed orientation, channels or contents"
++    );
++}
++
++fn prepare(renderer: &mut GlesRenderer) -> (usize, usize) {
++    let mut queued = 0;
++    let mut bytes = 0;
++    for _ in 0..1000 {
++        let progress = prepare_renderer_change(renderer).unwrap();
++        queued += progress.queued_readbacks;
++        bytes += progress.downloaded_bytes;
++        if progress.pending == 0 {
++            return (queued, bytes);
++        }
++        // Only the test waits between polls; compositor preparation never sleeps.
++        std::thread::sleep(Duration::from_millis(2));
++    }
++    panic!("capture preparation did not finish within the test deadline");
++}
++
++fn check_direction(source: &mut GlesRenderer, target: &mut GlesRenderer) {
++    let expected = download(source, pattern().into_iter());
++    let mut capture = capture(source);
++    if !capture.has_dma_backing() {
++        assert!(capture.texture(target).is_none());
++    }
++    let (queued, bytes) = prepare(source);
++    eprintln!(
++        "capture migration: DMA backing={}, queued readbacks={queued}, downloaded bytes={bytes}",
++        capture.has_dma_backing()
++    );
++    assert_eq!(queued, usize::from(!capture.has_dma_backing()));
++    assert_eq!(bytes, queued * SIZE.0 as usize * SIZE.1 as usize * 4);
++    let mut previous = None;
++    for _ in 0..3 {
++        let buffer = capture.texture(source).unwrap();
++        assert!(buffer.is_compatible_with(source));
++        assert_pixels(&expected, &pixels(source, buffer));
++        let buffer = capture.texture(target).unwrap();
++        assert!(buffer.is_compatible_with(target));
++        assert!(!buffer.is_compatible_with(source));
++        let identity = (buffer.texture().tex_id(), buffer.texture().size());
++        if let Some(previous) = previous {
++            assert_eq!(previous, identity, "destination texture was copied again");
++        }
++        previous = Some(identity);
++        assert_pixels(&expected, &pixels(target, buffer));
++        assert_eq!(
++            prepare(source),
++            (0, 0),
++            "ordinary draws triggered another readback"
++        );
++    }
++    capture.set_texture_scale(1.25.into());
++    capture.set_texture_transform(Transform::_180);
++    for renderer in [&mut *source, &mut *target] {
++        let buffer = capture.texture(renderer).unwrap();
++        assert_eq!(buffer.texture_scale(), Scale::from(1.25));
++        assert_eq!(buffer.texture_transform(), Transform::_180);
++    }
++}
++
++pub(crate) fn check(a: &mut GlesRenderer, b: &mut GlesRenderer) {
++    check_direction(a, b);
++    check_direction(b, a);
++    check_transition(a, b);
++    check_transition(b, a);
++    check_closing(a, b);
++    check_closing(b, a);
++    assert!(
++        check_dma_fences(a, b) || check_dma_fences(b, a),
++        "no hardware DMA capture path was exercised"
++    );
++}
++
++fn check_dma_fences(a: &mut GlesRenderer, b: &mut GlesRenderer) -> bool {
++    let expected = download(a, pattern().into_iter());
++    let mut native = capture(a);
++    if !native.has_dma_backing() {
++        return false;
++    }
++    let exports = Arc::new(AtomicUsize::new(0));
++    assert!(
++        native.ready.is_exportable(),
++        "native-fence hardware path was not exercised"
++    );
++    native.ready = SyncPoint::from(ForcedNativeFence(native.ready.clone(), exports.clone()));
++    let buffer = native
++        .texture(b)
++        .expect("GPU server-side native fence wait failed");
++    assert_pixels(&expected, &pixels(b, buffer));
++    assert_eq!(exports.load(Ordering::SeqCst), 1);
++
++    // An unexportable pending fence must fail without a blocking CPU wait.
++    let attempts = Arc::new(AtomicUsize::new(0));
++    let mut captured = capture(a);
++    captured.ready = SyncPoint::from(PendingFence(attempts.clone()));
++    assert!(captured.texture(b).is_none());
++    assert!(captured.texture(b).is_none());
++    assert_eq!(
++        attempts.load(Ordering::SeqCst),
++        1,
++        "failed import was retried"
++    );
++    true
++}
++
++fn check_closing(source: &mut GlesRenderer, target: &mut GlesRenderer) {
++    let green = || {
++        vec![SolidColorRenderElement::from_buffer(
++            &SolidColorBuffer::new((32., 24.), [0., 1., 0., 1.]),
++            (0., 0.),
++            1.,
++            Kind::Unspecified,
++        )]
++    };
++    let blue = || {
++        vec![SolidColorRenderElement::from_buffer(
++            &SolidColorBuffer::new((32., 24.), [0., 0., 1., 1.]),
++            (0., 0.),
++            1.,
++            Kind::Unspecified,
++        )]
++    };
++    for blocked in [BlockOutFrom::Screencast, BlockOutFrom::ScreenCapture] {
++        let snapshot = RenderSnapshot {
++            contents: pattern(),
++            contents_with_blocked_out_bg: Some(green()),
++            blocked_out_contents: blue(),
++            block_out_from: Some(blocked),
++            size: (32., 24.).into(),
++            texture: Default::default(),
++            texture_with_blocked_out_bg: Default::default(),
++            blocked_out_texture: Default::default(),
++        };
++        let mut transaction = Some(Transaction::new());
++        let clock = Clock::with_time(Duration::ZERO);
++        let animation = Animation::ease(clock, 0., 1., 0., 1000, Curve::Linear);
++        let mut closing = ClosingWindow::new(
++            source,
++            snapshot,
++            1.0.into(),
++            (32., 24.).into(),
++            (0., 0.).into(),
++            transaction.as_ref().unwrap().blocker(),
++            animation,
++        )
++        .unwrap();
++        prepare(source);
++        // Check both the waiting branch and a custom close shader which samples
++        // the migrated texture after the transaction completes.
++        for animating in [false, true] {
++            if animating {
++                drop(transaction.take());
++                closing.advance_animations();
++                for renderer in [&mut *source, &mut *target] {
++                    super::super::resources::init(renderer);
++                    super::super::shaders::init(renderer);
++                    super::super::shaders::set_custom_close_program(renderer, Some(
++                        "vec4 close_color(vec3 p, vec3 s) { return texture2D(niri_tex, (niri_geo_to_tex * p).st); }"));
++                }
++            }
++            for variant in [
++                RenderTarget::Output,
++                RenderTarget::Screencast,
++                RenderTarget::ScreenCapture,
++            ] {
++                let reference = if variant.should_block_out(Some(blocked)) {
++                    blue()
++                } else if variant == RenderTarget::Output {
++                    pattern()
++                } else {
++                    green()
++                };
++                let expected = download(source, reference.into_iter());
++                for renderer in [&mut *source, &mut *target] {
++                    let element = closing
++                        .render(
++                            RenderCtx {
++                                renderer,
++                                target: variant,
++                                xray: None,
++                            },
++                            Rectangle::from_size((32., 24.).into()),
++                            1.0.into(),
++                        )
++                        .unwrap();
++                    assert_pixels(&expected, &download(renderer, [element].into_iter()));
++                }
++            }
++        }
++    }
++    for renderer in [&mut *source, &mut *target] {
++        super::super::shaders::set_custom_close_program(renderer, None);
++    }
++}
++
++pub(crate) fn check_producer_lifetime(mut source: GlesRenderer, target: &mut GlesRenderer) {
++    let expected = download(&mut source, pattern().into_iter());
++    let captured = capture(&mut source);
++    prepare(&mut source);
++    drop(source);
++    let texture = captured
++        .texture(target)
++        .expect("producer teardown invalidated owned capture backing");
++    assert_pixels(&expected, &pixels(target, texture));
++}
++
++fn check_transition(source: &mut GlesRenderer, target: &mut GlesRenderer) {
++    let colors = [[1., 0., 0., 1.], [0., 1., 0., 1.], [0., 0., 1., 1.]];
++    let captures = colors.map(|color| {
++        let element = SolidColorRenderElement::from_buffer(
++            &SolidColorBuffer::new((32., 24.), color),
++            (0., 0.),
++            1.,
++            Kind::Unspecified,
++        );
++        CapturedTexture::render(
++            source,
++            SIZE.into(),
++            1.0.into(),
++            Transform::Normal,
++            [element].into_iter(),
++        )
++        .unwrap()
++    });
++    let clock = Clock::with_time(Duration::ZERO);
++    prepare(source);
++    let transition = ScreenTransition::new(captures, Duration::from_secs(1), clock);
++    for (variant, expected) in [
++        RenderTarget::Output,
++        RenderTarget::Screencast,
++        RenderTarget::ScreenCapture,
++    ]
++    .into_iter()
++    .zip([[255, 0, 0, 255], [0, 255, 0, 255], [0, 0, 255, 255]])
++    {
++        for renderer in [&mut *source, &mut *target] {
++            let element = transition
++                .render(RenderCtx {
++                    renderer,
++                    target: variant,
++                    xray: None,
++                })
++                .unwrap();
++            let actual = download(renderer, [element].into_iter());
++            for pixel in actual.chunks_exact(4) {
++                assert_pixels(&expected, pixel);
++            }
++        }
++    }
++}
++
++#[derive(Debug)]
++struct PendingFence(Arc<AtomicUsize>);
++impl Fence for PendingFence {
++    fn is_signaled(&self) -> bool {
++        false
++    }
++    fn wait(&self) -> Result<(), Interrupted> {
++        panic!("capture blocked on a CPU fence wait")
++    }
++    fn is_exportable(&self) -> bool {
++        false
++    }
++    fn export(&self) -> Option<OwnedFd> {
++        self.0.fetch_add(1, Ordering::SeqCst);
++        None
++    }
++}
++
++#[derive(Debug)]
++struct ForcedNativeFence(SyncPoint, Arc<AtomicUsize>);
++impl Fence for ForcedNativeFence {
++    fn is_signaled(&self) -> bool {
++        false
++    }
++    fn wait(&self) -> Result<(), Interrupted> {
++        panic!("native fence used a CPU wait fallback")
++    }
++    fn is_exportable(&self) -> bool {
++        self.0.is_exportable()
++    }
++    fn export(&self) -> Option<OwnedFd> {
++        self.1.fetch_add(1, Ordering::SeqCst);
++        self.0.export()
++    }
++}
++
++#[test]
++#[ignore = "requires surfaceless EGL; run explicitly with LIBGL_ALWAYS_SOFTWARE=1"]
++fn renderer_context_tests_capture_fallback_and_geometry() {
++    // SAFETY: no native window, and all EGL objects remain on this test thread.
++    let (mut a, mut b) = unsafe {
++        let display = EGLDisplay::new(EGLSurfacelessDisplay).unwrap();
++        (
++            GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap(),
++            GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap(),
++        )
++    };
++    let captured = capture(&mut a);
++    assert!(!captured.has_dma_backing());
++    let expected = download(&mut a, pattern().into_iter());
++    let buffer = captured.texture(&mut a).unwrap();
++    assert_pixels(&expected, &pixels(&mut a, buffer));
++    assert!(captured.texture(&mut b).is_none());
++    assert_eq!(prepare(&mut a), (1, SIZE.0 as usize * SIZE.1 as usize * 4));
++    let buffer = captured.texture(&mut b).unwrap();
++    assert_pixels(&expected, &pixels(&mut b, buffer));
++    assert_eq!(prepare(&mut a), (0, 0));
++
++    // Polling a pending readback never maps it or calls Fence::wait().
++    let pending = capture(&mut a);
++    let mapping = a
++        .copy_texture(
++            pending.source.texture(),
++            Rectangle::from_size(pending.source.texture().size()),
++            Fourcc::Abgr8888,
++        )
++        .unwrap();
++    *pending.transfer.as_ref().unwrap().readback.borrow_mut() = Readback::Pending {
++        mapping,
++        ready: SyncPoint::from(PendingFence(Arc::new(AtomicUsize::new(0)))),
++    };
++    let progress = prepare_renderer_change(&mut a).unwrap();
++    assert_eq!(progress.pending, 1);
++    assert_eq!(progress.completed_readbacks, 0);
++    drop(pending);
++    for scale in [0., -1., f64::NAN, f64::INFINITY] {
++        assert!(CapturedTexture::render(
++            &mut a,
++            SIZE.into(),
++            scale.into(),
++            Transform::Normal,
++            pattern().into_iter()
++        )
++        .is_err());
++    }
++    for size in [(0, 24), (32, 0), (-1, 24), (i32::MAX, 24), (32768, 32768)] {
++        // Size::from rejects negative values itself. Public field mutation can
++        // still introduce them, so exercise our boundary without that constructor.
++        let mut dimensions = Size::from((0, 0));
++        dimensions.w = size.0;
++        dimensions.h = size.1;
++        assert!(CapturedTexture::render(
++            &mut a,
++            dimensions,
++            1.0.into(),
++            Transform::Normal,
++            pattern().into_iter()
++        )
++        .is_err());
++    }
++}
+diff --git a/src/render_helpers/mod.rs b/src/render_helpers/mod.rs
+index 5b093de..a9ad650 100644
+--- a/src/render_helpers/mod.rs
++++ b/src/render_helpers/mod.rs
+@@ -29,6 +29,7 @@ use crate::render_helpers::xray::Xray;
+ pub mod background_effect;
+ pub mod blur;
+ pub mod border;
++pub mod captured_texture;
+ pub mod clipped_surface;
+ pub mod context_cache;
+ pub mod damage;
+diff --git a/src/ui/gpu_context_tests.rs b/src/ui/gpu_context_tests.rs
+index c44a83b..e41e35d 100644
+--- a/src/ui/gpu_context_tests.rs
++++ b/src/ui/gpu_context_tests.rs
+@@ -29,7 +29,7 @@ fn renderer(path: &Path) -> GlesRenderer {
+     // SAFETY: GBM owns its render-node fd. No window surface or KMS ownership is used;
+     // the context, textures and renderer stay on the current test thread.
+     unsafe {
+-        let display = EGLDisplay::new(gbm).unwrap();
++        let display = EGLDisplay::new(gbm.clone()).unwrap();
+         let device = EGLDevice::device_for_display(&display).unwrap();
+         assert!(
+             !device.is_software(),
+@@ -41,7 +41,9 @@ fn renderer(path: &Path) -> GlesRenderer {
+             DrmNode::from_path(path).unwrap(),
+             "EGL selected another GPU"
+         );
+-        GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap()
++        let renderer = GlesRenderer::new(EGLContext::new(&display).unwrap()).unwrap();
++        crate::render_helpers::captured_texture::init_allocator(&renderer, gbm);
++        renderer
+     }
+ }
+ 
+@@ -85,6 +87,15 @@ fn ui_caches_render_on_two_physical_gpus() {
+     super::mru::context_tests::check(&mut a, &mut b);
+     crate::render_helpers::snapshot::tests::check(&mut a, &mut b);
+     crate::render_helpers::renderer_state_tests::check(&mut a, &mut b);
++    crate::render_helpers::captured_texture::tests::check(&mut a, &mut b);
++    crate::render_helpers::captured_texture::tests::check_producer_lifetime(
++        renderer(&paths[0]),
++        &mut b,
++    );
++    crate::render_helpers::captured_texture::tests::check_producer_lifetime(
++        renderer(&paths[1]),
++        &mut a,
++    );
+ }
+ 
+ pub(super) fn assert_pixels_close(expected: &[u8], actual: &[u8]) {
+diff --git a/src/ui/screen_transition.rs b/src/ui/screen_transition.rs
+index 7d26f85..5855230 100644
+--- a/src/ui/screen_transition.rs
++++ b/src/ui/screen_transition.rs
+@@ -1,13 +1,14 @@
+ use std::time::Duration;
+ 
+ use smithay::backend::renderer::element::Kind;
+-use smithay::backend::renderer::gles::GlesTexture;
++use smithay::backend::renderer::gles::GlesRenderer;
+ use smithay::utils::{Scale, Transform};
+ 
+ use crate::animation::Clock;
++use crate::render_helpers::captured_texture::CapturedTexture;
+ use crate::render_helpers::primary_gpu_texture::PrimaryGpuTextureRenderElement;
+-use crate::render_helpers::texture::{TextureBuffer, TextureRenderElement};
+-use crate::render_helpers::RenderTarget;
++use crate::render_helpers::texture::TextureRenderElement;
++use crate::render_helpers::{RenderCtx, RenderTarget};
+ 
+ pub const DELAY: Duration = Duration::from_millis(250);
+ pub const DURATION: Duration = Duration::from_millis(500);
+@@ -15,7 +16,7 @@ pub const DURATION: Duration = Duration::from_millis(500);
+ #[derive(Debug)]
+ pub struct ScreenTransition {
+     /// Texture to crossfade from for each render target.
+-    from_texture: [TextureBuffer<GlesTexture>; 3],
++    from_texture: [CapturedTexture; 3],
+     /// Monotonic time when to start the crossfade.
+     start_at: Duration,
+     /// Clock to drive animations.
+@@ -23,11 +24,7 @@ pub struct ScreenTransition {
+ }
+ 
+ impl ScreenTransition {
+-    pub fn new(
+-        from_texture: [TextureBuffer<GlesTexture>; 3],
+-        delay: Duration,
+-        clock: Clock,
+-    ) -> Self {
++    pub fn new(from_texture: [CapturedTexture; 3], delay: Duration, clock: Clock) -> Self {
+         Self {
+             from_texture,
+             start_at: clock.now_unadjusted() + delay,
+@@ -47,7 +44,7 @@ impl ScreenTransition {
+         }
+     }
+ 
+-    pub fn render(&self, target: RenderTarget) -> PrimaryGpuTextureRenderElement {
++    pub fn render(&self, ctx: RenderCtx<GlesRenderer>) -> Option<PrimaryGpuTextureRenderElement> {
+         // Screen transition ignores animation slowdown.
+         let now = self.clock.now_unadjusted();
+ 
+@@ -59,19 +56,21 @@ impl ScreenTransition {
+             1.
+         };
+ 
+-        let idx = match target {
++        let idx = match ctx.target {
+             RenderTarget::Output => 0,
+             RenderTarget::Screencast => 1,
+             RenderTarget::ScreenCapture => 2,
+         };
+ 
+-        PrimaryGpuTextureRenderElement(TextureRenderElement::from_texture_buffer(
+-            self.from_texture[idx].clone(),
+-            (0., 0.),
+-            alpha,
+-            None,
+-            None,
+-            Kind::Unspecified,
++        Some(PrimaryGpuTextureRenderElement(
++            TextureRenderElement::from_texture_buffer(
++                self.from_texture[idx].texture(ctx.renderer)?,
++                (0., 0.),
++                alpha,
++                None,
++                None,
++                Kind::Unspecified,
++            ),
+         ))
+     }
+ }
