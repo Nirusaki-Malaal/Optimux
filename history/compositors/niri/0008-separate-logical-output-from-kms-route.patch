@@ -1,0 +1,323 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index f72e537..ed5015d 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -94,6 +94,9 @@ pub struct Tty {
+     ignored_nodes: HashSet<DrmNode>,
+     // Devices indexed by DRM node (not necessarily the render node).
+     devices: HashMap<DrmNode, OutputDevice>,
++    // Current KMS binding of each logical output. The binding can be removed
++    // independently of the Wayland Output when coordinating a panel handoff.
++    output_routes: HashMap<Output, TtyOutputRoute>,
+     // The dma-buf global corresponds to the output device (the primary GPU). It is only `Some()`
+     // if we have a device corresponding to the primary GPU.
+     dmabuf_global: Option<DmabufGlobal>,
+@@ -367,12 +370,13 @@ impl OutputDevice {
+ }
+ 
+ #[derive(Debug, Clone, Copy)]
+-struct TtyOutputState {
++struct TtyOutputRoute {
+     node: DrmNode,
+     crtc: crtc::Handle,
+ }
+ 
+ struct Surface {
++    output: Output,
+     name: OutputName,
+     compositor: GbmDrmCompositor,
+     connector: connector::Handle,
+@@ -527,6 +531,7 @@ impl Tty {
+             primary_render_node,
+             ignored_nodes: HashSet::new(),
+             devices: HashMap::new(),
++            output_routes: HashMap::new(),
+             dmabuf_global: None,
+             update_output_config_on_resume: false,
+             debug_tint: false,
+@@ -1427,9 +1432,6 @@ impl Tty {
+         output.change_current_state(Some(wl_mode), None, None, None);
+         output.set_preferred(wl_mode);
+ 
+-        output
+-            .user_data()
+-            .insert_if_missing(|| TtyOutputState { node, crtc });
+         output.user_data().insert_if_missing(|| output_name.clone());
+         if let Some(x) = orientation {
+             output.user_data().insert_if_missing(|| PanelOrientation(x));
+@@ -1587,6 +1589,7 @@ impl Tty {
+             tracy_client::PlotName::new_leak(format!("{connector_name} sequence delta"));
+ 
+         let surface = Surface {
++            output: output.clone(),
+             name: output_name,
+             connector: connector.handle(),
+             compositor,
+@@ -1603,6 +1606,13 @@ impl Tty {
+         let res = device.surfaces.insert(crtc, surface);
+         assert!(res.is_none(), "crtc must not have already existed");
+ 
++        let old_route = self
++            .output_routes
++            .insert(output.clone(), TtyOutputRoute { node, crtc });
++        assert!(
++            old_route.is_none(),
++            "new output already bound to a KMS route"
++        );
+         niri.add_output(output.clone(), Some(refresh_interval(mode)), vrr_enabled);
+ 
+         if niri.monitors_active {
+@@ -1650,19 +1660,14 @@ impl Tty {
+ 
+         debug!("disconnecting connector: {:?}", surface.name.connector);
+ 
+-        let output = niri
+-            .global_space
+-            .outputs()
+-            .find(|output| {
+-                let tty_state: &TtyOutputState = output.user_data().get().unwrap();
+-                tty_state.node == node && tty_state.crtc == crtc
+-            })
+-            .cloned();
+-        if let Some(output) = output {
+-            niri.remove_output(&output);
+-        } else {
+-            error!("missing output for crtc {crtc:?}");
+-        };
++        if self
++            .output_routes
++            .get(&surface.output)
++            .is_some_and(|route| route.node == node && route.crtc == crtc)
++        {
++            self.output_routes.remove(&surface.output);
++            niri.remove_output(&surface.output);
++        }
+     }
+ 
+     fn on_vblank(
+@@ -1687,6 +1692,14 @@ impl Tty {
+             return;
+         };
+ 
++        if !self
++            .output_routes
++            .get(&surface.output)
++            .is_some_and(|route| route.node == node && route.crtc == crtc)
++        {
++            return;
++        }
++
+         // Finish the Tracy frame, if any.
+         drop(surface.vblank_frame.take());
+ 
+@@ -1730,19 +1743,7 @@ impl Tty {
+             .unwrap()
+             .message(&message, 0);
+ 
+-        let Some(output) = niri
+-            .global_space
+-            .outputs()
+-            .find(|output| {
+-                let tty_state: &TtyOutputState = output.user_data().get().unwrap();
+-                tty_state.node == node && tty_state.crtc == crtc
+-            })
+-            .cloned()
+-        else {
+-            error!("missing output in global space for {name}");
+-            return;
+-        };
+-
++        let output = surface.output.clone();
+         let Some(output_state) = niri.output_state.get_mut(&output) else {
+             error!("missing output state for {name}");
+             return;
+@@ -1906,8 +1907,12 @@ impl Tty {
+         self.session.seat()
+     }
+ 
++    pub fn has_output_route(&self, output: &Output) -> bool {
++        self.output_routes.contains_key(output)
++    }
++
+     pub fn output_render_node(&self, output: &Output) -> Option<DrmNode> {
+-        let state = output.user_data().get::<TtyOutputState>()?;
++        let state = self.output_routes.get(output)?;
+         let device = self.devices.get(&state.node)?;
+         device.surfaces.get(&state.crtc)?;
+         Some(device.render_node.unwrap_or(self.primary_render_node))
+@@ -1999,7 +2004,9 @@ impl Tty {
+ 
+         let mut rv = RenderResult::Skipped;
+ 
+-        let tty_state: &TtyOutputState = output.user_data().get().unwrap();
++        let Some(tty_state) = self.output_routes.get(output) else {
++            return rv;
++        };
+         let Some(device) = self.devices.get_mut(&tty_state.node) else {
+             error!("missing output device");
+             return rv;
+@@ -2215,7 +2222,10 @@ impl Tty {
+     }
+ 
+     pub fn get_gamma_size(&self, output: &Output) -> anyhow::Result<u32> {
+-        let tty_state = output.user_data().get::<TtyOutputState>().unwrap();
++        let tty_state = self
++            .output_routes
++            .get(output)
++            .context("output has no KMS route")?;
+         let crtc = tty_state.crtc;
+ 
+         let device = self
+@@ -2233,7 +2243,10 @@ impl Tty {
+     }
+ 
+     pub fn set_gamma(&mut self, output: &Output, ramp: Option<Vec<u16>>) -> anyhow::Result<()> {
+-        let tty_state = output.user_data().get::<TtyOutputState>().unwrap();
++        let tty_state = self
++            .output_routes
++            .get(output)
++            .context("output has no KMS route")?;
+         let crtc = tty_state.crtc;
+ 
+         let device = self
+@@ -2261,7 +2274,7 @@ impl Tty {
+         let mut ipc_outputs = HashMap::new();
+         let disable_monitor_names = self.config.borrow().debug.disable_monitor_names;
+ 
+-        for (node, device) in &self.devices {
++        for device in self.devices.values() {
+             for (connector, crtc) in device.drm_scanner.crtcs() {
+                 let connector_name = format_connector_name(connector);
+                 let physical_size = connector.size();
+@@ -2328,14 +2341,7 @@ impl Tty {
+                     });
+                 let vrr_enabled = surface.is_some_and(|surface| surface.compositor.vrr_enabled());
+ 
+-                let logical = niri
+-                    .global_space
+-                    .outputs()
+-                    .find(|output| {
+-                        let tty_state: &TtyOutputState = output.user_data().get().unwrap();
+-                        tty_state.node == *node && tty_state.crtc == crtc
+-                    })
+-                    .map(logical_output);
++                let logical = surface.map(|surface| logical_output(&surface.output));
+ 
+                 let id = device.known_crtcs.get(&crtc).map(|info| info.id);
+                 let id = id.unwrap_or_else(|| {
+@@ -2420,26 +2426,28 @@ impl Tty {
+         if output_state.frame_clock.vrr() == enable_vrr {
+             return;
+         }
+-        for (&node, device) in self.devices.iter_mut() {
+-            for (&crtc, surface) in device.surfaces.iter_mut() {
+-                let tty_state: &TtyOutputState = output.user_data().get().unwrap();
+-                if tty_state.node == node && tty_state.crtc == crtc {
+-                    let word = if enable_vrr { "enabling" } else { "disabling" };
+-                    if let Err(err) = surface.compositor.use_vrr(enable_vrr) {
+-                        warn!(
+-                            "output {:?}: error {} VRR: {err:?}",
+-                            surface.name.connector, word
+-                        );
+-                    }
+-                    output_state
+-                        .frame_clock
+-                        .set_vrr(surface.compositor.vrr_enabled());
++        let Some(route) = self.output_routes.get(output) else {
++            return;
++        };
++        let Some(surface) = self
++            .devices
++            .get_mut(&route.node)
++            .and_then(|device| device.surfaces.get_mut(&route.crtc))
++        else {
++            return;
++        };
+ 
+-                    self.refresh_ipc_outputs(niri);
+-                    return;
+-                }
+-            }
++        let word = if enable_vrr { "enabling" } else { "disabling" };
++        if let Err(err) = surface.compositor.use_vrr(enable_vrr) {
++            warn!(
++                "output {:?}: error {} VRR: {err:?}",
++                surface.name.connector, word
++            );
+         }
++        output_state
++            .frame_clock
++            .set_vrr(surface.compositor.vrr_enabled());
++        self.refresh_ipc_outputs(niri);
+     }
+ 
+     fn compute_ignored_nodes(&self) -> HashSet<DrmNode> {
+@@ -2598,18 +2606,7 @@ impl Tty {
+                     continue;
+                 }
+ 
+-                let output = niri
+-                    .global_space
+-                    .outputs()
+-                    .find(|output| {
+-                        let tty_state: &TtyOutputState = output.user_data().get().unwrap();
+-                        tty_state.node == node && tty_state.crtc == crtc
+-                    })
+-                    .cloned();
+-                let Some(output) = output else {
+-                    error!("missing output for crtc: {crtc:?}");
+-                    continue;
+-                };
++                let output = surface.output.clone();
+                 let Some(output_state) = niri.output_state.get_mut(&output) else {
+                     error!("missing state for output {:?}", surface.name.connector);
+                     continue;
+diff --git a/src/niri.rs b/src/niri.rs
+index 9255dd8..111c118 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -954,6 +954,12 @@ impl State {
+                     let size = mapped.capture_bbox(scale).size;
+                     let size = Size::<i32, BufferCoords>::from((size.w, size.h));
+                     let render_node = self.backend.output_render_node(output);
++                    if render_node.is_none() && matches!(&self.backend, Backend::Tty(_)) {
++                        // The logical output still exists. Keep the session
++                        // and renegotiate once it has a renderer again.
++                        s.render_node = None;
++                        return true;
++                    }
+                     if s.render_node == render_node
+                         && s.session
+                             .current_constraints()
+@@ -975,6 +981,12 @@ impl State {
+                     };
+                     let size = Size::<i32, BufferCoords>::from((mode.size.w, mode.size.h));
+                     let render_node = self.backend.output_render_node(&output);
++                    if render_node.is_none() && matches!(&self.backend, Backend::Tty(_)) {
++                        // The logical output still exists. Keep the session
++                        // and renegotiate once it has a renderer again.
++                        s.render_node = None;
++                        return true;
++                    }
+                     if s.render_node == render_node
+                         && s.session.current_constraints().map(|c| c.size) == Some(size)
+                     {
+@@ -5066,6 +5078,18 @@ impl Niri {
+             RedrawState::Queued | RedrawState::WaitingForEstimatedVBlankAndQueued(_)
+         ));
+ 
++        if matches!(backend, Backend::Tty(tty) if !tty.has_output_route(output)) {
++            // During a route gap there is no frame to queue or confirm.
++            // Leave the lock render state and captures pending until the
++            // panel has a presentation route again.
++            if let RedrawState::WaitingForEstimatedVBlankAndQueued(token) =
++                mem::take(&mut state.redraw_state)
++            {
++                self.event_loop.remove(token);
++            }
++            return;
++        }
++
+         let target_presentation_time = state.frame_clock.next_presentation_time();
+ 
+         // Freeze the clock at the target time.
