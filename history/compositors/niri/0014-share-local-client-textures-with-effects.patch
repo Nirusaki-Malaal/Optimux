@@ -1,0 +1,78 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 81910a4..26d05ba 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -2090,6 +2090,25 @@ impl Tty {
+             }
+         };
+ 
++        // Effects use raw GLES. Seed their local copies through MultiRenderer
++        // first, preserving client-commit invalidation and avoiding a second
++        // foreign DMA-BUF import (and a second CPU transfer).
++        if std::env::var_os("OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY").is_some() {
++            let mut roots = niri.layout.windows()
++                .map(|(_, mapped)| mapped.toplevel().wl_surface().clone())
++                .collect::<Vec<_>>();
++            let layers = smithay::desktop::layer_map_for_output(output);
++            roots.extend(layers.layers().map(|layer| layer.wl_surface().clone()));
++            drop(layers);
++            let popups = roots.iter().flat_map(|root|
++                smithay::desktop::PopupManager::popups_for_surface(root)
++                    .map(|(popup, _)| popup.wl_surface().clone())).collect::<Vec<_>>();
++            roots.extend(popups);
++            for root in roots {
++                prime_effect_surface_copies(&mut renderer, &root);
++            }
++        }
++
+         // Render the elements.
+         let ctx = RenderCtx {
+             renderer: &mut renderer,
+@@ -3164,6 +3183,31 @@ fn validate_dmabuf_on_renderers(
+     false
+ }
+ 
++// Imports are cached by Smithay's surface commit. A new commit clears the
++// MultiTexture entry, so this refreshes the GLES copy before effects see it.
++fn prime_effect_surface_copies(renderer: &mut TtyRenderer<'_>, root: &WlSurface) {
++    use smithay::backend::renderer::utils::{import_surface, RendererSurfaceStateUserData};
++    use smithay::backend::renderer::multigpu::MultiTexture;
++    use smithay::backend::renderer::Renderer;
++    use smithay::wayland::compositor::{with_surface_tree_downward, TraversalAction};
++    with_surface_tree_downward(root, (), |_, _, _| TraversalAction::DoChildren(()),
++        |_, states, _| {
++            if let Err(error) = import_surface(renderer, states) {
++                debug!("effect pre-import pending: {error}");
++                return;
++            }
++            let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else { return; };
++            let data = data.lock().unwrap();
++            let Some(texture) = data.texture::<MultiTexture>(renderer.context_id()) else { return; };
++            let id = renderer.as_gles_renderer().context_id();
++            let Some(local) = texture.get::<GbmGlesBackend<GlesRenderer, DeviceFd>>(&id) else { return; };
++            let Some(buffer) = data.buffer() else { return; };
++            if let Ok(dmabuf) = smithay::wayland::dmabuf::get_dmabuf(buffer) {
++                renderer.as_gles_renderer().cache_dmabuf_copy(dmabuf, local);
++            }
++        }, |_, _, _| true);
++}
++
+ fn feedback_formats_for_global(local: &FormatSet, global: &FormatSet) -> FormatSet {
+     // Smithay validates the fourcc against the format codes of the global
+     // the client bound. A surface can advertise local modifiers for those
+@@ -4128,6 +4172,15 @@ mod tests {
+                     if std::env::var_os("NIRI_PROBE_DIRECT").is_some() { buffer.set_node(Some(target)); }
+                     renderer.import_dmabuf(&buffer, None).unwrap()
+                 };
++                if std::env::var_os("OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY").is_some() {
++                    use smithay::backend::renderer::Renderer;
++                    let id = renderer.as_gles_renderer().context_id();
++                    let local = texture.get::<GbmGlesBackend<GlesRenderer, DeviceFd>>(&id).unwrap();
++                    let tex_id = local.tex_id();
++                    renderer.as_gles_renderer().cache_dmabuf_copy(&buffer, local);
++                    let raw = renderer.as_gles_renderer().import_dmabuf(&buffer, None).unwrap();
++                    assert_eq!(raw.tex_id(), tex_id, "effects must reuse the transferred texture");
++                }
+                 // Imported textures may be external-only. Sample them into a
+                 // local render target, just as normal output composition does.
+                 use crate::render_helpers::texture::{TextureBuffer, TextureRenderElement};
