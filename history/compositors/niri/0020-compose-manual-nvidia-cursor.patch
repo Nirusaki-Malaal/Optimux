@@ -1,0 +1,53 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index e6c27c9..7f69638 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -385,6 +385,7 @@ struct TtyOutputRoute {
+ 
+ struct Surface {
+     frame_metrics: frame_metrics::FrameMetrics,
++    compose_cursor: bool,
+     output: Output,
+     name: OutputName,
+     compositor: GbmDrmCompositor,
+@@ -1629,7 +1630,14 @@ impl Tty {
+         let sequence_delta_plot_name =
+             tracy_client::PlotName::new_leak(format!("{connector_name} sequence delta"));
+ 
++        // Keep the cursor in the panel composition on the experimental
++        // NVIDIA runtime. This covers fresh NVIDIA sessions as well as handoff.
++        use smithay::reexports::drm::Device as _;
++        let compose_cursor = std::env::var_os("OPTIMUS_MANUAL_RUNTIME").is_some()
++            && device.drm.get_driver()
++                .is_ok_and(|driver| driver.name().to_string_lossy().contains("nvidia"));
+         let surface = Surface {
++            compose_cursor,
+             frame_metrics: frame_metrics::FrameMetrics::default(),
+             output: output.clone(),
+             name: output_name,
+@@ -2158,7 +2166,7 @@ impl Tty {
+                 flags.remove(primary_scanout_flag);
+                 flags.remove(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT);
+             }
+-            if debug.disable_cursor_plane {
++            if debug.disable_cursor_plane || surface.compose_cursor {
+                 flags.remove(FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT);
+             }
+             if debug.skip_cursor_only_updates_during_vrr {
+@@ -3230,6 +3238,16 @@ fn scene_surface_roots(niri: &Niri, output: Option<&Output>) -> Vec<WlSurface> {
+         let layers = smithay::desktop::layer_map_for_output(current);
+         roots.extend(layers.layers().map(|layer| layer.wl_surface().clone()));
+     }
++    // Client-provided cursor and drag icon buffers can belong to the GPU
++    // used before the handoff, just like regular client surfaces.
++    if let smithay::input::pointer::CursorImageStatus::Surface(surface) =
++        niri.cursor_manager.cursor_image()
++    {
++        roots.push(surface.clone());
++    }
++    if let Some(icon) = &niri.dnd_icon {
++        roots.push(icon.surface.clone());
++    }
+     let popups = roots.iter().flat_map(|root|
+         smithay::desktop::PopupManager::popups_for_surface(root)
+             .map(|(popup, _)| popup.wl_surface().clone())).collect::<Vec<_>>();
