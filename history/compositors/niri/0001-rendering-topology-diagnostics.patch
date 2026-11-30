@@ -1,0 +1,317 @@
+diff --git a/niri-ipc/src/lib.rs b/niri-ipc/src/lib.rs
+index 545c365..5ef38cf 100644
+--- a/niri-ipc/src/lib.rs
++++ b/niri-ipc/src/lib.rs
+@@ -69,6 +69,8 @@ pub enum Request {
+     Version,
+     /// Request information about connected outputs.
+     Outputs,
++    /// Request the composition and scanout devices used by each output.
++    RenderingInfo,
+     /// Request information about workspaces.
+     Workspaces,
+     /// Request information about open windows.
+@@ -143,6 +145,8 @@ pub enum Response {
+     ///
+     /// Map from output name to output info.
+     Outputs(HashMap<String, Output>),
++    /// Composition/scanout topology, without changing rendering or display state.
++    RenderingInfo(RenderingInfo),
+     /// Information about workspaces.
+     Workspaces(Vec<Workspace>),
+     /// Information about open windows.
+@@ -167,6 +171,36 @@ pub enum Response {
+     Casts(Vec<Cast>),
+ }
+ 
++/// Rendering topology reported from the compositor's existing backend state.
++#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
++#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
++pub struct RenderingInfo {
++    /// Backend name: tty, winit or headless.
++    pub backend: String,
++    /// Default composition render node, when this backend exposes one.
++    pub default_render_device: Option<String>,
++    /// Outputs with an active rendering pipeline.
++    pub outputs: Vec<OutputRenderingInfo>,
++    /// Whether the compositor implements coordinated dynamic panel handoff.
++    /// This does not report the laptop's hardware capability.
++    pub dynamic_handoff_implemented: bool,
++}
++
++/// The composition and display devices for one output.
++#[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
++#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
++pub struct OutputRenderingInfo {
++    /// Connector/output name used by the compositor.
++    pub output: String,
++    /// Render node used for composed frames, not necessarily the client's GPU.
++    pub composition_render_device: Option<String>,
++    /// KMS device driving the connector, when available.
++    pub scanout_device: Option<String>,
++    /// Whether composed frames use different render and output GPUs.
++    /// Unknown on nested/headless backends. Direct scanout can bypass composition.
++    pub cross_gpu_composition: Option<bool>,
++}
++
+ /// Overview information.
+ #[derive(Serialize, Deserialize, Debug, Clone)]
+ #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
+@@ -2229,6 +2263,36 @@ fn default_position_change() -> PositionChange {
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn rendering_info_wire_format_preserves_unknown_devices() {
++        assert_eq!(
++            serde_json::to_string(&Request::RenderingInfo).unwrap(),
++            "\"RenderingInfo\""
++        );
++        let info = RenderingInfo {
++            backend: "headless".into(),
++            default_render_device: None,
++            outputs: vec![OutputRenderingInfo {
++                output: "headless-1".into(),
++                composition_render_device: None,
++                scanout_device: None,
++                cross_gpu_composition: None,
++            }],
++            dynamic_handoff_implemented: false,
++        };
++        let wire = serde_json::to_string(&Response::RenderingInfo(info.clone())).unwrap();
++        let Response::RenderingInfo(decoded) = serde_json::from_str(&wire).unwrap() else {
++            panic!("incorrect response variant");
++        };
++        assert_eq!(decoded, info);
++        assert!(wire.contains("\"cross_gpu_composition\":null"));
++        assert!(wire.contains("\"dynamic_handoff_implemented\":false"));
++        assert_eq!(
++            serde_json::to_string(&Request::Outputs).unwrap(),
++            "\"Outputs\""
++        );
++    }
++
+     #[test]
+     fn parse_size_change() {
+         assert_eq!(
+diff --git a/src/backend/mod.rs b/src/backend/mod.rs
+index 815aad6..e873dd2 100644
+--- a/src/backend/mod.rs
++++ b/src/backend/mod.rs
+@@ -56,6 +56,37 @@ impl OutputId {
+ }
+ 
+ impl Backend {
++    /// Inspect cached backend topology without opening or initializing a renderer.
++    pub fn rendering_info(&self) -> niri_ipc::RenderingInfo {
++        if let Backend::Tty(tty) = self {
++            return tty.rendering_info();
++        }
++        let backend = match self {
++            Backend::Tty(_) => "tty",
++            Backend::Winit(_) => "winit",
++            Backend::Headless(_) => "headless",
++        };
++        let mut outputs = self
++            .ipc_outputs()
++            .lock()
++            .unwrap()
++            .values()
++            .map(|output| niri_ipc::OutputRenderingInfo {
++                output: output.name.clone(),
++                composition_render_device: None,
++                scanout_device: None,
++                cross_gpu_composition: None,
++            })
++            .collect::<Vec<_>>();
++        outputs.sort_by(|a, b| a.output.cmp(&b.output));
++        niri_ipc::RenderingInfo {
++            backend: backend.to_owned(),
++            default_render_device: None,
++            outputs,
++            dynamic_handoff_implemented: false,
++        }
++    }
++
+     pub fn init(&mut self, niri: &mut Niri) {
+         let _span = tracy_client::span!("Backend::init");
+         match self {
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 22e4940..4f83943 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -1888,6 +1888,39 @@ impl Tty {
+         Some(f(renderer.as_gles_renderer()))
+     }
+ 
++    pub fn rendering_info(&self) -> niri_ipc::RenderingInfo {
++        let node_path = |node: DrmNode| {
++            node.dev_path()
++                .map(|path| path.to_string_lossy().into_owned())
++        };
++        let primary = node_path(self.primary_render_node);
++        let mut outputs = self
++            .devices
++            .iter()
++            .flat_map(|(node, device)| {
++                let primary = primary.clone();
++                let scanout = node_path(*node);
++                let cross_gpu = device.render_node != Some(self.primary_render_node);
++                device
++                    .surfaces
++                    .values()
++                    .map(move |surface| niri_ipc::OutputRenderingInfo {
++                        output: surface.name.connector.clone(),
++                        composition_render_device: primary.clone(),
++                        scanout_device: scanout.clone(),
++                        cross_gpu_composition: Some(cross_gpu),
++                    })
++            })
++            .collect::<Vec<_>>();
++        outputs.sort_by(|a, b| a.output.cmp(&b.output));
++        niri_ipc::RenderingInfo {
++            backend: "tty".to_owned(),
++            default_render_device: primary,
++            outputs,
++            dynamic_handoff_implemented: false,
++        }
++    }
++
+     pub fn primary_render_node(&mut self) -> Option<DrmNode> {
+         // Only meaningful while the primary renderer exists.
+         self.gpu_manager
+diff --git a/src/cli.rs b/src/cli.rs
+index df69aa1..8c0c342 100644
+--- a/src/cli.rs
++++ b/src/cli.rs
+@@ -66,6 +66,8 @@ pub enum Sub {
+ pub enum Msg {
+     /// List connected outputs.
+     Outputs,
++    /// Report the composition and scanout devices for each output.
++    RenderingInfo,
+     /// List workspaces.
+     Workspaces,
+     /// List open windows.
+diff --git a/src/ipc/client.rs b/src/ipc/client.rs
+index 10830c9..cf0f7f4 100644
+--- a/src/ipc/client.rs
++++ b/src/ipc/client.rs
+@@ -32,6 +32,7 @@ pub fn handle_msg(mut msg: Msg, json: bool, print_request: bool) -> anyhow::Resu
+     let request = match &msg {
+         Msg::Version => Request::Version,
+         Msg::Outputs => Request::Outputs,
++        Msg::RenderingInfo => Request::RenderingInfo,
+         Msg::FocusedWindow => Request::FocusedWindow,
+         Msg::FocusedOutput => Request::FocusedOutput,
+         Msg::PickWindow => Request::PickWindow,
+@@ -157,6 +158,39 @@ pub fn handle_msg(mut msg: Msg, json: bool, print_request: bool) -> anyhow::Resu
+             println!("Compositor version: {compositor_version}");
+             println!("CLI version:        {cli_version}");
+         }
++        Msg::RenderingInfo => {
++            let Response::RenderingInfo(info) = response else {
++                bail!("unexpected response: expected RenderingInfo, got {response:?}");
++            };
++            if json {
++                println!(
++                    "{}",
++                    serde_json::to_string(&info).context("error formatting response")?
++                );
++            } else {
++                println!("Backend: {}", info.backend);
++                println!(
++                    "Default render device: {}",
++                    info.default_render_device.as_deref().unwrap_or("unknown")
++                );
++                println!(
++                    "Dynamic handoff implemented: {}",
++                    info.dynamic_handoff_implemented
++                );
++                for output in info.outputs {
++                    println!(
++                        "{}: composition={}, scanout={}, cross-GPU composition={:?}",
++                        output.output,
++                        output
++                            .composition_render_device
++                            .as_deref()
++                            .unwrap_or("unknown"),
++                        output.scanout_device.as_deref().unwrap_or("unknown"),
++                        output.cross_gpu_composition
++                    );
++                }
++            }
++        }
+         Msg::Outputs => {
+             let Response::Outputs(outputs) = response else {
+                 bail!("unexpected response: expected Outputs, got {response:?}");
+diff --git a/src/ipc/server.rs b/src/ipc/server.rs
+index f165555..685bfc4 100644
+--- a/src/ipc/server.rs
++++ b/src/ipc/server.rs
+@@ -279,6 +279,17 @@ async fn process(ctx: &ClientCtx, request: Request) -> Reply {
+             let outputs = ipc_outputs.values().cloned().map(|o| (o.name.clone(), o));
+             Response::Outputs(outputs.collect())
+         }
++        Request::RenderingInfo => {
++            let (tx, rx) = async_channel::bounded(1);
++            ctx.event_loop.insert_idle(move |state| {
++                let _ = tx.try_send(state.backend.rendering_info());
++            });
++            let info = rx
++                .recv()
++                .await
++                .map_err(|_| String::from("backend query canceled"))?;
++            Response::RenderingInfo(info)
++        }
+         Request::Workspaces => {
+             let state = ctx.event_stream_state.borrow();
+             let workspaces = state.workspaces.workspaces.values().cloned().collect();
+diff --git a/src/tests/mod.rs b/src/tests/mod.rs
+index ad66c82..641653e 100644
+--- a/src/tests/mod.rs
++++ b/src/tests/mod.rs
+@@ -11,6 +11,7 @@ mod floating;
+ mod fullscreen;
+ mod layer_shell;
+ mod remove_output;
++mod rendering_info;
+ mod transactions;
+ mod virtual_pointer;
+ mod window_opening;
+diff --git a/src/tests/rendering_info.rs b/src/tests/rendering_info.rs
+new file mode 100644
+index 0000000..83384de
+--- /dev/null
++++ b/src/tests/rendering_info.rs
+@@ -0,0 +1,30 @@
++use super::Fixture;
++
++#[test]
++fn topology_query_does_not_initialize_a_renderer_or_claim_handoff_support() {
++    let mut fixture = Fixture::new();
++    fixture.add_output(2, (800, 600));
++    fixture.add_output(1, (800, 600));
++    let backend = &mut fixture.niri_state().backend;
++    assert!(backend.with_primary_renderer(|_| ()).is_none());
++    for _ in 0..10 {
++        let info = backend.rendering_info();
++        assert_eq!(info.backend, "headless");
++        assert!(info.default_render_device.is_none());
++        assert!(!info.dynamic_handoff_implemented);
++        assert_eq!(
++            info.outputs
++                .iter()
++                .map(|o| o.output.as_str())
++                .collect::<Vec<_>>(),
++            vec!["headless-1", "headless-2"]
++        );
++        assert!(info
++            .outputs
++            .iter()
++            .all(|o| o.composition_render_device.is_none()
++                && o.scanout_device.is_none()
++                && o.cross_gpu_composition.is_none()));
++    }
++    assert!(backend.with_primary_renderer(|_| ()).is_none());
++}

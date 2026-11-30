@@ -1,0 +1,139 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 26d05ba..7724331 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -104,6 +104,7 @@ pub struct Tty {
+     // The dma-buf global corresponds to the output device (the primary GPU). It is only `Some()`
+     // if we have a device corresponding to the primary GPU.
+     dmabuf_global: Option<DmabufGlobal>,
++    global_format_anchor: Option<FormatSet>,
+     // The output config had changed, but the session is paused, so we need to update it on resume.
+     update_output_config_on_resume: bool,
+     // Whether the debug tinting is enabled.
+@@ -538,6 +539,7 @@ impl Tty {
+             output_routes: HashMap::new(),
+             manual_panel: None,
+             dmabuf_global: None,
++            global_format_anchor: None,
+             update_output_config_on_resume: false,
+             debug_tint: false,
+             ipc_outputs: Arc::new(Mutex::new(HashMap::new())),
+@@ -897,6 +899,7 @@ impl Tty {
+ 
+             // Create the dmabuf global.
+             let primary_formats = renderer.dmabuf_formats();
++            self.global_format_anchor = Some(primary_formats.clone());
+             let default_feedback =
+                 DmabufFeedbackBuilder::new(render_node.dev_id(), primary_formats.clone())
+                     .build()
+diff --git a/src/backend/tty/panel_handoff.rs b/src/backend/tty/panel_handoff.rs
+index e7b9a61..5f39ddf 100644
+--- a/src/backend/tty/panel_handoff.rs
++++ b/src/backend/tty/panel_handoff.rs
+@@ -172,6 +172,34 @@ impl Tty {
+             .is_some_and(|panel| panel.frozen && panel.output == *output)
+     }
+ 
++    fn adopt_manual_gpu_defaults(&mut self, niri: &mut Niri, node: DrmNode) -> anyhow::Result<()> {
++        let device = self.devices.get(&node).context("active GPU disappeared")?;
++        let render_node = device.render_node.context("active GPU has no native renderer")?;
++        let formats = self.gpu_manager.single_renderer(&render_node)?.dmabuf_formats();
++        let anchor = self.global_format_anchor.as_ref().context("missing global format anchor")?;
++        let formats = feedback_formats_for_global(&formats, anchor);
++        ensure!(formats.iter().next().is_some(), "active GPU has no globally supported buffer formats");
++        let feedback = DmabufFeedbackBuilder::new(render_node.dev_id(), formats).build()?;
++        let global = self.dmabuf_global.as_ref().context("missing DMA-BUF global")?;
++        let path = node.dev_path().context("missing active card path")?;
++        let card = path.file_name().context("missing active card name")?;
++        let sys = Path::new("/sys/class/drm").join(card).join("device");
++        let vendor = std::fs::read_to_string(sys.join("vendor"))?;
++        let pci_path = std::fs::canonicalize(&sys)?;
++        let pci = pci_path.file_name().context("missing PCI device name")?.to_string_lossy();
++        let selector = format!("pci-{}", pci.replace([':', '.'], "_"));
++        let nvidia = vendor.trim() == "0x10de";
++        let env = crate::utils::spawning::manual_gpu_environment(selector, nvidia);
++        // Build and validate everything before publishing the software defaults.
++        // A rejected/held firmware transaction never reaches this function.
++        niri.dmabuf_state.set_default_feedback(global, &feedback);
++        self.primary_node = node;
++        self.primary_render_node = render_node;
++        *crate::utils::spawning::CHILD_GPU_ENV.write().unwrap() = env;
++        info!(?render_node, "manual handoff adopted native default GPU and new-client preferences");
++        Ok(())
++    }
++
+     fn panel_pixels(
+         &mut self,
+         niri: &mut Niri,
+@@ -734,6 +762,7 @@ impl Tty {
+                 _ => (),
+             }
+             output_state.frame_clock = FrameClock::new(Some(refresh_interval(panel.mode)), false);
++            self.adopt_manual_gpu_defaults(niri, endpoint.node)?;
+             panel.frozen = false;
+             if status.error != 0 {
+                 panel.error = Some(format!(
+diff --git a/src/utils/spawning.rs b/src/utils/spawning.rs
+index 20d4184..8c43bf8 100644
+--- a/src/utils/spawning.rs
++++ b/src/utils/spawning.rs
+@@ -16,6 +16,9 @@ use crate::utils::expand_home;
+ pub static REMOVE_ENV_RUST_BACKTRACE: AtomicBool = AtomicBool::new(false);
+ pub static REMOVE_ENV_RUST_LIB_BACKTRACE: AtomicBool = AtomicBool::new(false);
+ pub static CHILD_ENV: RwLock<Environment> = RwLock::new(Environment(Vec::new()));
++// Updated only after a verified manual route commit. Explicit user settings
++// below retain precedence, and config reload does not discard this policy.
++pub static CHILD_GPU_ENV: RwLock<Vec<(String, Option<String>)>> = RwLock::new(Vec::new());
+ pub static CHILD_DISPLAY: RwLock<Option<String>> = RwLock::new(None);
+ 
+ static ORIGINAL_NOFILE_RLIMIT_CUR: Atomic<rlim_t> = Atomic::new(0);
+@@ -138,6 +141,13 @@ fn spawn_sync(
+         process.env_remove("DISPLAY");
+     }
+ 
++    for (name, value) in CHILD_GPU_ENV.read().unwrap().iter() {
++        match value {
++            Some(value) => { process.env(name, value); }
++            None => { process.env_remove(name); }
++        }
++    }
++
+     // Set configured environment.
+     let env = CHILD_ENV.read().unwrap();
+     for var in &env.0 {
+@@ -487,3 +497,35 @@ mod systemd {
+         Ok(())
+     }
+ }
++
++/// Defaults for processes launched after a verified manual GPU adoption.
++/// Configuration variables are applied afterward and retain user precedence.
++pub fn manual_gpu_environment(selector: String, nvidia: bool) -> Vec<(String, Option<String>)> {
++    vec![
++        ("DRI_PRIME".into(), Some(selector)),
++        ("__NV_PRIME_RENDER_OFFLOAD".into(), nvidia.then(|| "1".into())),
++        ("__GLX_VENDOR_LIBRARY_NAME".into(), Some(if nvidia { "nvidia" } else { "mesa" }.into())),
++        ("__VK_LAYER_NV_optimus".into(), None),
++    ]
++}
++
++#[cfg(test)]
++mod manual_gpu_tests {
++    use super::*;
++    #[test]
++    fn native_launch_defaults_restore_intel_after_nvidia() {
++        let mut cmd = Command::new("true");
++        for nvidia in [true, false] {
++            for (name, value) in manual_gpu_environment("pci-0000_00_02_0".into(), nvidia) {
++                match value { Some(v) => { cmd.env(name, v); }, None => { cmd.env_remove(name); } }
++            }
++            let env: std::collections::HashMap<_, _> = cmd.get_envs().collect();
++            assert_eq!(env[OsStr::new("__NV_PRIME_RENDER_OFFLOAD")], nvidia.then(|| OsStr::new("1")));
++            assert_eq!(env[OsStr::new("__GLX_VENDOR_LIBRARY_NAME")], Some(OsStr::new(if nvidia { "nvidia" } else { "mesa" })));
++            assert_eq!(env[OsStr::new("__VK_LAYER_NV_optimus")], None);
++        }
++        // Explicit per-user choices still take precedence over the route policy.
++        cmd.env("DRI_PRIME", "user-choice");
++        assert_eq!(cmd.get_envs().find(|(k,_)| *k == "DRI_PRIME").unwrap().1, Some(OsStr::new("user-choice")));
++    }
++}

@@ -1,0 +1,101 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 40a63a9..19a3eb0 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -591,6 +591,27 @@ impl Tty {
+                 warn!("error adding device: {err:?}");
+             }
+         }
++        self.adopt_startup_panel_gpu(niri);
++    }
++
++    fn adopt_startup_panel_gpu(&mut self, niri: &mut Niri) {
++        if std::env::var_os("OPTIMUS_MANUAL_RUNTIME").is_none()
++            || self.manual_panel.is_some()
++            || self.output_routes.len() != 1
++            || primary_node_from_config(&self.config.borrow()).is_some()
++        {
++            return;
++        }
++        let Some((output, route)) = self.output_routes.iter().next() else {
++            return;
++        };
++        if !is_laptop_panel(&output.name()) {
++            return;
++        }
++        let node = route.node;
++        if let Err(error) = self.adopt_native_gpu_defaults(niri, node) {
++            warn!("could not adopt active startup panel GPU: {error:#}");
++        }
+     }
+ 
+     fn on_udev_event(&mut self, niri: &mut Niri, event: UdevEvent) {
+@@ -771,6 +792,7 @@ impl Tty {
+                     self.on_output_config_changed(niri);
+                 }
+ 
++                self.adopt_startup_panel_gpu(niri);
+                 self.refresh_ipc_outputs(niri);
+ 
+                 niri.notify_activity();
+@@ -1329,6 +1351,29 @@ impl Tty {
+     ) -> anyhow::Result<()> {
+         let reuse_output = existing_output.is_some();
+         let connector_name = format_connector_name(&connector);
++        // Both DRM devices can report this single muxed panel as connected.
++        // On a new session, preserve the current boot's completed route so
++        // the inactive panel endpoint cannot become an invisible second monitor.
++        if !reuse_output
++            && connector.interface() == connector::Interface::EmbeddedDisplayPort
++            && std::env::var_os("OPTIMUS_MANUAL_RUNTIME").is_some()
++            && std::fs::read_to_string("/sys/class/dmi/id/product_name")
++                .is_ok_and(|model| model.trim() == "Predator PHN16-71")
++        {
++            let recorded = std::fs::read_to_string("/run/optimus-greeter-route/route")
++                .unwrap_or_default();
++            let path = match recorded.trim() {
++                "intel" => Some("/dev/dri/by-path/pci-0000:00:02.0-card"),
++                "nvidia" => Some("/dev/dri/by-path/pci-0000:01:00.0-card"),
++                _ => None,
++            };
++            if let Some(active) = path.and_then(|path| DrmNode::from_path(path).ok()) {
++                if node != active {
++                    info!(?node, ?active, "skipping inactive muxed panel endpoint at session startup");
++                    return Ok(());
++                }
++            }
++        }
+         debug!("connecting connector: {connector_name}");
+ 
+         let device = self.devices.get_mut(&node).context("missing device")?;
+diff --git a/src/backend/tty/panel_handoff.rs b/src/backend/tty/panel_handoff.rs
+index dd27254..9c961de 100644
+--- a/src/backend/tty/panel_handoff.rs
++++ b/src/backend/tty/panel_handoff.rs
+@@ -172,7 +172,7 @@ impl Tty {
+             .is_some_and(|panel| panel.frozen && panel.output == *output)
+     }
+ 
+-    fn adopt_manual_gpu_defaults(&mut self, niri: &mut Niri, node: DrmNode) -> anyhow::Result<()> {
++    pub(super) fn adopt_native_gpu_defaults(&mut self, niri: &mut Niri, node: DrmNode) -> anyhow::Result<()> {
+         let device = self.devices.get(&node).context("active GPU disappeared")?;
+         let render_node = device.render_node.context("active GPU has no native renderer")?;
+         let formats = self.gpu_manager.single_renderer(&render_node)?.dmabuf_formats();
+@@ -196,7 +196,7 @@ impl Tty {
+         self.primary_node = node;
+         self.primary_render_node = render_node;
+         *crate::utils::spawning::CHILD_GPU_ENV.write().unwrap() = env;
+-        info!(?render_node, "manual handoff adopted native default GPU and new-client preferences");
++        info!(?render_node, "adopted active panel native default GPU and new-client preferences");
+         Ok(())
+     }
+ 
+@@ -764,7 +764,7 @@ impl Tty {
+             }
+             output_state.vblank_throttle.reset();
+             output_state.frame_clock = FrameClock::new(Some(refresh_interval(panel.mode)), vrr_enabled);
+-            self.adopt_manual_gpu_defaults(niri, endpoint.node)?;
++            self.adopt_native_gpu_defaults(niri, endpoint.node)?;
+             if let Err(error) = self.restore_logical_gamma(&panel.output) {
+                 // Color control failure cannot turn a successful physical route
+                 // into an unknown/held transaction. Retain the requested ramp.

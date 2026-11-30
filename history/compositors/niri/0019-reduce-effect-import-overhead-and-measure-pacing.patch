@@ -1,0 +1,250 @@
+diff --git a/src/backend/tty.rs b/src/backend/tty.rs
+index 4ae2611..e6c27c9 100644
+--- a/src/backend/tty.rs
++++ b/src/backend/tty.rs
+@@ -1857,7 +1857,10 @@ impl Tty {
+         // Mark the last frame as submitted.
+         match surface.compositor.frame_submitted() {
+             Ok(Some((mut feedback, target_presentation_time))) => {
+-                surface.frame_metrics.presented(name, refresh_interval);
++                surface.frame_metrics.presented(
++                    name, refresh_interval, meta.sequence as u32, presentation_time, now,
++                    target_presentation_time, output_state.unfinished_animations_remain,
++                );
+                 let refresh = match refresh_interval {
+                     Some(refresh) => {
+                         if output_state.frame_clock.vrr() {
+@@ -3243,13 +3246,27 @@ fn prime_effect_surface_copies(renderer: &mut TtyRenderer<'_>, root: &WlSurface)
+     use smithay::wayland::compositor::{with_surface_tree_downward, TraversalAction};
+     with_surface_tree_downward(root, (), |_, _, _| TraversalAction::DoChildren(()),
+         |_, states, _| {
+-            if let Err(error) = import_surface(renderer, states) {
+-                debug!("effect pre-import pending: {error}");
++            let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else { return; };
++            let context = renderer.context_id();
++            let mut current = data.lock().unwrap();
++            // Only DMA-BUF imports can publish an alias for raw GLES effects.
++            // SHM and single-pixel surfaces use their normal drawing paths.
++            if !current.buffer().is_some_and(|buffer|
++                smithay::wayland::dmabuf::get_dmabuf(buffer).is_ok()) {
+                 return;
+             }
+-            let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else { return; };
+-            let data = data.lock().unwrap();
+-            let Some(texture) = data.texture::<MultiTexture>(renderer.context_id()) else { return; };
++            // Smithay clears these textures on a new buffer commit. Avoid a
++            // second lock and damage-history lookup for every unchanged surface.
++            if current.texture::<MultiTexture>(context.clone()).is_none() {
++                drop(current);
++                if let Err(error) = import_surface(renderer, states) {
++                    debug!("effect pre-import pending: {error}");
++                    return;
++                }
++                current = data.lock().unwrap();
++            }
++            let data = current;
++            let Some(texture) = data.texture::<MultiTexture>(context) else { return; };
+             let id = renderer.as_gles_renderer().context_id();
+             if let Err(error) = texture.synchronize::<GbmGlesBackend<GlesRenderer, DeviceFd>>(renderer.as_gles_renderer()) {
+                 debug!("effect copy acquire fence pending: {error}");
+diff --git a/src/backend/tty/frame_metrics.rs b/src/backend/tty/frame_metrics.rs
+index 9103f2e..83051ec 100644
+--- a/src/backend/tty/frame_metrics.rs
++++ b/src/backend/tty/frame_metrics.rs
+@@ -7,62 +7,165 @@ pub(super) struct FrameMetrics {
+     presentations: VecDeque<Instant>,
+     render_ms: VecDeque<f64>,
+     enabled: bool,
++    last_active_flip: Option<(u32, Duration)>,
++    active_intervals_ms: VecDeque<f64>,
++    active_skipped_vblanks: u64,
++    callback_delay_ms: VecDeque<f64>,
++    late_flips: u64,
+     completed: u64,
+-    transfer_start: (u64,u64),
++    transfer_start: (u64, u64),
+ }
+ impl Default for FrameMetrics {
+     fn default() -> Self {
+-        Self { start: Instant::now(), presentations: VecDeque::new(), render_ms: VecDeque::new(),
+-            completed: 0, transfer_start: smithay::backend::renderer::multigpu::transfer_counts(),
+-            enabled: std::env::var_os("OPTIMUS_FRAME_TIMINGS").is_some() }
++        Self {
++            start: Instant::now(),
++            presentations: VecDeque::new(),
++            render_ms: VecDeque::new(),
++            completed: 0,
++            transfer_start: smithay::backend::renderer::multigpu::transfer_counts(),
++            last_active_flip: None,
++            active_intervals_ms: VecDeque::new(),
++            active_skipped_vblanks: 0,
++            callback_delay_ms: VecDeque::new(),
++            late_flips: 0,
++            enabled: std::env::var_os("OPTIMUS_FRAME_TIMINGS").is_some(),
++        }
+     }
+ }
+ impl FrameMetrics {
+     pub fn rendered(&mut self, elapsed: Duration) {
+-        if !self.enabled { return; }
+-        if self.render_ms.len() == 512 { self.render_ms.pop_front(); }
+-        self.render_ms.push_back(elapsed.as_secs_f64()*1000.);
++        if !self.enabled {
++            return;
++        }
++        if self.render_ms.len() == 512 {
++            self.render_ms.pop_front();
++        }
++        self.render_ms.push_back(elapsed.as_secs_f64() * 1000.);
+     }
+-    pub fn presented(&mut self, name: &str, refresh: Option<Duration>) {
+-        if !self.enabled { return; }
++    pub fn presented(
++        &mut self,
++        name: &str,
++        refresh: Option<Duration>,
++        sequence: u32,
++        presentation: Duration,
++        callback: Duration,
++        target: Duration,
++        active_animation: bool,
++    ) {
++        if !self.enabled {
++            return;
++        }
+         let now = Instant::now();
+-        if self.presentations.len() == 512 { self.presentations.pop_front(); }
++        if self.presentations.len() == 512 {
++            self.presentations.pop_front();
++        }
+         self.presentations.push_back(now);
+         self.completed += 1;
+-        if self.start.elapsed() < Duration::from_secs(2) { return; }
++        if !presentation.is_zero() {
++            if self.callback_delay_ms.len() == 512 {
++                self.callback_delay_ms.pop_front();
++            }
++            self.callback_delay_ms
++                .push_back(callback.saturating_sub(presentation).as_secs_f64() * 1000.);
++            if refresh.is_some_and(|interval| presentation.saturating_sub(target) > interval / 2) {
++                self.late_flips += 1;
++            }
++        }
++        let active_flip =
++            (active_animation && !presentation.is_zero()).then_some((sequence, presentation));
++        if let (Some((previous_seq, previous_time)), Some((seq, time))) =
++            (self.last_active_flip, active_flip)
++        {
++            let steps = seq.wrapping_sub(previous_seq);
++            if steps > 0 && steps < i32::MAX as u32 && time > previous_time {
++                self.active_skipped_vblanks += u64::from(steps - 1);
++                if self.active_intervals_ms.len() == 512 {
++                    self.active_intervals_ms.pop_front();
++                }
++                self.active_intervals_ms
++                    .push_back((time - previous_time).as_secs_f64() * 1000.);
++            }
++        }
++        self.last_active_flip = active_flip;
++        if self.start.elapsed() < Duration::from_secs(2) {
++            return;
++        }
+         let times: Vec<_> = self.presentations.iter().copied().collect();
+-        let intervals: Vec<_> = times.windows(2).map(|w| (w[1]-w[0]).as_secs_f64()*1000.).collect();
++        let intervals: Vec<_> = times
++            .windows(2)
++            .map(|w| (w[1] - w[0]).as_secs_f64() * 1000.)
++            .collect();
+         let render: Vec<_> = self.render_ms.iter().copied().collect();
+         let elapsed = self.start.elapsed().as_secs_f64();
+         let fps = self.completed as f64 / elapsed;
+         let counts = smithay::backend::renderer::multigpu::transfer_counts();
+-        info!(gpu_shadow_copies=counts.0.saturating_sub(self.transfer_start.0),
+-            cpu_transfer_attempts=counts.1.saturating_sub(self.transfer_start.1), output=name, sample_seconds=elapsed, completed_frames=self.completed,
+-            observed_completion_fps=fps, interval_p50_ms=percentile(&intervals,0.50),
+-            interval_p95_ms=percentile(&intervals,0.95), render_submit_p95_ms=percentile(&render,0.95),
+-            render_submit_over_budget_samples=refresh.map(|r|
+-                render.iter().filter(|ms| **ms > r.as_secs_f64()*1000.).count()),
+-            configured_hz=refresh.map(|r| 1./r.as_secs_f64()),
+-            "optimus-frame-timing (completion callbacks; includes idle gaps, not GPU timestamps)");
+-        self.start=now; self.completed=0; self.transfer_start=counts; self.presentations.clear(); self.render_ms.clear();
++        let active_intervals = self.active_intervals_ms.make_contiguous();
++        let callback_delays = self.callback_delay_ms.make_contiguous();
++        info!(
++            animation_interval_p95_ms = percentile(active_intervals, 0.95),
++            animation_interval_samples = active_intervals.len(),
++            animation_skipped_vblanks = self.active_skipped_vblanks,
++            drm_callback_delay_p95_ms = percentile(callback_delays, 0.95),
++            late_flips = self.late_flips,
++            gpu_shadow_copies = counts.0.saturating_sub(self.transfer_start.0),
++            cpu_transfer_attempts = counts.1.saturating_sub(self.transfer_start.1),
++            output = name,
++            sample_seconds = elapsed,
++            completed_frames = self.completed,
++            observed_completion_fps = fps,
++            interval_p50_ms = percentile(&intervals, 0.50),
++            interval_p95_ms = percentile(&intervals, 0.95),
++            render_submit_p95_ms = percentile(&render, 0.95),
++            render_submit_over_budget_samples = refresh.map(|r| render
++                .iter()
++                .filter(|ms| **ms > r.as_secs_f64() * 1000.)
++                .count()),
++            configured_hz = refresh.map(|r| 1. / r.as_secs_f64()),
++            "optimus-frame-timing (completion callbacks; includes idle gaps, not GPU timestamps)"
++        );
++        self.active_intervals_ms.clear();
++        self.callback_delay_ms.clear();
++        self.active_skipped_vblanks = 0;
++        self.late_flips = 0;
++        self.start = now;
++        self.completed = 0;
++        self.transfer_start = counts;
++        self.presentations.clear();
++        self.render_ms.clear();
+     }
+ }
+ fn percentile(values: &[f64], q: f64) -> Option<f64> {
+-    if values.is_empty() { return None; }
+-    let mut v=values.to_vec();v.sort_by(f64::total_cmp);
+-    Some(v[((v.len()-1) as f64*q).round() as usize])
++    if values.is_empty() {
++        return None;
++    }
++    let mut v = values.to_vec();
++    v.sort_by(f64::total_cmp);
++    Some(v[((v.len() - 1) as f64 * q).round() as usize])
+ }
+-#[cfg(test)] mod tests {
+-    #[test] fn completed_frames_are_counted_once_and_samples_are_bounded() {
++#[cfg(test)]
++mod tests {
++    #[test]
++    fn completed_frames_are_counted_once_and_samples_are_bounded() {
+         let mut metrics = super::FrameMetrics::default();
+         metrics.enabled = true;
+-        for _ in 0..600 { metrics.presented("test", None); }
++        for _ in 0..600 {
++            metrics.presented(
++                "test",
++                None,
++                0,
++                super::Duration::ZERO,
++                super::Duration::ZERO,
++                super::Duration::ZERO,
++                false,
++            );
++        }
+         assert_eq!(metrics.completed, 600);
+         assert_eq!(metrics.presentations.len(), 512);
+     }
+-    #[test] fn timing_quantiles() {
+-        assert_eq!(super::percentile(&[],0.95),None);
+-        assert_eq!(super::percentile(&[9.,3.,6.],0.5),Some(6.));
+-        assert_eq!(super::percentile(&[9.,3.,6.],0.95),Some(9.));
++    #[test]
++    fn timing_quantiles() {
++        assert_eq!(super::percentile(&[], 0.95), None);
++        assert_eq!(super::percentile(&[9., 3., 6.], 0.5), Some(6.));
++        assert_eq!(super::percentile(&[9., 3., 6.], 0.95), Some(9.));
+     }
+ }
