@@ -1,6 +1,6 @@
 # Optimux
 
-<p align="center"><img src="assets/optimux.svg" width="160" alt="Optimux penguin logo"></p>
+<p align="center"><img src="assets/optimux-3d.png" width="160" alt="Optimux penguin logo"></p>
 
 Modular GPU switching for Linux.
 
@@ -15,5 +15,5 @@ is not yet validated. Installing niri alone does not enable Advanced Optimus.
 - [Niri builds and installation](docs/niri-component.md)
 - [Pinned recipe](components/compositors/niri/recipe/manifest.json)
 
-The SVG penguin is an original Optimux mark using a green GPU motif. It is
+The penguin is an Optimux mark using a green GPU motif. It is
 not an NVIDIA logo or an endorsement by NVIDIA.
