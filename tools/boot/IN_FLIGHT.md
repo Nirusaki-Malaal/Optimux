@@ -1,5 +1,13 @@
-# First controlled discovery boot evaluated
+# Boot Experiment Status
 
-The user booted the test entry. `validation/discovery-test-boot-observation.json` proves all four loaded ELF build IDs match the frozen image manifest. The supplied `validation/discovery-test-boot.log` reports MUX not initialized on displays 0x100 through 0x2000. Intel eDP remains connected/enabled. No panic or oops was found in the captured log. No physical switch was attempted.
+Historical boot experiment retained with its preparation and observation tools.
+These helpers describe the earlier diagnostic/custom-kernel stack and are not
+the current userspace installer.
 
-Keep this first image and manifest as the tested baseline. The separate diagnostic-v2 follow-up adds eligibility error handling and release-visible failure-stage logs. Do not infer switching support from either image booting.
+The stock-kernel path uses external modules, a copied distribution kernel image
+and a separately verified initramfs. See
+[`stock-kernel`](../../components/kernel/handoff/stock-kernel/README.md) for the current implementation.
+
+Before deploying a boot image, audit its actual module payloads and run the
+matching disposable root-disk VM test. Keep the normal boot entry available.
+Hardware route and display acceptance follow a successful boot.

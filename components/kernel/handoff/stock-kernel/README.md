@@ -1,50 +1,32 @@
-# External stock-kernel port
+# Stock-kernel module port
 
-This directory is a work in progress, separate from the validated custom-kernel
-stack. Neither the kernel image nor DRM core is compiled or replaced here.
+The tested target is Arch `7.3.6-arch1-1`. Kernel and DRM-core layouts remain
+unchanged. The port uses an external registry/coordinator and modified i915 and
+NVIDIA modules.
 
-Implemented:
+- Authority epochs live in driver-owned state and use DRM master callbacks.
+- Intel PSR completion is tied to the exact current CRTC commit.
+- Intel AUX reservation uses driver-owned state and the existing AUX mutex.
+- Module build IDs, compositor hash and current session are checked before use.
 
-- Driver-owned authority epochs, updated through public DRM master callbacks.
-- External, separately named endpoint registry with an explicit callback ABI.
-- Exact endpoint withdrawal and replacement identities, module references and
-  per-driver authority callbacks.
-- Mode conversion using the upstream implementation and exported validation
-  helpers, retaining its license. DRM core's conversion function is unexported.
-- A virtual DRM probe using real SET_MASTER and DROP_MASTER ioctls. It verifies
-  stale authority rejection even when the same master object is reacquired.
+## Tools
 
-`run-vm.py` builds only external modules against installed stock headers. It
-boots the existing stock kernel image in QEMU with a minimal guest initramfs,
-loads the modules, executes the probe and checks for kernel diagnostics. It
-never loads the probe on the host or passes through a real GPU. Kernel image
-hashes, source hashes, module hashes and scope are retained in validation.
+| Tool | Purpose |
+| --- | --- |
+| `prepare-core.py` | Adapt the paired coordinator to the stock SDK |
+| `prepare-nvidia.py` | Adapt a patched NVIDIA tree |
+| `prepare-i915.py` | Adapt i915 without DRM-core structure changes |
+| `run-vm.py` | Virtual DRM registry/authority tests |
+| `run-pair-vm.py` | Real coordinator with a virtual DRM pair |
+| `stage-local.py` | Stage matching modules and runtime |
+| `audit_initramfs.py` | Check actual module payloads and dependencies |
+| `run-root-boot.py` | Boot a disposable NVMe/ext4 root |
+| `install-boot.py` | Add an optional verified boot/session entry |
 
-The module and virtual DRM tests pass on stock `7.3.6-arch1-1` and
-`6.18.65-1-lts`. This does not prove physical handoff support.
+Module payloads must be regular files. Absolute host-module symlinks become
+self-links inside initramfs. Boot deployment requires the full image audit and
+a matching `--boot-proof` report.
 
-Current production candidate:
-
-The paired coordinator, NVIDIA 620.73.04 modules and i915 module now compile
-against stock 7.3.6 Arch headers. PSR metadata belongs to Intel CRTC state and
-AUX gating belongs to Intel DP state. The candidate is staged separately from
-the stock module installation, with an optional GRUB entry and SDDM session.
-The real paired coordinator passes the virtual DRM VM test. Physical switching,
-reset, suspend, logout and performance are not verified on this port yet.
-
-Reproduction helpers are `prepare-core.py`, `prepare-nvidia.py`,
-`prepare-i915.py`, `run-pair-vm.py`, `stage-local.py` and `install-boot.py`.
-These are currently local candidate tools, not a universal distribution installer.
-`CURRENT_STATE.md` and the exact validation reports record the installed paths.
-
-Niri is handled by the Optimux CI component. End users install a prebuilt
-patched compositor; there is no requirement to compile it on their machine.
-Stock unmodified niri does not supply this experimental handoff integration.
-
-## Boot image acceptance
-
-Module files must be copied into the staging root, not symlinked to their host
-paths. Absolute links become self-links after initramfs path normalization.
-Run `audit_initramfs.py` against the actual image, then `run-root-boot.py`
-against a disposable NVMe root disk. `install-boot.py` requires a matching
-`--boot-proof` report. This gate validates storage/root boot, not GPU hardware.
+These tools currently retain local development paths. The source is available
+for the tested profile; a universal DKMS installer is still pending. VM tests
+cover registry, authority and root boot. GPU behavior requires hardware tests.

@@ -1,20 +1,43 @@
 # Optimux
 
-<p align="center"><img src="assets/optimux-3d.png" width="160" alt="Optimux penguin logo"></p>
+<p align="center"><img src="assets/optimux-3d.png" width="160" alt="Optimux"></p>
 
-Modular GPU switching for Linux.
+GPU panel switching for Linux. Optimux separates the policy, compositor adapter,
+driver modules and control UI so each component can be maintained independently.
 
-The repository includes policy, GUI, kernel/driver integration, packaging and validation sources. Patched niri and Smithay are built through automated CI.
-Users install a prebuilt compositor instead of compiling it locally. No job
-builds or replaces the kernel.
+The tested profile is Arch Linux x86-64 on an Acer Predator PHN16-71, BIOS V1.20,
+with Intel graphics and an RTX 4050. Manual switching runs on the stock Arch
+kernel using external modules and a prebuilt niri component.
 
-This is an experimental component repository. A manual stock-kernel round trip has been observed on one Acer PHN16-71. Broader hardware, lifecycle and performance acceptance remains incomplete. Installing niri alone does not enable Advanced Optimus.
+## Install
 
+```sh
+curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh
+```
+
+The repository is currently private. Authenticated installation and supported
+components are covered in [the installer guide](docs/installation.md).
+
+```sh
+optimus-control
+```
+
+## Components
+
+| Component | Role |
+| --- | --- |
+| Policy | Workload detection, app rules and switching decisions |
+| niri adapter | Session discovery and renderer handoff |
+| Kernel and driver modules | Panel routing, reservations and recovery |
+| GPUI application | Manual controls and policy settings |
+| Noctalia integration | Optional shell renderer updates |
+
+KWin and GNOME adapters are planned. The installer does not enable Auto or
+replace a running compositor. Kernel-module deployment requires a matching,
+validated hardware profile.
+
+- [Installation](docs/installation.md)
 - [Source layout](docs/source-layout.md)
-- [Development history](docs/history.md)
 - [Component contracts](docs/architecture.md)
-- [Niri builds and installation](docs/niri-component.md)
-- [Pinned recipe](components/compositors/niri/recipe/manifest.json)
-
-The penguin is an Optimux mark using a green GPU motif. It is
-not an NVIDIA logo or an endorsement by NVIDIA.
+- [niri builds](docs/niri-component.md)
+- [Performance results](docs/performance.md)

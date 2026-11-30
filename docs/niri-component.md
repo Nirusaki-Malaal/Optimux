@@ -12,7 +12,8 @@ The build job runs workspace release tests, the software EGL context tests and
 the handoff coordinator tests. It uploads the binary package, corresponding
 source, installer, checksums, runtime dependencies and build package versions.
 These checks do not establish hardware switching support. Patched driver modules
-are still required, and stock-kernel physical switching is not yet verified.
+are still required. Bidirectional switching was tested on the documented Acer
+profile; CI alone does not verify physical switching.
 
 ## Install a CI artifact
 

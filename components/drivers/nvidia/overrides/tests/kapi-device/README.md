@@ -1,13 +1,13 @@
-# Experimental KAPI device allocation and reservation checks
+# KAPI lifetime tests
 
-Run `python3 tests/kapi-device/run.py` from the experimental driver root.
-This variant also covers allocation of the drain semaphore and balanced borrowed
-references. It extracts the actual lifetime/allocation bodies and compiles them
-with ASan/UBSan against minimal C types and mocked external boundaries. Its
-semaphore double is sequential; concurrent kernel semaphore tests live in
-`/mnt/files/optimus-research/kernel-handoff/core/dmux_nvkms_kunit.c`.
+Run `python3 tests/kapi-device/run.py` in the prepared experimental NVIDIA tree.
 
-For the standalone upstream allocation bug and its original-code reproducer,
-use PR https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1557. This evolving
-experimental copy is not the upstream PR and does not claim to reproduce live
-GPU teardown or firmware behavior. No module is loaded by these tests.
+The runner extracts allocation and lifetime bodies and compiles them with
+ASan/UBSan, minimal C types and simulated external operations. It checks drain
+semaphore allocation and balanced borrowed references. The semaphore double is
+sequential; concurrency requires the kernel boundary suite.
+
+The standalone upstream allocation fix is
+[NVIDIA PR 1557](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1557).
+This experimental variant is separate. It does not load a module or exercise
+firmware and live GPU teardown.

@@ -1,11 +1,13 @@
-# Read-only display MUX query tests
+# Read-only MUX query tests
 
-`python tests/display-mux/run.py --negative-controls` builds the actual query and ABI guard against this source tree's real headers, using AddressSanitizer and UBSan. The only mocked boundary is the NVKMS ioctl transport. No device is opened and no kernel code is loaded.
+Run `python3 tests/display-mux/run.py --negative-controls` in the prepared NVIDIA
+tree. Generated driver headers and a C compiler with ASan/UBSan are required.
 
-The transport double rejects any command other than QUERY_DISP and GET_MUX_STATE. Tests cover null/invalid inputs, missing device state, multi-bit and nonexistent display handles, discovery failure, uninitialized MUX, failed/unknown route observations, and all 32 display bits in both physical-route states. ABI tests use allocations smaller than the new function table to detect writes beyond the existing version pointer before mismatch rejection.
+The runner builds the actual query and ABI guard against driver headers. A
+simulated ioctl transport accepts only `QUERY_DISP` and `GET_MUX_STATE`. Cases
+cover invalid inputs, discovery failures, unknown routes, all 32 display bits
+and writes beyond older function tables. Five negative controls must fail.
 
-Five generated negative controls must fail with the relevant assertion or UBSan diagnostic: treating uninitialized displays as supported, accepting a multi-display handle, inventing a route for unknown state, restoring the signed high-bit shift, and accepting a stock ABI.
-
-These are host unit/fault tests of real implementation code. They do not test firmware, actual NVKMS locking, suspend/removal races, physical MUX transitions or kernel-panic recovery.
-
-The script uses a dry-run of the existing NVIDIA makefile to obtain include paths and defines; generated NVIDIA headers must be available. It writes only its own `tests/display-mux/build` directory and temporary mutation directories.
+The makefile is dry-run to obtain build flags. Outputs stay in the test build
+directory and temporary mutation directories. No device is opened or module
+loaded. Firmware, locking, suspend and physical switching need separate tests.

@@ -1,5 +1,12 @@
 # ACPI DOD fault tests
 
-`python tests/acpi-dod/run.py` extracts the actual ACPI-enabled DOD function and compiles it with a host boundary shim under ASan/UBSan. It checks full-package validation, response bounds, 64-bit values that would truncate to valid IDs, no partial output on malformed later entries, allocation cleanup and zero output length on error. Empty valid packages remain valid empty enumerations; MUX initialization rejects them separately.
+Run `python3 tests/acpi-dod/run.py` in a prepared NVIDIA source tree containing
+these changes and tests.
 
-No ACPI method is executed on hardware. This does not replace kernel/firmware testing or an ACPI-disabled kernel build.
+The runner compiles the actual ACPI-enabled DOD body with ASan/UBSan and a host
+boundary shim. It checks package validation, response bounds, truncation,
+allocation cleanup and unchanged output on failure. Empty valid packages remain
+valid enumerations; MUX initialization rejects them separately.
+
+No hardware ACPI method runs. Kernel, firmware and ACPI-disabled configuration
+checks are separate.
