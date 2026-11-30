@@ -15,7 +15,7 @@
 | `tools/diagnostics/shutdown` | Shutdown evidence collection |
 | `history` | Original compositor patch series and integration follow-ups |
 | `tests/upstream` | Focused upstream allocation reproducer |
-| `docs/research` | Design, checkpoint and acceptance documents |
+| `docs` | Installation, architecture, component contracts and benchmark results |
 
 The import inventory maps every imported source file to its original integration
 workspace path and checksum. `tools/assemble_workspace.py --output /new/path`
@@ -28,5 +28,5 @@ tools. Some integration scripts still use local development paths. The portable
 niri CI component has a separate build/install entry point. Uploading the sources
 does not establish universal hardware support or a completed first release.
 
-Use the current checkpoint before running legacy boot scripts. New stock-kernel
+Check the main README and tool requirements before running legacy boot scripts. New stock-kernel
 boot entries require the full initramfs audit and matching real root-disk VM proof.

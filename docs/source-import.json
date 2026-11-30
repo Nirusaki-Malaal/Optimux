@@ -1091,12 +1091,6 @@
       "sha256": "16116ecf1af60a72ba8731b8efdcaf341019295f3d3c16ad83fbe6d1810c9a39"
     },
     {
-      "source": "boot-test/IN_FLIGHT.md",
-      "destination": "tools/boot/IN_FLIGHT.md",
-      "sha256": "2ab5972a3e964fce93e756b99b8628290caa07a6bade671547960668e8015e1e",
-      "original_import_sha256": "5597e23fd35fa1cb22992c6fad41512b8660b3587b56990b6434492004e373a6"
-    },
-    {
       "source": "boot-test/README.md",
       "destination": "tools/boot/README.md",
       "sha256": "dbb333d8baec6961ac98cc4e66f36b3170fe3a110f6376c9ce1e1ce4c024e8bc",
@@ -2221,60 +2215,6 @@
       "sha256": "023969b93809d6519851db7f3fa4a6d1647505f51ef0797327e35f4b39a340c1"
     },
     {
-      "source": "AGENTS.md",
-      "destination": "docs/research/AGENTS.md",
-      "sha256": "fdb24ad6ab6c55de6c69ea6d7beee944fee8007ef8445ca6cc032fe1cf5b5028"
-    },
-    {
-      "source": "COMPONENTS.md",
-      "destination": "docs/research/COMPONENTS.md",
-      "sha256": "4a06125071db869773fdea23e9386e34fbdb55bded1e39669ad4b48dc84e7476"
-    },
-    {
-      "source": "CURRENT_STATE.md",
-      "destination": "docs/research/CURRENT_STATE.md",
-      "sha256": "a5e1a6a7820ae62db36af6ba3820856550ab543cba02a6b6e62f6687bb8bde87",
-      "original_import_sha256": "3d9111f94069d3ea27c6055d2eadbfd2686fe4f4064e38bc01859ebecb676e6a"
-    },
-    {
-      "source": "advanced-optimus-wayland-niri.md",
-      "destination": "docs/research/advanced-optimus-wayland-niri.md",
-      "sha256": "feab92de3d0ce1876a4b77bad1d767b9811a91f1204e1581d918862bcdc32add"
-    },
-    {
-      "source": "driver-handoff-contract-rfc.md",
-      "destination": "docs/research/driver-handoff-contract-rfc.md",
-      "sha256": "8c887f622a12fa098e68684ae22595002ecad1d5a211d033ce1e01e386bde9da"
-    },
-    {
-      "source": "implementation-progress.md",
-      "destination": "docs/research/implementation-progress.md",
-      "sha256": "d21bd56154d199e765d72d6257091542481930692eff2c9f1b537fb2e843c943",
-      "original_import_sha256": "ecfdf69a804e186526803e60416d0ff871fe4dc832812ececdc1d87a1a42cb4c"
-    },
-    {
-      "source": "platform-acpi-findings.md",
-      "destination": "docs/research/platform-acpi-findings.md",
-      "sha256": "baae15ffc02d275365d5be42cacfbf34df0b2b1ced6fff766dff51dc2c482fec"
-    },
-    {
-      "source": "test-and-error-handling-spec.md",
-      "destination": "docs/research/test-and-error-handling-spec.md",
-      "sha256": "a9dba13e1f288801da8cadc4d90e0a5574d07a636ed457e0d8d8386bd16367b1"
-    },
-    {
-      "source": "upstream-implementation-plan.md",
-      "destination": "docs/research/upstream-implementation-plan.md",
-      "sha256": "a391ce7fc47b492a50ad57578c2adf12afa4b3d3d476e17661e995608d32be66",
-      "original_import_sha256": "f84deb567df743724374506d182a9e9326dee101885c210f908106807bab2858"
-    },
-    {
-      "source": "upstream-status-and-file-plan.md",
-      "destination": "docs/research/upstream-status-and-file-plan.md",
-      "sha256": "3c1713923c67b4b2744d33988c96bb8490291fa78b2304f61d939ee8f1459e4b",
-      "original_import_sha256": "882adee800f6890fffb6803daa8f64be09388055eea3942a368f2cb3de196b1c"
-    },
-    {
       "source": "test-cases.csv",
       "destination": "docs/research/test-cases.csv",
       "sha256": "6d2ca8d6690c19df3dd26c6cf45c307611451d08afab60a8b2b8afd094455ff7"
@@ -2329,6 +2269,11 @@
       "source": "release/rebuild-recipes.json",
       "destination": "components/packaging/rebuild-recipes.json",
       "sha256": "7e7d74ebca655c807456c79fc655a54d6a48389c05bc16410785f5a16218a6b3"
+    },
+    {
+      "source": "COMPONENTS.md",
+      "destination": "docs/components.md",
+      "sha256": "e8eac97aa2981cb94d5188251cfbe820cf7b11772cf3e02fc2907f946d3cd5f2"
     }
   ],
   "excluded": [
@@ -2336,6 +2281,7 @@
     "downloaded upstream trees",
     "GPU/ACPI firmware dumps",
     "runtime logs and screenshots",
-    "local credentials"
+    "local credentials",
+    "internal research notes and progress logs"
   ]
 }

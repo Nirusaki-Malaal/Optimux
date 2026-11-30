@@ -44,6 +44,7 @@ def main():
         for path in sorted(directory.rglob('*')):
             rel=path.relative_to(directory)
             if old=='release' and rel.parts[0]=='ci':continue
+            if old=='boot-test' and rel.name=='IN_FLIGHT.md':continue
             if path.is_file() and not path.is_symlink() and allowed(rel):copy(path,ROOT/new/rel)
     # Complete changed NVIDIA sources supplement the exact incremental patches.
     manifest=json.loads((source/'patches-nvidia/source-manifest.json').read_text())
@@ -61,7 +62,7 @@ def main():
         target=ROOT/'components/drivers/i915/overrides'/name
         target.parent.mkdir(parents=True,exist_ok=True);shutil.copy2(path,target)
         records.append(dict(source='stock-i915-port/'+name,destination=str(target.relative_to(ROOT)),sha256=hashlib.sha256(path.read_bytes()).hexdigest()))
-    for path in sorted(source.glob('*.md')):copy(path,ROOT/'docs/research'/path.name)
+    copy(source/'COMPONENTS.md',ROOT/'docs/components.md')
     for path in sorted(source.glob('*.csv')):copy(path,ROOT/'docs/research'/path.name)
     for path in sorted((source/'tools').glob('*')):
         if path.is_file() and allowed(path.relative_to(source/'tools')):copy(path,ROOT/'tools/diagnostics'/path.name)
