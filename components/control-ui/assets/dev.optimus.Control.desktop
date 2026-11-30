@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Optimus Control
+Comment=Switch the laptop display between Intel and NVIDIA graphics
+Exec=/home/nirusaki/.local/bin/optimus-control
+Icon=optimus-control
+Terminal=false
+Categories=Settings;HardwareSettings;
+StartupWMClass=dev.optimus.Control
