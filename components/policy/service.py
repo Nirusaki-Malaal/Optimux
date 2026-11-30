@@ -235,6 +235,8 @@ class PolicyService:
                                     applications=sample['applications'],available_apps=sample['available_apps'],media_details=sample.get('media_details',[]),gpu_telemetry=sample.get('gpu_telemetry','unknown'),ac=sample['ac'],current_route=sample['route'],
                                     rule_count=len(rules),updated_at=time.time(),boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
                                     execution_gate='Commissioned for this session' if self.commissioned() else 'Observe rollout: live actuation requires operator-verified reports for both routes in this session')
+                    if decision.get('recommendation') and not self.commissioned():
+                        decision['reason']='Would switch to '+str(decision['recommendation'])+'; Auto is previewing only'
                     if decision.get('recommendation') and self.commissioned() and not self.busy:
                         self.busy=True;target=decision['recommendation'];before=sample['panel_settings']
                         self.worker=threading.Thread(target=self.run_transition,args=(target,before,self.revision),daemon=False)

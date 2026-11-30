@@ -63,6 +63,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     for name in ('engine.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
         core['policy/'+name]=source/'policy'/name
     core['policy/adapters/__init__.py']=source/'policy/adapters/__init__.py'
+    core['libexec/switch-helper']=source/'boot-test/manual-stack/runtime/bin/switch-test'
     core['bin/optimus-control']=source/'release/launcher.py'
     core['bin/optimus-policy']=source/'release/policy_launcher.py'
     core['bin/optimus-session']=source/'release/session.py'

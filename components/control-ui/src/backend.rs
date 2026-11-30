@@ -1,10 +1,77 @@
+use async_channel::Sender;
 use serde::{Deserialize, Serialize};
 use std::{
     io::{BufRead, BufReader},
+    os::unix::process::CommandExt,
     process::{Command, Stdio},
-    sync::mpsc::Sender,
     thread,
+    time::{Duration, Instant},
 };
+
+const READ_TIMEOUT: Duration = Duration::from_secs(8);
+
+fn bounded_output(
+    command: &mut Command,
+    timeout: Duration,
+) -> Result<std::process::Output, String> {
+    use std::io::Read;
+    command
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .process_group(0);
+    let mut child = command.spawn().map_err(|e| e.to_string())?;
+    let pid = child.id();
+    let mut stdout = child.stdout.take().ok_or("Missing backend stdout")?;
+    let mut stderr = child.stderr.take().ok_or("Missing backend stderr")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let out_tx = tx.clone();
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        let result = stdout.by_ref().take(1024 * 1024).read_to_end(&mut data);
+        let _ = out_tx.send((true, result.map(|_| data)));
+    });
+    thread::spawn(move || {
+        let mut data = Vec::new();
+        let result = stderr.by_ref().take(1024 * 1024).read_to_end(&mut data);
+        let _ = tx.send((false, result.map(|_| data)));
+    });
+    let deadline = Instant::now() + timeout;
+    let mut status = None;
+    let mut out = None;
+    let mut err = None;
+    loop {
+        while let Ok((is_stdout, result)) = rx.try_recv() {
+            let data = result.map_err(|e| e.to_string())?;
+            if is_stdout {
+                out = Some(data);
+            } else {
+                err = Some(data);
+            }
+        }
+        if status.is_none() && out.is_some() && err.is_some() {
+            status = child.try_wait().map_err(|e| e.to_string())?;
+        }
+        if status.is_some() && out.is_some() && err.is_some() {
+            return Ok(std::process::Output {
+                status: status.unwrap(),
+                stdout: out.unwrap(),
+                stderr: err.unwrap(),
+            });
+        }
+        if Instant::now() >= deadline {
+            // This runner is only for queries/configuration, never the handoff actor.
+            unsafe {
+                libc::kill(-(pid as i32), libc::SIGKILL);
+            }
+            thread::spawn(move || {
+                let _ = child.wait();
+            });
+            return Err("Backend response timed out. Retrying; no GPU switch was canceled.".into());
+        }
+        thread::sleep(Duration::from_millis(10));
+    }
+}
 
 fn installed_script(name: &str) -> Result<std::path::PathBuf, String> {
     let key = if name == "service.py" {
@@ -40,6 +107,7 @@ pub struct Status {
     pub discrete_name: String,
     pub available_targets: Vec<String>,
     pub limitation: Option<String>,
+    pub switch_in_progress: bool,
 }
 #[derive(Debug)]
 #[allow(clippy::large_enum_variant)]
@@ -49,24 +117,47 @@ pub enum Event {
     Status(Result<Status, String>),
     Log(String),
     Finished(bool, String),
+    Delayed(String),
 }
 pub fn read_status() -> Result<Status, String> {
-    let output = Command::new("python3")
-        .arg(installed_script("backend_cli.py")?)
-        .arg("status")
-        .output()
-        .map_err(|e| e.to_string())?;
+    let output = bounded_output(
+        Command::new("python3")
+            .arg(installed_script("backend_cli.py")?)
+            .arg("status"),
+        READ_TIMEOUT,
+    )?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().into());
     }
     serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
 }
 pub fn can_switch(status: &Status, target: &str) -> bool {
-    status.route != target
+    !status.switch_in_progress
+        && status.route != target
         && status.error.is_none()
         && status.available_targets.iter().any(|id| id == target)
         && (status.phase == "idle" || status.phase == "unbound")
 }
+fn wait_for_handoff(
+    child: &mut std::process::Child,
+    sender: &Sender<Event>,
+    warn_after: Duration,
+) -> Result<std::process::ExitStatus, String> {
+    let started = Instant::now();
+    let mut warned = false;
+    loop {
+        if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+            return Ok(status);
+        }
+        if !warned && started.elapsed() >= warn_after {
+            warned = true;
+            let _ = sender.send_blocking(Event::Delayed(
+                "The handoff is taking longer than expected. Its actor is still running; do not start another switch.".into()));
+        }
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
 pub fn switch(target: &str, sender: Sender<Event>) {
     let result = (|| -> Result<(bool, String), String> {
         // Pause Auto before a manual request.
@@ -93,35 +184,109 @@ pub fn switch(target: &str, sender: Sender<Event>) {
         let tx = sender.clone();
         let reader = thread::spawn(move || {
             for line in BufReader::new(out).lines().map_while(Result::ok) {
-                let _ = tx.send(Event::Log(line));
+                let _ = tx.send_blocking(Event::Log(line));
             }
         });
         let tx = sender.clone();
         let errors = thread::spawn(move || {
             for line in BufReader::new(err).lines().map_while(Result::ok) {
-                let _ = tx.send(Event::Log(line));
+                let _ = tx.send_blocking(Event::Log(line));
             }
         });
         // Closing the UI must not interrupt the handoff.
-        let exit = child.wait().map_err(|e| e.to_string())?;
-        let _ = reader.join();
-        let _ = errors.join();
+        let exit = wait_for_handoff(&mut child, &sender, Duration::from_secs(45))?;
+        // A descendant holding a pipe must not prevent completion from reaching the UI.
+        if reader.is_finished() {
+            let _ = reader.join();
+        }
+        if errors.is_finished() {
+            let _ = errors.join();
+        }
         let after = read_status()?;
         Ok((
             exit.success() && after.route == target,
             if exit.success() && after.route == target {
                 "Route changed. Check the panel image and input.".into()
+            } else if exit.code() == Some(2) && after.phase == "idle" {
+                format!("Switch failed; the original {} route was restored.", after.gpu)
             } else {
                 "Switch did not complete. See the activity details.".into()
             },
         ))
     })();
     let (ok, message) = result.unwrap_or_else(|error| (false, error));
-    let _ = sender.send(Event::Finished(ok, message));
+    let _ = sender.send_blocking(Event::Finished(ok, message));
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backend_query_timeout_is_bounded() {
+        let started = Instant::now();
+        let result = bounded_output(
+            Command::new("sh").args(["-c", "sleep 10"]),
+            Duration::from_millis(100),
+        );
+        assert!(result.unwrap_err().contains("timed out"));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+    #[test]
+    fn inherited_query_pipe_does_not_block_after_parent_exit() {
+        let started = Instant::now();
+        let result = bounded_output(
+            Command::new("sh").args(["-c", "sleep 10 & exit 0"]),
+            Duration::from_millis(100),
+        );
+        assert!(result.unwrap_err().contains("timed out"));
+        assert!(started.elapsed() < Duration::from_secs(2));
+    }
+    #[test]
+    fn completed_query_preserves_output_and_exit_status() {
+        let result = bounded_output(
+            Command::new("sh").args(["-c", "printf ok; printf detail >&2; exit 3"]),
+            Duration::from_secs(1),
+        )
+        .unwrap();
+        assert_eq!(result.stdout, b"ok");
+        assert_eq!(result.stderr, b"detail");
+        assert_eq!(result.status.code(), Some(3));
+    }
+    #[test]
+    fn slow_handoff_warns_without_terminating_actor() {
+        let (sender, receiver) = async_channel::unbounded();
+        let mut child = Command::new("sh")
+            .args(["-c", "sleep 0.15; exit 0"])
+            .spawn()
+            .unwrap();
+        let status = wait_for_handoff(&mut child, &sender, Duration::from_millis(30)).unwrap();
+        assert!(status.success());
+        assert!(matches!(receiver.try_recv(), Ok(Event::Delayed(_))));
+    }
+    #[test]
+    fn active_actor_blocks_a_second_switch_even_when_coordinator_is_idle() {
+        let status = Status {
+            route: "intel".into(),
+            phase: "idle".into(),
+            available_targets: vec!["nvidia".into()],
+            switch_in_progress: true,
+            ..Default::default()
+        };
+        assert!(!can_switch(&status, "nvidia"));
+    }
+    #[test]
+    fn manual_controls_require_confirmed_manual_mode() {
+        let mut policy = PolicyStatus {
+            mode: "auto".into(),
+            ..Default::default()
+        };
+        assert!(!manual_controls_enabled(Some(&policy), false));
+        policy.mode = "manual".into();
+        assert!(manual_controls_enabled(Some(&policy), false));
+        assert!(!manual_controls_enabled(Some(&policy), true));
+        policy.busy = true;
+        assert!(!manual_controls_enabled(Some(&policy), false));
+        assert!(!manual_controls_enabled(None, false));
+    }
     #[test]
     fn gating_never_allows_unsettled_or_unsupported_bootstrap() {
         let mut s = Status {
@@ -179,12 +344,23 @@ pub struct DemandApp {
     pub app_id: String,
     pub renderer_verified: bool,
 }
+pub fn manual_controls_enabled(policy: Option<&PolicyStatus>, pending: bool) -> bool {
+    !pending && policy.is_some_and(|p| p.mode == "manual" && !p.busy)
+}
+
 pub fn policy_command(args: &[&str]) -> Result<PolicyStatus, String> {
-    let output = Command::new("python3")
-        .arg(installed_script("service.py")?)
-        .args(args)
-        .output()
-        .map_err(|e| e.to_string())?;
+    if !matches!(
+        args.first().copied(),
+        Some("status" | "mode" | "rule" | "observe" | "reset")
+    ) {
+        return Err("Unsupported UI policy command".into());
+    }
+    let output = bounded_output(
+        Command::new("python3")
+            .arg(installed_script("service.py")?)
+            .args(args),
+        READ_TIMEOUT,
+    )?;
     if !output.status.success() {
         return Err(String::from_utf8_lossy(&output.stderr).trim().to_owned());
     }

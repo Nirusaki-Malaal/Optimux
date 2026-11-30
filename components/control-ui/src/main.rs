@@ -1,7 +1,7 @@
 mod backend;
 use backend::{Event, PolicyStatus, Status};
 use gpui::{
-    App, Application, Bounds, Context, FontWeight, SharedString, Timer, TitlebarOptions, Window,
+    App, Application, Bounds, Context, FontWeight, SharedString, TitlebarOptions, Window,
     WindowBounds, WindowOptions, div, prelude::*, px, rgb,
 };
 use std::{
@@ -9,7 +9,6 @@ use std::{
     sync::{
         Arc,
         atomic::{AtomicBool, Ordering},
-        mpsc,
     },
     time::Duration,
 };
@@ -22,10 +21,11 @@ struct Control {
     status: Option<Status>,
     error: Option<String>,
     busy: bool,
+    delayed: bool,
+    pending_since: Option<std::time::Instant>,
     logs: VecDeque<String>,
     message: String,
-    sender: mpsc::Sender<Event>,
-    receiver: mpsc::Receiver<Event>,
+    sender: async_channel::Sender<Event>,
     stop: Arc<AtomicBool>,
     details: bool,
     policy: Option<PolicyStatus>,
@@ -56,31 +56,32 @@ fn chip(text: &str, color: u32) -> gpui::Div {
 }
 impl Control {
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let (sender, receiver) = mpsc::channel();
-        let tx = sender.clone();
+        let (sender, receiver) = async_channel::unbounded();
         let stop = Arc::new(AtomicBool::new(false));
-        let stopping = stop.clone();
-        std::thread::spawn(move || {
-            while !stopping.load(Ordering::Relaxed) {
-                if tx.send(Event::Status(backend::read_status())).is_err() {
-                    break;
+        for policy in [false, true] {
+            let tx = sender.clone();
+            let stopping = stop.clone();
+            std::thread::spawn(move || {
+                while !stopping.load(Ordering::Relaxed) {
+                    let event = if policy {
+                        Event::Policy(backend::policy_command(&["status"]))
+                    } else {
+                        Event::Status(backend::read_status())
+                    };
+                    if tx.send_blocking(event).is_err() {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(1500));
                 }
-                if tx
-                    .send(Event::Policy(backend::policy_command(&["status"])))
-                    .is_err()
-                {
-                    break;
-                }
-                std::thread::sleep(Duration::from_millis(1500));
-            }
-        });
-        cx.spawn_in(window, async move |view, cx| {
-            loop {
-                Timer::after(Duration::from_millis(120)).await;
-                if view
-                    .update_in(cx, |this, window, cx| {
+            });
+        }
+        let window_handle = window.window_handle();
+        cx.spawn(async move |view, cx| {
+            while let Ok(event) = receiver.recv().await {
+                let updated = view
+                    .update(cx, |this, cx| {
                         let mut changed = false;
-                        while let Ok(event) = this.receiver.try_recv() {
+                        for event in std::iter::once(event).chain(std::iter::from_fn(|| receiver.try_recv().ok())) {
                             if matches!(&event, Event::PolicyUpdated(_)) {
                                 this.policy_busy = false;
                                 changed = true;
@@ -89,6 +90,9 @@ impl Control {
                                 Event::Policy(result) | Event::PolicyUpdated(result) => {
                                     match result {
                                         Ok(policy) => {
+                                            if this.policy.is_none() && !this.busy && this.message.starts_with("Auto service:") {
+                                                this.message = "Policy service reconnected.".into();
+                                            }
                                             if this.policy.as_ref() != Some(&policy) {
                                                 changed = true;
                                                 this.policy = Some(policy);
@@ -102,6 +106,22 @@ impl Control {
                                     }
                                 }
                                 Event::Status(Ok(status)) => {
+                                    if status.switch_in_progress {
+                                        let since = this.pending_since.get_or_insert_with(std::time::Instant::now);
+                                        if since.elapsed() >= Duration::from_secs(45) {
+                                            this.delayed = true;
+                                            this.message = "The active switch helper has not finished. Waiting without submitting another handoff.".into();
+                                            changed = true;
+                                        }
+                                    } else {
+                                        let was_pending = this.pending_since.take().is_some();
+                                        if !this.busy {
+                                            this.delayed = false;
+                                            if was_pending && this.message.starts_with("The active switch helper") {
+                                                this.message = status.error.clone().unwrap_or_else(|| "Switch helper exited; display status refreshed.".into());
+                                            }
+                                        }
+                                    }
                                     if this.status.as_ref() != Some(&status)
                                         || this.error != status.error
                                     {
@@ -123,9 +143,16 @@ impl Control {
                                     }
                                     this.logs.push_back(line);
                                 }
+                                Event::Delayed(message) => {
+                                    changed = true;
+                                    this.delayed = true;
+                                    this.message = message;
+                                    this.details = true;
+                                }
                                 Event::Finished(ok, message) => {
                                     changed = true;
                                     this.busy = false;
+                                    this.delayed = false;
                                     this.message = message;
                                     if !ok {
                                         this.details = true;
@@ -133,14 +160,13 @@ impl Control {
                                 }
                             }
                         }
-                        if changed {
-                            cx.notify();
-                            window.refresh();
-                        }
-                    })
-                    .is_err()
-                {
-                    break;
+                        if changed { cx.notify(); }
+                        changed
+                    });
+                match updated {
+                    Ok(true) => { let _ = window_handle.update(cx, |_, window, _| window.refresh()); }
+                    Ok(false) => {}
+                    Err(_) => break,
                 }
             }
         })
@@ -149,10 +175,11 @@ impl Control {
             status: None,
             error: None,
             busy: false,
+            delayed: false,
+            pending_since: None,
             logs: VecDeque::new(),
             message: "Select a display GPU.".into(),
             sender,
-            receiver,
             stop,
             details: false,
             policy: None,
@@ -168,7 +195,7 @@ impl Control {
         let sender = self.sender.clone();
         std::thread::spawn(move || {
             let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
-            let _ = sender.send(Event::PolicyUpdated(backend::policy_command(&refs)));
+            let _ = sender.send_blocking(Event::PolicyUpdated(backend::policy_command(&refs)));
         });
         cx.notify();
     }
@@ -326,6 +353,7 @@ impl Control {
     }
     fn choose(&mut self, target: &str, cx: &mut Context<Self>) {
         if self.busy
+            || !backend::manual_controls_enabled(self.policy.as_ref(), self.policy_busy)
             || self.error.is_some()
             || !self
                 .status
@@ -335,6 +363,7 @@ impl Control {
             return;
         }
         self.busy = true;
+        self.delayed = false;
         self.logs.clear();
         let name = self
             .status
@@ -362,7 +391,9 @@ impl Control {
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let active = self.status.as_ref().is_some_and(|s| s.route == target);
+        let automatic = self.policy.as_ref().is_some_and(|p| p.mode == "auto");
         let available = !self.busy
+            && backend::manual_controls_enabled(self.policy.as_ref(), self.policy_busy)
             && self.error.is_none()
             && self
                 .status
@@ -383,7 +414,13 @@ impl Control {
                     .items_center()
                     .child(label(index.to_string()))
                     .child(chip(
-                        if active { "In use" } else { "Available" },
+                        if active {
+                            "In use"
+                        } else if automatic {
+                            "Standby"
+                        } else {
+                            "Available"
+                        },
                         if active { GREEN } else { MUTED },
                     )),
             )
@@ -408,6 +445,8 @@ impl Control {
                     .text_color(rgb(if available { GREEN } else { MUTED }))
                     .child(if active {
                         "In use"
+                    } else if automatic {
+                        "Managed by Auto mode"
                     } else if self.busy {
                         "Switch in progress"
                     } else if available {
@@ -448,8 +487,14 @@ impl Control {
 impl Render for Control {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.status.clone().unwrap_or_default();
-        let headline = if self.busy {
+        let headline = if self.delayed {
+            "Switch needs attention".to_string()
+        } else if self.busy || s.switch_in_progress {
             "Switching GPU…".to_string()
+        } else if s.phase == "held" {
+            "Handoff needs recovery".to_string()
+        } else if self.error.is_some() {
+            "Connection unavailable".to_string()
         } else if self.status.is_none() {
             "Connecting…".to_string()
         } else {
@@ -462,6 +507,7 @@ impl Render for Control {
                 }
             )
         };
+        let automatic = self.policy.as_ref().is_some_and(|p| p.mode == "auto");
         let issue = self.error.clone().or_else(|| s.limitation.clone());
         div()
             .size_full()
@@ -510,7 +556,9 @@ impl Render for Control {
                                         .child(headline),
                                 )
                                 .child(div().mt_2().text_sm().text_color(rgb(MUTED)).child(
-                                    if self.status.is_some() {
+                                    if self.error.is_some() {
+                                        "Retrying automatically; controls stay disabled until the backend responds.".into()
+                                    } else if self.status.is_some() {
                                         s.gpu.clone()
                                     } else {
                                         "Reading display…".into()
@@ -593,7 +641,9 @@ impl Render for Control {
                             .child(if let Some(issue) = issue {
                                 issue
                             } else {
-                                self.message.clone()
+                                if automatic && self.message == "Select a display GPU." {
+                                "Auto mode controls the display GPU.".into()
+                            } else { self.message.clone() }
                             }),
                     )
                     .child(

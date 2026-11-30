@@ -15,7 +15,7 @@ import time
 
 VERIFY_VISIBLE = False
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(os.environ.get('OPTIMUS_MANUAL_RUNTIME', str(Path(__file__).resolve().parent.parent)))
 BINARY = ROOT / 'bin/niri'
 
 def request(*args, timeout=10):
@@ -234,7 +234,104 @@ def recover_frame(report, failed_ticket, source):
         time.sleep(0.05)
     raise RuntimeError('Source recovery did not reach a verifiable frame.')
 
-def run(target, report):
+def source_route(report):
+    rendering = request('rendering-info')
+    panels = [o for o in report['outputs_before'].values() if o.get('logical') is not None and o['name'].startswith('eDP-')]
+    if len(panels) != 1:
+        raise RuntimeError('Cannot identify one source panel')
+    output = next(o for o in rendering['outputs'] if o['output'] == panels[0]['name'])
+    vendor = (Path('/sys/class/drm')/Path(output['scanout_device']).name/'device/vendor').read_text().strip()
+    source = {'0x8086': 'intel', '0x10de': 'nvidia'}.get(vendor)
+    if source is None or output.get('cross_gpu_composition') is not False:
+        raise RuntimeError('The source route is unknown or not native')
+    report['source_render_node'] = rendering['default_render_device']
+    report['rendering_before'] = rendering
+    report['source_route'] = source
+    return source
+
+
+def verify_source_restored(report, source, status):
+    if status['phase'] not in ('idle', 'unbound') or status['phase'] == 'idle' and status['route'] != source:
+        raise RuntimeError('Original route is not settled')
+    if status['phase'] == 'unbound' and source != 'intel':
+        raise RuntimeError('An unbound NVIDIA route cannot prove recovery')
+    if peer() != report['compositor_pid_before'] or Path('/proc/sys/kernel/random/boot_id').read_text().strip() != report['boot_id_before']:
+        raise RuntimeError('Session changed during recovery')
+    before = [o for o in report['outputs_before'].values() if o.get('logical') is not None and o['name'].startswith('eDP-')]
+    outputs = request('outputs')
+    after = [o for o in outputs.values() if o.get('logical') is not None and o['name'].startswith('eDP-')]
+    if len(before) != 1 or len(after) != 1:
+        raise RuntimeError('Panel topology changed during recovery')
+    def settings(panel):
+        mode = panel['modes'][panel['current_mode']]
+        return mode['width'], mode['height'], mode['refresh_rate'], panel['logical']['scale']
+    if settings(before[0]) != settings(after[0]):
+        raise RuntimeError('Recovery changed panel mode or scale')
+    rendering = request('rendering-info')
+    output = next(o for o in rendering['outputs'] if o['output'] == after[0]['name'])
+    vendor = (Path('/sys/class/drm') / Path(output['scanout_device']).name / 'device/vendor').read_text().strip()
+    if vendor != {'intel': '0x8086', 'nvidia': '0x10de'}[source]:
+        raise RuntimeError('Original scanout GPU was not restored')
+    if (rendering['default_render_device'] != report['source_render_node'] or
+        output.get('composition_render_device') != report['source_render_node'] or
+        output.get('cross_gpu_composition') is not False):
+        raise RuntimeError('Original native renderer was not restored')
+    windows = request('windows')
+    if not {w['id'] for w in report['windows_before']} <= {w['id'] for w in windows}:
+        raise RuntimeError('Recovery did not retain the original windows')
+    report['recovery_outputs'] = outputs
+    report['recovery_rendering'] = rendering
+
+
+def automatic_recover(report):
+    source = report.get('source_route')
+    recovery = report.setdefault('automatic_recovery', dict(enabled=True, attempted=False, state='not_submitted', source=source))
+    if recovery['attempted'] or not report.get('submission_attempted') or source not in ('intel', 'nvidia'):
+        return False
+    try:
+        status = request('panel-switch-status', timeout=3)
+        recovery['status_before'] = status
+        if status['phase'] == 'held':
+            recovery.update(state='blocked_by_kernel', reason='Hardware quiescence is unverified; forced inverse switching is forbidden')
+            print('Automatic recovery blocked: the kernel retained hardware resources.', file=sys.stderr)
+            return False
+        if status['phase'] == 'awaiting-visible-frame-confirmation':
+            transaction = report.get('switch_transaction')
+            if transaction is None or status['transaction'] != transaction:
+                recovery.update(state='blocked_stale_transaction')
+                return False
+            recovery.update(attempted=True, state='guarded_rollback')
+            recover_frame(report, status, source)
+            status = request('panel-switch-status')
+        elif status['phase'] in ('idle', 'unbound'):
+            if status['phase'] == 'idle' and status['route'] != source:
+                transaction = report.get('switch_transaction')
+                if transaction is None or status['transaction'] != transaction:
+                    recovery.update(state='blocked_stale_transaction')
+                    return False
+                recovery.update(attempted=True, state='returning_to_source')
+                print('Switch failed after settling; attempting one guarded return to ' + source, flush=True)
+                child_report = {'result': 'incomplete', 'physical_handoff_claimed': False}
+                report['recovery_transition'] = child_report
+                run(source, child_report, allow_recovery=False)
+                status = request('panel-switch-status')
+        else:
+            recovery.update(state='waiting_for_kernel')
+            return False
+        verify_source_restored(report, source, status)
+        migrate_shell_renderer(report)
+        recovery.update(state='source_restored', status_after=status, software_verified=True, physical_image_verified=False)
+        report['result'] = 'switch_failed_source_restored'
+        report['physical_handoff_claimed'] = False
+        print('Original '+source+' route and native rendering restored. Physical image/input remain unverified.', flush=True)
+        return True
+    except (OSError, RuntimeError, KeyError, StopIteration, ValueError, subprocess.SubprocessError) as error:
+        recovery.update(state='recovery_failed', error=str(error))
+        print('Automatic recovery could not be verified: '+str(error), file=sys.stderr)
+        return False
+
+
+def run(target, report, allow_recovery=True):
     manifest = json.loads((ROOT / 'manifest.json').read_text())
     if os.uname().release != manifest['kernel']:
         raise RuntimeError('Boot the Optimus manual test entry first.')
@@ -245,7 +342,12 @@ def run(target, report):
         boot_id_before=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
         target=target, windows_before=request('windows'), outputs_before=request('outputs'))
     status = request('panel-switch-status')
-    source = status['route'] if status['route'] in ('intel', 'nvidia') else 'intel'
+    if status['phase'] not in ('idle', 'unbound'):
+        raise RuntimeError('A handoff is already pending or held; no new switch submitted')
+    source = source_route(report)
+    report['source_status'] = status
+    if status['phase'] == 'idle' and status['route'] != source:
+        raise RuntimeError('Source panel and coordinator route disagree')
     if status['phase'] == 'idle' and source == target:
         raise RuntimeError('The panel is already on that GPU; no new switch was tested.')
     if VERIFY_VISIBLE:
@@ -258,6 +360,7 @@ def run(target, report):
     deadline = time.monotonic() + 3
     while True:
         try:
+            report['submission_attempted'] = True
             request('panel-switch', target)
             break
         except RuntimeError as error:
@@ -267,6 +370,8 @@ def run(target, report):
     deadline = time.monotonic() + 25
     while time.monotonic() < deadline:
         status = observe_status(report)
+        if status.get('transaction') != report['source_status'].get('transaction'):
+            report.setdefault('switch_transaction',status['transaction'])
         if status['phase'] == 'awaiting-visible-frame-confirmation':
             break
         if status.get('error'):
@@ -277,6 +382,7 @@ def run(target, report):
     report['presentation_ticket'] = status
     report['display_at_presentation'] = display_diagnostics()
     if status['route'] == source:
+        if not allow_recovery:raise RuntimeError('The recovery attempt returned to its starting GPU')
         recover_frame(report, status, source)
         return
     if status['route'] != target:
@@ -324,14 +430,17 @@ def main():
     try:
         run(args.target, report)
         if report['result'] == 'target_frame_failed_source_recovered':
+            verify_source_restored(report, report['source_route'], request('panel-switch-status'))
+            migrate_shell_renderer(report)
             raise SystemExit(2)
-    except (OSError, RuntimeError, KeyError, subprocess.SubprocessError) as error:
+    except (OSError, RuntimeError, KeyError, StopIteration, ValueError, subprocess.SubprocessError) as error:
         report['error'] = str(error)
         print('Physical test incomplete: ' + str(error), file=sys.stderr)
         try:
             capture_failure(report)
         except (OSError, RuntimeError, KeyError, ValueError, subprocess.SubprocessError) as diagnostic_error:
             report['failure_snapshot_error'] = str(diagnostic_error)
+        if automatic_recover(report):raise SystemExit(2)
         raise SystemExit(1)
     finally:
         path.write_text(json.dumps(report, indent=2) + '\n')

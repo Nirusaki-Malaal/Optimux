@@ -16,7 +16,8 @@
     {
       "source": "policy/adapters/niri.py",
       "destination": "components/policy/adapters/niri.py",
-      "sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
+      "sha256": "d17895da4bd0c492eb8d64e88a781a0eba4d66a4ed38170d954a4d8b68c3ad58",
+      "original_import_sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
     },
     {
       "source": "policy/adapters/niri_executor.py",
@@ -97,7 +98,8 @@
     {
       "source": "policy/runtime.py",
       "destination": "components/policy/runtime.py",
-      "sha256": "e49c2d8712e0523525a30268d6428dd581bf25c9da2489c974cac465603d86da"
+      "sha256": "7f89e75efcbff892445b60d6b9ac114bb8b743077d2d28dc64a461b970509e91",
+      "original_import_sha256": "e49c2d8712e0523525a30268d6428dd581bf25c9da2489c974cac465603d86da"
     },
     {
       "source": "policy/sensors/__init__.py",
@@ -112,7 +114,8 @@
     {
       "source": "policy/service.py",
       "destination": "components/policy/service.py",
-      "sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
+      "sha256": "4549e192e2d0cf925951c81a32e45270b7decfab08ba4dfbc6a4badaca2f7a70",
+      "original_import_sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
     },
     {
       "source": "policy/stress_service.py",
@@ -178,12 +181,14 @@
     {
       "source": "gpu-switch-ui/Cargo.lock",
       "destination": "components/control-ui/Cargo.lock",
-      "sha256": "9448ba276e93abd3a5f3b1c2b49edc5d3e91728f2f80e183eb750586b9577aa3"
+      "sha256": "5db55a9e6895b2094aac6c38d85d2d947b07e8a69a68b39b69b95260502d6fbf",
+      "original_import_sha256": "9448ba276e93abd3a5f3b1c2b49edc5d3e91728f2f80e183eb750586b9577aa3"
     },
     {
       "source": "gpu-switch-ui/Cargo.toml",
       "destination": "components/control-ui/Cargo.toml",
-      "sha256": "c1053fa58da852f04cbaa769d8064265d091f03b6997e83f5a3528a9559de7f8"
+      "sha256": "33e67bafe6e0f3ca43f9db541d07fac8bb51ee8fe5d5b6c0572c6f6de9d50d49",
+      "original_import_sha256": "c1053fa58da852f04cbaa769d8064265d091f03b6997e83f5a3528a9559de7f8"
     },
     {
       "source": "gpu-switch-ui/README.md",
@@ -214,12 +219,14 @@
     {
       "source": "gpu-switch-ui/src/backend.rs",
       "destination": "components/control-ui/src/backend.rs",
-      "sha256": "a879e8e3dbe098bb16601367d00082673f30d08b20264cefeb28c3be3166de8d"
+      "sha256": "bf712a91e714e11d7c3bf1a3abdd03cfb42bcfad23cc9c07bad9b12cb56f357d",
+      "original_import_sha256": "a879e8e3dbe098bb16601367d00082673f30d08b20264cefeb28c3be3166de8d"
     },
     {
       "source": "gpu-switch-ui/src/main.rs",
       "destination": "components/control-ui/src/main.rs",
-      "sha256": "a14d8849b5bdc977f39cdaa7014ea4b00fb7f0da7abaaa94bb83bde41758e06f"
+      "sha256": "18fb6f4b367d3a91b222180079f0f3ed18d4b52fcd8717e8c211b05344c55202",
+      "original_import_sha256": "a14d8849b5bdc977f39cdaa7014ea4b00fb7f0da7abaaa94bb83bde41758e06f"
     },
     {
       "source": "kernel-handoff/README.md",
@@ -1560,7 +1567,8 @@
     {
       "source": "boot-test/manual-stack/runtime/bin/switch-test",
       "destination": "tools/boot/manual-stack/runtime/bin/switch-test",
-      "sha256": "e74b3db0867702a728878aa0709ea831f23067d95c82bdf7c2a5b9936327f563"
+      "sha256": "ddd5b1535125c16d50a9304ffe1052c1a8ba39b71a420b572ae6e010644a7f97",
+      "original_import_sha256": "e74b3db0867702a728878aa0709ea831f23067d95c82bdf7c2a5b9936327f563"
     },
     {
       "source": "boot-test/manual-stack/runtime/manifest.json",
@@ -1672,7 +1680,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "5e6dfd4033a1d3294c415a6522d4bd3dac65d29a4ffae3761ccc5a742fed8d41",
+      "sha256": "ea68b92bf1d774ff0e353928cd37f00b132d0386b9ab92dc029786eacad2b6db",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -2335,6 +2343,11 @@
       "source": "tools/system/session.py",
       "destination": "tools/system/session.py",
       "sha256": "2580fa04c14a3707d8d32a8d893d29c0f7ea67b4bd61075bdf86e86d679f121c"
+    },
+    {
+      "source": "policy/test_manual_busy.py",
+      "destination": "components/policy/test_manual_busy.py",
+      "sha256": "c65f6d1e4b4ccfa0dca9dcc92e58fc687459f0a18519b72300595237888ac916"
     }
   ],
   "excluded": [

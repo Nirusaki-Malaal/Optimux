@@ -1,6 +1,7 @@
 """Niri observation adapter, isolated from the shared policy coordinator."""
 from . import niri_executor as executor
 import fnmatch
+import fcntl
 import hashlib
 import json
 import os
@@ -239,6 +240,21 @@ def start_session(root,settings):
     from . import niri_session
     niri_session.start(root,settings)
 
+def manual_switch_busy(runtime_dir=None):
+    runtime_dir = runtime_dir or Path(os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+    try:
+        guard = (Path(runtime_dir)/'dmux-manual-switch.lock').open('r')
+    except FileNotFoundError:
+        return False
+    with guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        fcntl.flock(guard, fcntl.LOCK_UN)
+    return False
+
+
 def display_status():
     handoff=query('panel-switch-status');render=query('rendering-info');outputs=query('outputs')
     panels=[o for o in outputs.values() if o.get('logical') is not None and o['name'].startswith('eDP-')]
@@ -250,11 +266,13 @@ def display_status():
     if route is None:raise RuntimeError('Unknown physical panel device')
     if handoff['phase']=='idle' and handoff['route']!=route:raise RuntimeError('Panel and coordinator route disagree')
     mode=panel['modes'][panel['current_mode']]
-    allowed=not handoff.get('error') and (handoff['phase']=='idle' or handoff['phase']=='unbound' and route=='intel')
+    pending=manual_switch_busy()
+    allowed=not pending and not handoff.get('error') and (handoff['phase']=='idle' or handoff['phase']=='unbound' and route=='intel')
     return dict(route=route,phase=handoff['phase'],gpu='NVIDIA graphics' if route=='nvidia' else 'Intel integrated graphics',
                 integrated_id='intel',discrete_id='nvidia',integrated_name='Intel',discrete_name='NVIDIA',
                 available_targets=[target for target in ('intel','nvidia') if target!=route] if allowed else [],
-                limitation='Start an Intel session before switching from this NVIDIA login.' if handoff['phase']=='unbound' and route=='nvidia' else None,
+                switch_in_progress=pending,
+                limitation='A switch helper is still running; waiting for it to finish.' if pending else 'Start an Intel session before switching from this NVIDIA login.' if handoff['phase']=='unbound' and route=='nvidia' else None,
                 output=name,refresh=f"{mode['refresh_rate']/1000:.0f} Hz",scale=f"{panel['logical']['scale']*100:.0f}%",
                 resolution=f"{mode['width']} × {mode['height']}",native=output.get('cross_gpu_composition') is False,error=handoff.get('error'))
 
