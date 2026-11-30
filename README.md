@@ -8,6 +8,19 @@ Switch the laptop's internal panel between Intel and NVIDIA without restarting
 the Wayland session. Optimux combines a handoff coordinator, driver modules,
 compositor integration, workload policy and a GPUI control application.
 
+## Why I built this
+
+I was frustrated that I couldn't find a working, end-to-end dynamic MUX solution
+for my NVIDIA laptop on Wayland. I wanted to change which GPU drives the panel
+while keeping my desktop and applications open. Restarting the session every
+time defeated the point of having switchable graphics.
+
+Getting there meant coordinating the compositor, both GPU drivers and the
+panel's firmware routing. The handoff also had to preserve rendering, capture,
+input, scaling and frame pacing. Optimux grew out of trying to make that whole
+path work on my machine, with a component layout that can later support more
+compositors and hardware.
+
 ## Current state
 
 **Experimental alpha, tested on one hardware profile.** Intel → NVIDIA → Intel
@@ -25,7 +38,19 @@ stock-kernel session is in Manual mode and needs fresh Auto commissioning.
 Logout/login, suspend/resume, shutdown and recovery still need full validation
 on this module port. KWin, GNOME and other hardware profiles are not supported yet.
 
+## Application
+
+Manual GPU controls:
+
+![Optimux manual controls with Intel driving the panel at 165 Hz](assets/screenshots/manual-control.png)
+
+Auto controls in observe mode, captured in the earlier UI:
+
+![Optimux Auto controls and application rules in observe mode](assets/screenshots/auto-observe.png)
+
 ## Benchmarks
+
+### Intel, stock-kernel runtime
 
 Measured on **Intel**, at 1920 × 1200, configured 165.002 Hz and scale 1.25,
 on 30 November 2026. The workload toggled overview 32 times after warm-up;
@@ -42,8 +67,29 @@ four complete timing windows covered 8.02 seconds of animation.
 
 The p95 values are the worst per-window measurements. Render-submit measures
 CPU/driver submission, not GPU execution. Presentation still misses refresh
-periods, so this is not a constant 165 FPS result. A matching NVIDIA run and
-unmodified-compositor comparison are pending. See [benchmark details](docs/performance.md).
+periods, so this is not a constant 165 FPS result. A matching stock-kernel NVIDIA run and
+unmodified-compositor comparison are pending.
+
+### NVIDIA, earlier runtime
+
+Recorded on 29 November 2026 with the panel routed to NVIDIA. This test used
+32 overview transitions at 0.15-second dwell. Relaunching Noctalia on the native
+NVIDIA renderer reduced copies and improved the measured presentation cadence.
+
+| Measurement | Before native shell launch | After native shell launch |
+| --- | ---: | ---: |
+| Observed completion FPS, including dwell | 113.9–120.9 | 146.6–156.0 |
+| Render-submit p95 | 3.77–3.84 ms | 3.24–3.46 ms |
+| Frame preparation p95 | 0.91–0.93 ms | 0.56–0.59 ms |
+| GPU shadow copies per timing window | 369–374 | 121–146 |
+| Skipped refresh periods per timing window | 88–103 | 18–37 |
+| CPU transfer attempts | 0 | 0 |
+
+Hardware refresh sampled 165.018 Hz after the change. These are ranges across
+recorded windows, not maximum FPS or input-latency measurements. The NVIDIA and
+Intel runs use different runtimes and dwell times, so they are not a direct
+GPU comparison. See [benchmark details](docs/performance.md) and the
+[NVIDIA result record](docs/benchmarks/nvidia-overview-2026-11-29.json).
 
 ## Architecture
 
@@ -91,20 +137,12 @@ Generic kernel-module deployment is pending.
 curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh
 ```
 
-The repository is currently private, so anonymous curl access is unavailable.
-Until it is public, use an authenticated GitHub CLI session:
-
-```sh
-gh api -H 'Accept: application/vnd.github.raw+json' \
-  repos/Nirusaki-Malaal/Optimux/contents/install.sh | sh
-```
-
 Arrow keys navigate, Space selects, I installs and R rolls back the control
 release. Installation does not switch GPUs, enable Auto or restart the desktop.
 Launch **Optimux** from the desktop menu after installing GUI + policy.
 
-The [installation guide](docs/installation.md) includes authenticated curl,
-custom paths and noninteractive commands.
+See the [installation guide](docs/installation.md) for custom paths and
+noninteractive commands.
 
 ## License
 

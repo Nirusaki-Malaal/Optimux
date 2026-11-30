@@ -1,0 +1,69 @@
+{
+  "before": {
+    "observed_completion_fps": [
+      113.9427356480851,
+      120.94520124113266
+    ],
+    "render_submit_p95_ms": [
+      3.773098,
+      3.842383
+    ],
+    "prepare_p95_ms": [
+      0.913674,
+      0.934545
+    ],
+    "gpu_shadow_copies": [
+      369.0,
+      374.0
+    ],
+    "animation_skipped_vblanks": [
+      88.0,
+      103.0
+    ],
+    "cpu_transfer_attempts": [
+      0.0,
+      0.0
+    ]
+  },
+  "after": {
+    "observed_completion_fps": [
+      146.57114974481448,
+      156.04040032133793
+    ],
+    "render_submit_p95_ms": [
+      3.239344,
+      3.455635
+    ],
+    "prepare_p95_ms": [
+      0.558596,
+      0.592163
+    ],
+    "gpu_shadow_copies": [
+      121.0,
+      146.0
+    ],
+    "animation_skipped_vblanks": [
+      18.0,
+      37.0
+    ],
+    "cpu_transfer_attempts": [
+      0.0,
+      0.0
+    ]
+  },
+  "before_report": "overview-workload-1795928774886752379.json",
+  "after_report": "overview-workload-1795928854287677773.json",
+  "workload": "32 alternating overview transitions at .15 s dwell, same compositor and boot",
+  "live_change": "Restarted Noctalia through niri native NVIDIA spawn defaults; observed render node changed renderD128 to renderD129",
+  "limits": "Measured software latency and presentation cadence. Full 165 Hz and fresh-login input behavior still need validation.",
+  "date": "2026-11-29",
+  "runtime": "Earlier experimental runtime, before the stock-kernel port",
+  "route": "nvidia",
+  "after_hardware_refresh_hz": 165.018,
+  "source_sha256": {
+    "noctalia-native-latency-comparison.json": "82c1aaf6173783dd6a14429880aee4e6b8bcd1caec17f9ebeffa7a0012da3fe2",
+    "overview-workload-1795928774886752379.json": "0393093ae87d4f14e6e180b945b7f87e50bea2a210186a52ab1d93f332d06f7d",
+    "overview-workload-1795928854287677773.json": "b0cb33efbc9664f9b3c6aaa3aa91c13cee05b0baa4d6aa4fd8db3d3195666b26",
+    "timings-0414d7d9-1795928854259852249.json": "4b3746f28c743eac8c94ee130878b7f1574f26edeccaa6708398ad23aaaa603d"
+  }
+}
