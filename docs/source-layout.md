@@ -3,6 +3,7 @@
 | Directory | Contents |
 | --- | --- |
 | `components/compositors/niri` | Pinned source recipe, cloud build and prebuilt installer |
+| `components/platforms` | Hardware profiles and kernel allowlist generation |
 | `components/policy` | Shared policy, sensors and compositor adapter modules |
 | `components/control-ui` | GPUI application and Cargo lockfile |
 | `components/kernel/handoff` | Coordinator, registry, Intel integration, component tests and stock-kernel port |

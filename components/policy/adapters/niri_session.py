@@ -14,6 +14,10 @@ def start(root,settings):
              GBM_BACKENDS_PATH=str(runtime/'gbm'),XDG_CURRENT_DESKTOP='niri',XDG_SESSION_TYPE='wayland',
              __EGL_VENDOR_LIBRARY_FILENAMES=str(runtime/'package-root/usr/share/glvnd/egl_vendor.d/10_nvidia.json')+':/usr/share/glvnd/egl_vendor.d/50_mesa.json',
              OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY='1')
+    from platform_profiles import session_profile
+    profile=session_profile(root,settings)
+    env.pop('OPTIMUX_PLATFORM_PROFILE',None)
+    if profile:env['OPTIMUX_PLATFORM_PROFILE']=str(profile)
     env['OPTIMUS_TELEMETRY_PROFILE']=settings.get('telemetry','intel-nvidia')
     directory=Path(env['XDG_RUNTIME_DIR'])/'optimus-control';directory.mkdir(mode=0o700,exist_ok=True)
     config=Path(env.get('XDG_CONFIG_HOME',Path.home()/'.config'))/'niri/config.kdl'

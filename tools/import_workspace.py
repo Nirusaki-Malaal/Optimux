@@ -24,6 +24,7 @@ def main():
     args=parser.parse_args();source=args.source.resolve();records=[]
     mappings={
         'policy':'components/policy',
+        'platforms':'components/platforms',
         'gpu-switch-ui':'components/control-ui',
         'kernel-handoff':'components/kernel/handoff',
         'patches-nvidia':'components/drivers/nvidia/patches',
@@ -45,7 +46,7 @@ def main():
             rel=path.relative_to(directory)
             if old=='release' and rel.parts[0]=='ci':continue
             if old=='boot-test' and rel.name=='IN_FLIGHT.md':continue
-            if path.is_file() and not path.is_symlink() and allowed(rel):copy(path,ROOT/new/rel)
+            if path.is_file() and not path.is_symlink() and (allowed(rel) or (old=='platforms' and rel.parts[0]=='profiles' and path.suffix=='.json')):copy(path,ROOT/new/rel)
     # Complete changed NVIDIA sources supplement the exact incremental patches.
     manifest=json.loads((source/'patches-nvidia/source-manifest.json').read_text())
     for name in manifest:

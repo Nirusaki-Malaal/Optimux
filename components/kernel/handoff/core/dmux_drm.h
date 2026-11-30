@@ -159,6 +159,11 @@ struct dmux_drm_panel_route {
  */
 /* Passive board GPIO observation only; never authorizes recovery or release. */
 int dmux_phn16_read_mux_gpio(const struct dmux_drm_panel_route *, u64 *raw);
+int dmux_drm_bind_platform_panel(struct dmux_drm_pins *pins,
+	struct drm_connector *intel, struct drm_connector *nvidia, u32 display,
+	struct dmux_drm_panel_route *out);
+int dmux_platform_read_mux_state(const struct dmux_drm_panel_route *route, u64 *raw);
+
 int dmux_drm_bind_phn16_panel(struct dmux_drm_pins *, struct drm_connector *intel,
 	struct drm_connector *nvidia, u32 display, struct dmux_drm_panel_route *out);
 int dmux_drm_validate_panel_route(struct dmux_drm_pins *, struct dmux_drm_panel_route *,

@@ -2971,18 +2971,19 @@ index 0000000..e61b201
 +    }
 +}
 diff --git a/src/backend/mod.rs b/src/backend/mod.rs
-index 815aad6..b38cab5 100644
+index 815aad6..4297081 100644
 --- a/src/backend/mod.rs
 +++ b/src/backend/mod.rs
-@@ -12,6 +12,7 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
+@@ -12,6 +12,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
  use crate::niri::Niri;
  use crate::utils::id::IdCounter;
  
 +mod manual_handoff;
++mod platform_profile;
  pub mod tty;
  pub use tty::Tty;
  
-@@ -56,6 +57,37 @@ impl OutputId {
+@@ -56,6 +58,37 @@ impl OutputId {
  }
  
  impl Backend {
@@ -3020,7 +3021,7 @@ index 815aad6..b38cab5 100644
      pub fn init(&mut self, niri: &mut Niri) {
          let _span = tracy_client::span!("Backend::init");
          match self {
-@@ -84,6 +116,47 @@ impl Backend {
+@@ -84,6 +117,47 @@ impl Backend {
          }
      }
  
@@ -3068,8 +3069,161 @@ index 815aad6..b38cab5 100644
      /// DRM render node of the primary renderer, if it has one.
      ///
      /// This is the node clients should allocate dma-bufs on for the primary renderer to import
+diff --git a/src/backend/platform_profile.rs b/src/backend/platform_profile.rs
+new file mode 100644
+index 0000000..99eb534
+--- /dev/null
++++ b/src/backend/platform_profile.rs
+@@ -0,0 +1,147 @@
++use std::path::Path;
++
++use serde::Deserialize;
++use smithay::backend::drm::DrmNode;
++
++#[derive(Deserialize, PartialEq, Eq)]
++struct Dmi {
++    vendor: String,
++    product: String,
++    bios: String,
++}
++
++#[derive(Deserialize)]
++struct Endpoint {
++    pci_driver: String,
++    acpi_gpu: String,
++}
++
++#[derive(Deserialize)]
++struct Endpoints {
++    integrated: Endpoint,
++    discrete: Endpoint,
++}
++
++#[derive(Deserialize)]
++struct Profile {
++    schema: u32,
++    backend: String,
++    dmi: Dmi,
++    endpoints: Endpoints,
++}
++
++fn endpoint_active(
++    profile: &Profile,
++    dmi: &Dmi,
++    driver: &str,
++    acpi: &str,
++    route: &str,
++) -> Option<bool> {
++    if profile.schema != 1 || profile.backend != "intel-nvidia-blanking-v1" || profile.dmi != *dmi {
++        return None;
++    }
++    let integrated = &profile.endpoints.integrated;
++    let discrete = &profile.endpoints.discrete;
++    let is_integrated = driver == integrated.pci_driver && acpi == integrated.acpi_gpu;
++    let is_discrete = driver == discrete.pci_driver && acpi == discrete.acpi_gpu;
++    if is_integrated == is_discrete {
++        return None;
++    }
++    match route {
++        "intel" => Some(is_integrated),
++        "nvidia" => Some(is_discrete),
++        _ => None,
++    }
++}
++
++pub(super) fn active_panel_endpoint(node: DrmNode) -> Option<bool> {
++    let profile_path = std::env::var_os("OPTIMUX_PLATFORM_PROFILE")?;
++    let profile: Profile = serde_json::from_slice(&std::fs::read(profile_path).ok()?).ok()?;
++    let dmi_root = Path::new("/sys/class/dmi/id");
++    let read = |name| {
++        std::fs::read_to_string(dmi_root.join(name))
++            .ok()
++            .map(|s| s.trim().to_owned())
++    };
++    let dmi = Dmi {
++        vendor: read("sys_vendor")?,
++        product: read("product_name")?,
++        bios: read("bios_version")?,
++    };
++    let device = node.dev_path()?;
++    let sysfs = Path::new("/sys/class/drm")
++        .join(device.file_name()?)
++        .join("device");
++    let driver = std::fs::canonicalize(sysfs.join("driver")).ok()?;
++    let driver = driver.file_name()?.to_str()?;
++    let acpi = std::fs::read_to_string(sysfs.join("firmware_node/path")).ok()?;
++    let route = std::fs::read_to_string("/run/optimus-greeter-route/route").ok()?;
++    endpoint_active(&profile, &dmi, driver, acpi.trim(), route.trim())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn profile() -> Profile {
++        serde_json::from_value(serde_json::json!({
++            "schema": 1, "backend": "intel-nvidia-blanking-v1",
++            "dmi": {"vendor": "Test vendor", "product": "Different laptop", "bios": "2.0"},
++            "endpoints": {
++                "integrated": {"pci_driver": "i915", "acpi_gpu": "\\_SB.GFX"},
++                "discrete": {"pci_driver": "nvidia", "acpi_gpu": "\\_SB.PEG.GPU"}
++            }
++        }))
++        .unwrap()
++    }
++
++    #[test]
++    fn platform_profile_uses_identity_instead_of_pci_addresses() {
++        let p = profile();
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "i915", "\\_SB.GFX", "intel"),
++            Some(true)
++        );
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "nvidia", "\\_SB.PEG.GPU", "intel"),
++            Some(false)
++        );
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "nvidia", "\\_SB.PEG.GPU", "nvidia"),
++            Some(true)
++        );
++    }
++
++    #[test]
++    fn platform_profile_does_not_hide_unknown_devices_or_routes() {
++        let p = profile();
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "nvidia", "\\_SB.EXTERNAL", "intel"),
++            None
++        );
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "i915", "\\_SB.GFX", "unknown"),
++            None
++        );
++    }
++
++    #[test]
++    fn platform_profile_rejects_wrong_bios_and_ambiguous_endpoints() {
++        let mut p = profile();
++        let wrong = Dmi {
++            vendor: p.dmi.vendor.clone(),
++            product: p.dmi.product.clone(),
++            bios: "3.0".into(),
++        };
++        assert_eq!(
++            endpoint_active(&p, &wrong, "i915", "\\_SB.GFX", "intel"),
++            None
++        );
++        p.endpoints.discrete.pci_driver = "i915".into();
++        p.endpoints.discrete.acpi_gpu = "\\_SB.GFX".into();
++        assert_eq!(
++            endpoint_active(&p, &p.dmi, "i915", "\\_SB.GFX", "intel"),
++            None
++        );
++    }
++}
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index 22e4940..c529025 100644
+index 22e4940..27b476d 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
 @@ -1,3 +1,8 @@
@@ -3284,7 +3438,7 @@ index 22e4940..c529025 100644
          // DrmScanner will preserve any existing connector-CRTC mapping.
          let scan_result = match device.drm_scanner.scan_connectors(&device.drm) {
              Ok(x) => x,
-@@ -1264,7 +1339,43 @@ impl Tty {
+@@ -1264,7 +1339,29 @@ impl Tty {
          connector: connector::Info,
          crtc: crtc::Handle,
      ) -> anyhow::Result<()> {
@@ -3302,33 +3456,19 @@ index 22e4940..c529025 100644
 +    ) -> anyhow::Result<()> {
 +        let reuse_output = existing_output.is_some();
          let connector_name = format_connector_name(&connector);
-+        // Both DRM devices can report this single muxed panel as connected.
-+        // On a new session, preserve the current boot's completed route so
-+        // the inactive panel endpoint cannot become an invisible second monitor.
++        // Keep the inactive endpoint of a verified panel out of the logical layout.
 +        if !reuse_output
 +            && connector.interface() == connector::Interface::EmbeddedDisplayPort
 +            && std::env::var_os("OPTIMUS_MANUAL_RUNTIME").is_some()
-+            && std::fs::read_to_string("/sys/class/dmi/id/product_name")
-+                .is_ok_and(|model| model.trim() == "Predator PHN16-71")
++            && super::platform_profile::active_panel_endpoint(node) == Some(false)
 +        {
-+            let recorded = std::fs::read_to_string("/run/optimus-greeter-route/route")
-+                .unwrap_or_default();
-+            let path = match recorded.trim() {
-+                "intel" => Some("/dev/dri/by-path/pci-0000:00:02.0-card"),
-+                "nvidia" => Some("/dev/dri/by-path/pci-0000:01:00.0-card"),
-+                _ => None,
-+            };
-+            if let Some(active) = path.and_then(|path| DrmNode::from_path(path).ok()) {
-+                if node != active {
-+                    info!(?node, ?active, "skipping inactive muxed panel endpoint at session startup");
-+                    return Ok(());
-+                }
-+            }
++            info!(?node, "skipping inactive muxed panel endpoint at session startup");
++            return Ok(());
 +        }
          debug!("connecting connector: {connector_name}");
  
          let device = self.devices.get_mut(&node).context("missing device")?;
-@@ -1329,6 +1440,7 @@ impl Tty {
+@@ -1329,6 +1426,7 @@ impl Tty {
              );
          }
  
@@ -3336,7 +3476,7 @@ index 22e4940..c529025 100644
          debug!("picking mode: {mode:?}");
  
          let mut orientation = None;
-@@ -1388,28 +1500,27 @@ impl Tty {
+@@ -1388,28 +1486,27 @@ impl Tty {
          // Update the output mode.
          let (physical_width, physical_height) = connector.size().unwrap_or((0, 0));
  
@@ -3381,7 +3521,7 @@ index 22e4940..c529025 100644
          output.user_data().insert_if_missing(|| output_name.clone());
          if let Some(x) = orientation {
              output.user_data().insert_if_missing(|| PanelOrientation(x));
-@@ -1517,22 +1628,31 @@ impl Tty {
+@@ -1517,22 +1614,31 @@ impl Tty {
          }
  
          let mut dmabuf_feedback = None;
@@ -3428,7 +3568,7 @@ index 22e4940..c529025 100644
              }
          }
  
-@@ -1557,7 +1677,16 @@ impl Tty {
+@@ -1557,7 +1663,16 @@ impl Tty {
          let sequence_delta_plot_name =
              tracy_client::PlotName::new_leak(format!("{connector_name} sequence delta"));
  
@@ -3445,7 +3585,7 @@ index 22e4940..c529025 100644
              name: output_name,
              connector: connector.handle(),
              compositor,
-@@ -1574,7 +1703,16 @@ impl Tty {
+@@ -1574,7 +1689,16 @@ impl Tty {
          let res = device.surfaces.insert(crtc, surface);
          assert!(res.is_none(), "crtc must not have already existed");
  
@@ -3463,7 +3603,7 @@ index 22e4940..c529025 100644
  
          if niri.monitors_active {
              // Redraw the new monitor.
-@@ -1621,19 +1759,15 @@ impl Tty {
+@@ -1621,19 +1745,15 @@ impl Tty {
  
          debug!("disconnecting connector: {:?}", surface.name.connector);
  
@@ -3492,7 +3632,7 @@ index 22e4940..c529025 100644
      }
  
      fn on_vblank(
-@@ -1646,6 +1780,15 @@ impl Tty {
+@@ -1646,6 +1766,15 @@ impl Tty {
          let span = tracy_client::span!("Tty::on_vblank");
  
          let now = get_monotonic_time();
@@ -3508,7 +3648,7 @@ index 22e4940..c529025 100644
  
          let Some(device) = self.devices.get_mut(&node) else {
              // I've seen it happen.
-@@ -1658,6 +1801,14 @@ impl Tty {
+@@ -1658,6 +1787,14 @@ impl Tty {
              return;
          };
  
@@ -3523,7 +3663,7 @@ index 22e4940..c529025 100644
          // Finish the Tracy frame, if any.
          drop(surface.vblank_frame.take());
  
-@@ -1701,19 +1852,7 @@ impl Tty {
+@@ -1701,19 +1838,7 @@ impl Tty {
              .unwrap()
              .message(&message, 0);
  
@@ -3544,7 +3684,7 @@ index 22e4940..c529025 100644
          let Some(output_state) = niri.output_state.get_mut(&output) else {
              error!("missing output state for {name}");
              return;
-@@ -1773,6 +1912,10 @@ impl Tty {
+@@ -1773,6 +1898,10 @@ impl Tty {
          // Mark the last frame as submitted.
          match surface.compositor.frame_submitted() {
              Ok(Some((mut feedback, target_presentation_time))) => {
@@ -3555,7 +3695,7 @@ index 22e4940..c529025 100644
                  let refresh = match refresh_interval {
                      Some(refresh) => {
                          if output_state.frame_clock.vrr() {
-@@ -1877,6 +2020,33 @@ impl Tty {
+@@ -1877,6 +2006,33 @@ impl Tty {
          self.session.seat()
      }
  
@@ -3589,7 +3729,7 @@ index 22e4940..c529025 100644
      pub fn with_primary_renderer<T>(
          &mut self,
          f: impl FnOnce(&mut GlesRenderer) -> T,
-@@ -1888,6 +2058,63 @@ impl Tty {
+@@ -1888,6 +2044,63 @@ impl Tty {
          Some(f(renderer.as_gles_renderer()))
      }
  
@@ -3653,7 +3793,7 @@ index 22e4940..c529025 100644
      pub fn primary_render_node(&mut self) -> Option<DrmNode> {
          // Only meaningful while the primary renderer exists.
          self.gpu_manager
-@@ -1905,8 +2132,13 @@ impl Tty {
+@@ -1905,8 +2118,13 @@ impl Tty {
          let span = tracy_client::span!("Tty::render");
  
          let mut rv = RenderResult::Skipped;
@@ -3668,7 +3808,7 @@ index 22e4940..c529025 100644
          let Some(device) = self.devices.get_mut(&tty_state.node) else {
              error!("missing output device");
              return rv;
-@@ -1925,24 +2157,37 @@ impl Tty {
+@@ -1925,24 +2143,37 @@ impl Tty {
              return rv;
          }
  
@@ -3712,7 +3852,7 @@ index 22e4940..c529025 100644
          let mut elements = niri.render_to_vec(ctx, output, true);
  
          // Visualize the damage, if enabled.
-@@ -1970,7 +2215,7 @@ impl Tty {
+@@ -1970,7 +2201,7 @@ impl Tty {
                  flags.remove(primary_scanout_flag);
                  flags.remove(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT);
              }
@@ -3721,7 +3861,7 @@ index 22e4940..c529025 100644
                  flags.remove(FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT);
              }
              if debug.skip_cursor_only_updates_during_vrr {
-@@ -1983,10 +2228,14 @@ impl Tty {
+@@ -1983,10 +2214,14 @@ impl Tty {
              flags
          };
  
@@ -3736,7 +3876,7 @@ index 22e4940..c529025 100644
                  let needs_sync = res.needs_sync()
                      || self
                          .config
-@@ -2002,6 +2251,7 @@ impl Tty {
+@@ -2002,6 +2237,7 @@ impl Tty {
                      }
                  }
  
@@ -3744,7 +3884,7 @@ index 22e4940..c529025 100644
                  niri.update_primary_scanout_output(output, &res.states);
                  if let Some(dmabuf_feedback) = surface.dmabuf_feedback.as_ref() {
                      niri.send_dmabuf_feedbacks(output, dmabuf_feedback, &res.states);
-@@ -2012,6 +2262,7 @@ impl Tty {
+@@ -2012,6 +2248,7 @@ impl Tty {
                          niri.take_presentation_feedbacks(output, &res.states);
                      let data = (presentation_feedbacks, target_presentation_time);
  
@@ -3752,7 +3892,7 @@ index 22e4940..c529025 100644
                      match drm_compositor.queue_frame(data) {
                          Ok(()) => {
                              let output_state = niri.output_state.get_mut(output).unwrap();
-@@ -2034,6 +2285,16 @@ impl Tty {
+@@ -2034,6 +2271,16 @@ impl Tty {
                              output_state.frame_callback_sequence =
                                  output_state.frame_callback_sequence.wrapping_add(1);
  
@@ -3769,7 +3909,7 @@ index 22e4940..c529025 100644
                              return RenderResult::Submitted;
                          }
                          Err(err) => {
-@@ -2060,6 +2321,10 @@ impl Tty {
+@@ -2060,6 +2307,10 @@ impl Tty {
      }
  
      pub fn change_vt(&mut self, vt: i32) {
@@ -3780,7 +3920,7 @@ index 22e4940..c529025 100644
          if let Err(err) = self.session.change_vt(vt) {
              warn!("error changing VT: {err}");
          }
-@@ -2087,40 +2352,47 @@ impl Tty {
+@@ -2087,40 +2338,47 @@ impl Tty {
      }
  
      pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
@@ -3855,7 +3995,7 @@ index 22e4940..c529025 100644
          let crtc = tty_state.crtc;
  
          let device = self
-@@ -2130,7 +2402,11 @@ impl Tty {
+@@ -2130,7 +2388,11 @@ impl Tty {
  
          let surface = device.surfaces.get(&crtc).context("missing surface")?;
          if let Some(gamma_props) = &surface.gamma_props {
@@ -3868,7 +4008,7 @@ index 22e4940..c529025 100644
          } else {
              // Setting gamma is not supported.
              Ok(0)
-@@ -2138,7 +2414,22 @@ impl Tty {
+@@ -2138,7 +2400,22 @@ impl Tty {
      }
  
      pub fn set_gamma(&mut self, output: &Output, ramp: Option<Vec<u16>>) -> anyhow::Result<()> {
@@ -3892,7 +4032,7 @@ index 22e4940..c529025 100644
          let crtc = tty_state.crtc;
  
          let device = self
-@@ -2147,16 +2438,15 @@ impl Tty {
+@@ -2147,16 +2424,15 @@ impl Tty {
              .context("missing device")?;
          let surface = device.surfaces.get_mut(&crtc).context("missing surface")?;
  
@@ -3912,7 +4052,7 @@ index 22e4940..c529025 100644
          gamma_props.set_gamma(&device.drm, ramp)
      }
  
-@@ -2168,6 +2458,13 @@ impl Tty {
+@@ -2168,6 +2444,13 @@ impl Tty {
  
          for (node, device) in &self.devices {
              for (connector, crtc) in device.drm_scanner.crtcs() {
@@ -3926,7 +4066,7 @@ index 22e4940..c529025 100644
                  let connector_name = format_connector_name(connector);
                  let physical_size = connector.size();
                  let output_name = device.known_crtc_name(&crtc, connector, disable_monitor_names);
-@@ -2233,14 +2530,7 @@ impl Tty {
+@@ -2233,14 +2516,7 @@ impl Tty {
                      });
                  let vrr_enabled = surface.is_some_and(|surface| surface.compositor.vrr_enabled());
  
@@ -3942,7 +4082,7 @@ index 22e4940..c529025 100644
  
                  let id = device.known_crtcs.get(&crtc).map(|info| info.id);
                  let id = id.unwrap_or_else(|| {
-@@ -2276,6 +2566,24 @@ impl Tty {
+@@ -2276,6 +2552,24 @@ impl Tty {
              }
          }
  
@@ -3967,7 +4107,7 @@ index 22e4940..c529025 100644
          let mut guard = self.ipc_outputs.lock().unwrap();
          *guard = ipc_outputs;
          niri.ipc_outputs_changed = true;
-@@ -2308,8 +2616,16 @@ impl Tty {
+@@ -2308,8 +2602,16 @@ impl Tty {
              return;
          }
  
@@ -3984,7 +4124,7 @@ index 22e4940..c529025 100644
                  if let Err(err) = surface.compositor.clear() {
                      warn!("error clearing drm surface: {err:?}");
                  }
-@@ -2320,31 +2636,36 @@ impl Tty {
+@@ -2320,31 +2622,36 @@ impl Tty {
      pub fn set_output_on_demand_vrr(&mut self, niri: &mut Niri, output: &Output, enable_vrr: bool) {
          let _span = tracy_client::span!("Tty::set_output_on_demand_vrr");
  
@@ -4039,7 +4179,7 @@ index 22e4940..c529025 100644
      }
  
      fn compute_ignored_nodes(&self) -> HashSet<DrmNode> {
-@@ -2442,6 +2763,13 @@ impl Tty {
+@@ -2442,6 +2749,13 @@ impl Tty {
  
          for (&node, device) in &mut self.devices {
              for (&crtc, surface) in device.surfaces.iter_mut() {
@@ -4053,7 +4193,7 @@ index 22e4940..c529025 100644
                  let config = self
                      .config
                      .borrow()
-@@ -2503,18 +2831,7 @@ impl Tty {
+@@ -2503,18 +2817,7 @@ impl Tty {
                      continue;
                  }
  
@@ -4073,7 +4213,7 @@ index 22e4940..c529025 100644
                  let Some(output_state) = niri.output_state.get_mut(&output) else {
                      error!("missing state for output {:?}", surface.name.connector);
                      continue;
-@@ -2577,6 +2894,13 @@ impl Tty {
+@@ -2577,6 +2880,13 @@ impl Tty {
              let disable_monitor_names = config.debug.disable_monitor_names;
  
              for (connector, crtc) in device.drm_scanner.crtcs() {
@@ -4087,7 +4227,7 @@ index 22e4940..c529025 100644
                  // Check if connected.
                  if connector.state() != connector::State::Connected {
                      continue;
-@@ -2941,10 +3265,119 @@ fn ignored_nodes_from_config(config: &Config) -> HashSet<DrmNode> {
+@@ -2941,10 +3251,119 @@ fn ignored_nodes_from_config(config: &Config) -> HashSet<DrmNode> {
      disabled_nodes
  }
  
@@ -4209,7 +4349,7 @@ index 22e4940..c529025 100644
      surface_render_node: Option<DrmNode>,
      surface_scanout_node: DrmNode,
  ) -> Result<SurfaceDmabufFeedback, io::Error> {
-@@ -2961,11 +3394,11 @@ fn surface_dmabuf_feedback(
+@@ -2961,11 +3380,11 @@ fn surface_dmabuf_feedback(
      // We limit the scan-out trache to formats we can also render from so that there is always a
      // fallback render path available in case the supplied buffer can not be scanned out directly.
      let mut primary_scanout_formats = primary_plane_formats
@@ -4223,7 +4363,7 @@ index 22e4940..c529025 100644
          .copied()
          .collect::<Vec<_>>();
  
-@@ -2974,12 +3407,12 @@ fn surface_dmabuf_feedback(
+@@ -2974,12 +3393,12 @@ fn surface_dmabuf_feedback(
      //
      // Also limit scan-out formats to Linear if we have a device without a render node (i.e.
      // we're rendering on a different device).
@@ -4238,7 +4378,7 @@ index 22e4940..c529025 100644
  
      trace!(
          "primary scanout formats: {}, overlay adds: {}",
-@@ -3006,9 +3439,9 @@ fn surface_dmabuf_feedback(
+@@ -3006,9 +3425,9 @@ fn surface_dmabuf_feedback(
          )
          .build()?;
  
@@ -4250,7 +4390,7 @@ index 22e4940..c529025 100644
          scanout.clone()
      } else {
          builder.build()?
-@@ -3647,6 +4080,382 @@ mod tests {
+@@ -3647,6 +4066,382 @@ mod tests {
  
      use crate::backend::tty::{calculate_drm_mode_from_modeline, calculate_mode_cvt};
  

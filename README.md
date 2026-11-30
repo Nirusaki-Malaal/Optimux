@@ -115,6 +115,9 @@ candidates without replacing the distribution compositor or interrupting a
 running session. See [component contracts](docs/architecture.md) and
 [source layout](docs/source-layout.md).
 
+Hardware identity and panel pairing are defined in [platform profiles](components/platforms/README.md).
+Only the Acer profile has physical validation so far.
+
 ## Future goals
 
 | Area | Next goal |

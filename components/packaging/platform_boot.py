@@ -6,6 +6,7 @@ import shlex
 import shutil
 import subprocess
 import tempfile
+import sys
 from installer import sha,verify_release,atom_json
 
 
@@ -29,8 +30,19 @@ def grub_entry(kernel,cmdline,mount,microcode=False):
 
 def prepare(prefix,sysroot=Path('/'),apply=False,mount=None,cmdline=None):
     release=(prefix/'current').resolve();receipt=json.loads((release/'receipt.json').read_text());verify_release(release,receipt)
-    if 'platform-acer-phn16' not in receipt['components']:raise ValueError('Install the platform component first')
-    profile=json.loads((release/'manifests/profiles/acer-phn16-71-v120.json').read_text());kernel=profile['kernel']
+    if not any(name.startswith('platform-') for name in receipt['components']):raise ValueError('Install the platform component first')
+    profiles=list((release/'manifests/profiles').glob('*.json'))
+    if len(profiles)!=1:raise ValueError('Exactly one installed platform profile is required')
+    profile=json.loads(profiles[0].read_text());kernel=profile['kernel']
+    installed=json.loads((release/'installation.json').read_text())
+    identity=installed.get('platform_profile')
+    if identity:
+        if identity!=profile.get('id'):raise ValueError('Installed platform metadata is inconsistent')
+        sys.path.insert(0,str(release/'policy'))
+        from platform_profiles import load_profile, matches_dmi, firmware_matches
+        hardware=load_profile(release/'share/platforms'/(identity+'.json'))
+        if hardware['id']!=identity or not matches_dmi(hardware,sysroot) or not firmware_matches(hardware,sysroot):
+            raise ValueError('Hardware/firmware profile mismatch')
     if sysroot==Path('/'):
         for field,file in (('product','product_name'),('bios','bios_version')):
             if (sysroot/'sys/class/dmi/id'/file).read_text().strip()!=profile[field]:raise ValueError('Platform profile does not match this machine')

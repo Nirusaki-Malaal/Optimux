@@ -1,0 +1,48 @@
+{
+  "schema": 1,
+  "id": "acer-phn16-71-v120",
+  "backend": "intel-nvidia-blanking-v1",
+  "dmi": {
+    "vendor": "Acer",
+    "product": "Predator PHN16-71",
+    "bios": "V1.20"
+  },
+  "endpoints": {
+    "integrated": {
+      "drm_driver": "i915",
+      "pci_driver": "i915",
+      "acpi_gpu": "\\_SB_.PC00.GFX0",
+      "acpi_panel": "DD1F"
+    },
+    "discrete": {
+      "drm_driver": "nvidia-drm",
+      "pci_driver": "nvidia",
+      "acpi_gpu": "\\_SB_.PC00.PEG1.PEGP",
+      "acpi_panel": "LCD0"
+    }
+  },
+  "panel_adr": 2147525712,
+  "firmware_tables": [
+    {
+      "signature": "DSDT",
+      "length": 240831,
+      "sha256": "3ec07f538641f60442cd10915d729c16c9de23cdf2b4ad3c136ce3f97bed0791"
+    },
+    {
+      "signature": "SSDT",
+      "length": 13190,
+      "sha256": "d87b0ac2d26b8c303e0994dc2c1a815b53122348b5e2a760af2a971729a6200f"
+    },
+    {
+      "signature": "SSDT",
+      "length": 28470,
+      "sha256": "acff3e9e18ae868b5628d58b691a83042ba90db5dd9ced2bef3ef76ebab3fe2e"
+    }
+  ],
+  "route_readback": "acer-mxds-zero",
+  "output_aliases": [
+    "eDP-1",
+    "eDP-2"
+  ],
+  "telemetry": "intel-nvidia"
+}

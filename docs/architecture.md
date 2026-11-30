@@ -8,6 +8,7 @@ Cross-component contracts are versioned separately from upstream releases.
 | `components/compositors/niri/` | Niri and Smithay patches, cloud build, binary package and installer |
 | `tests/compositors/niri/` | Archive validation and component installation contracts |
 | `.github/workflows/` | Build orchestration and artifact retention |
+| `components/platforms/` | Shared hardware identity, endpoint pairing and generated kernel profiles |
 | `assets/` | Optimux branding |
 | `docs/` | Compatibility and installation documentation |
 

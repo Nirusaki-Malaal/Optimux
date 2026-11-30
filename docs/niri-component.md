@@ -23,7 +23,7 @@ Then verify the checksums and install the component:
 
 ```sh
 sha256sum --check SHA256SUMS
-python install-niri.py niri-26.04-optimus-alpha1.tar.gz
+python install-niri.py niri-26.04-optimus-alpha2.tar.gz
 ```
 
 The installer creates a versioned component under

@@ -115,7 +115,7 @@ ensure_series([('psr-exit', '0010-i915-report-edp-psr-exit.patch')])
 dest = source / 'lib/dmux'
 dest.mkdir(exist_ok=True)
 hashes = {}
-for name in ('dmux_core.c', 'dmux_core.h', 'dmux_kunit.c', 'dmux_drm.c', 'dmux_drm.h', 'dmux_phn16.c', 'dmux_phn16_provider.c', 'dmux_phn16_provider.h', 'dmux_drm_kunit.c', 'dmux_nvkms_kunit.c', 'dmux_manual.c', 'dmux_manual.h', 'dmux_manual_uapi.h', 'dmux_manual_kunit.c'):
+for name in ('dmux_core.c', 'dmux_core.h', 'dmux_kunit.c', 'dmux_drm.c', 'dmux_drm.h', 'dmux_phn16.c', 'dmux_platform_profiles.h', 'dmux_phn16_provider.c', 'dmux_phn16_provider.h', 'dmux_drm_kunit.c', 'dmux_nvkms_kunit.c', 'dmux_manual.c', 'dmux_manual.h', 'dmux_manual_uapi.h', 'dmux_manual_kunit.c'):
     data = (root / 'core' / name).read_bytes()
     (dest / name).write_bytes(data)
     hashes[name] = hashlib.sha256(data).hexdigest()

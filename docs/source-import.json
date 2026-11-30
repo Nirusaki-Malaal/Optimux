@@ -26,7 +26,8 @@
     {
       "source": "policy/adapters/niri_session.py",
       "destination": "components/policy/adapters/niri_session.py",
-      "sha256": "d06a6c041e95bcb4a45950ab628cd72039f2b2476652d012306560cb2c5532c0"
+      "sha256": "f2f1eea3eb17522a11df0147245a693281c9f7ad4f43f5343a17564ed7a9aba2",
+      "original_import_sha256": "d06a6c041e95bcb4a45950ab628cd72039f2b2476652d012306560cb2c5532c0"
     },
     {
       "source": "policy/backend_cli.py",
@@ -248,7 +249,8 @@
     {
       "source": "kernel-handoff/core/dmux_drm.h",
       "destination": "components/kernel/handoff/core/dmux_drm.h",
-      "sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
+      "sha256": "b3ca54023681339ca8e963ad19ff58da451be3292e324e4ea26a33f595644652",
+      "original_import_sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
     },
     {
       "source": "kernel-handoff/core/dmux_drm_kunit.c",
@@ -288,12 +290,14 @@
     {
       "source": "kernel-handoff/core/dmux_phn16.c",
       "destination": "components/kernel/handoff/core/dmux_phn16.c",
-      "sha256": "4860164ad61f31e88602ca205233c81b0d4ccdc3d5bd1b7dae2d0bd82457d1d3"
+      "sha256": "c975c9891b43d3f4d3bb70c66ef297c168e0c0f98da7bfed0c815439bec0bb59",
+      "original_import_sha256": "4860164ad61f31e88602ca205233c81b0d4ccdc3d5bd1b7dae2d0bd82457d1d3"
     },
     {
       "source": "kernel-handoff/core/dmux_phn16_provider.c",
       "destination": "components/kernel/handoff/core/dmux_phn16_provider.c",
-      "sha256": "ce877b7e8afb87aeb224a394a002f015eee128a1d1ad3e834af188aa615a7514"
+      "sha256": "7090a9c7f1dff0fdc4c292b7e3b40acdbc76b2effe530c385ad928c2326a84d5",
+      "original_import_sha256": "ce877b7e8afb87aeb224a394a002f015eee128a1d1ad3e834af188aa615a7514"
     },
     {
       "source": "kernel-handoff/core/dmux_phn16_provider.h",
@@ -538,7 +542,8 @@
     {
       "source": "kernel-handoff/run-kunit.py",
       "destination": "components/kernel/handoff/run-kunit.py",
-      "sha256": "f160fdb54c6e7a23b4a6ba6b065541a433af1d2c9e8ddc324b27e56cfb2b57c5"
+      "sha256": "ea4d7316f1a81a8ed5e304046871bdfe691448c21a02327cbe629e59bf666124",
+      "original_import_sha256": "f160fdb54c6e7a23b4a6ba6b065541a433af1d2c9e8ddc324b27e56cfb2b57c5"
     },
     {
       "source": "kernel-handoff/source-extraction.json",
@@ -558,7 +563,7 @@
     {
       "source": "kernel-handoff/stock-kernel/README.md",
       "destination": "components/kernel/handoff/stock-kernel/README.md",
-      "sha256": "a9e22d58f91fd9c705f741cd98609d1ecae0739c7f2daf98f2dba91ce6546572",
+      "sha256": "642d265994e03bbb7041a32703437b33cfc2ec5059369ea82f4379db30cceb44",
       "original_import_sha256": "36ba644c8e6c2ebdf5c3bd218c1355bfc4ae204eeb2a8fbd43eabef30a3e1d74"
     },
     {
@@ -594,7 +599,8 @@
     {
       "source": "kernel-handoff/stock-kernel/install-boot.py",
       "destination": "components/kernel/handoff/stock-kernel/install-boot.py",
-      "sha256": "48294557a76228cbb92c52bcbe02ba3de9d7de4c3704fc25171e99ac49f62262"
+      "sha256": "9331bf83131e6cee9452cbfaed070ba5ba7bf906c82e4c7eaaa33465fc7345c8",
+      "original_import_sha256": "48294557a76228cbb92c52bcbe02ba3de9d7de4c3704fc25171e99ac49f62262"
     },
     {
       "source": "kernel-handoff/stock-kernel/mode.c",
@@ -649,7 +655,8 @@
     {
       "source": "kernel-handoff/stock-kernel/stage-local.py",
       "destination": "components/kernel/handoff/stock-kernel/stage-local.py",
-      "sha256": "4c6e6f580e620011024bed7b1f9b1993c48f72d7a2bab9e2cb021dd18c428f7e"
+      "sha256": "7a33509280a6d3d1ba0b1154b89dcae1b8fbc249db6a4edda383679ac771c3ce",
+      "original_import_sha256": "4c6e6f580e620011024bed7b1f9b1993c48f72d7a2bab9e2cb021dd18c428f7e"
     },
     {
       "source": "kernel-handoff/tests/README.md",
@@ -1664,7 +1671,8 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
+      "sha256": "5e6dfd4033a1d3294c415a6522d4bd3dac65d29a4ffae3761ccc5a742fed8d41",
+      "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
       "source": "release/install.sh",
@@ -1674,7 +1682,8 @@
     {
       "source": "release/installer.py",
       "destination": "components/packaging/installer.py",
-      "sha256": "1411604f268d28486b2fda01de80eadbc0570627fdfcabc2f6087fce8d141624"
+      "sha256": "2c65caeaa62e31ce808aa9654c5f445cc376ed96e582dd2ef59c11992c60e608",
+      "original_import_sha256": "1411604f268d28486b2fda01de80eadbc0570627fdfcabc2f6087fce8d141624"
     },
     {
       "source": "release/integrate.py",
@@ -1694,12 +1703,14 @@
     {
       "source": "release/launcher.py",
       "destination": "components/packaging/launcher.py",
-      "sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
+      "sha256": "fcfe081403164b6932b8d253159fcaef17ff044d7718f57f065980027d1a5634",
+      "original_import_sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
     },
     {
       "source": "release/platform_boot.py",
       "destination": "components/packaging/platform_boot.py",
-      "sha256": "794e110893ff01eaa9f51bf7a1e383bac0658ea18d2cd27a9e3893ce907600ed"
+      "sha256": "f446d130a943fb83af100c6282d38969a55b655d1350d840fcfc98fa5d191f22",
+      "original_import_sha256": "794e110893ff01eaa9f51bf7a1e383bac0658ea18d2cd27a9e3893ce907600ed"
     },
     {
       "source": "release/policy_launcher.py",
@@ -1724,7 +1735,8 @@
     {
       "source": "tools/noctalia-panel/launch.py",
       "destination": "components/shells/noctalia/launch.py",
-      "sha256": "e6c2b09e3d84a9b1c0dd1637f6284eb0fd461fcf9c15f82ee1f017e1e0427dc1"
+      "sha256": "74d32d762dad88b42c1601db10714c67f4279b84e0c5967d74ea755cb07ace91",
+      "original_import_sha256": "e6c2b09e3d84a9b1c0dd1637f6284eb0fd461fcf9c15f82ee1f017e1e0427dc1"
     },
     {
       "source": "tools/noctalia-panel/restart-after-exit.py",
@@ -2274,6 +2286,33 @@
       "source": "COMPONENTS.md",
       "destination": "docs/components.md",
       "sha256": "e8eac97aa2981cb94d5188251cfbe820cf7b11772cf3e02fc2907f946d3cd5f2"
+    },
+    {
+      "source": "policy/platform_profiles.py",
+      "destination": "components/policy/platform_profiles.py",
+      "sha256": "b73c32f9da30722a4119317ebc471c47e80f1e851e7f04e741a2467f676e59ce",
+      "original_import_sha256": "f18b75e2f7db42a79c3a51ed7c48901553a039c34b041a6f1e9096facc036627"
+    },
+    {
+      "source": "kernel-handoff/core/dmux_platform_profiles.h",
+      "destination": "components/kernel/handoff/core/dmux_platform_profiles.h",
+      "sha256": "abfe5e15a9409fd3ff943afa37417cbba277ed2ebf251fefb2f56915a138c791"
+    },
+    {
+      "source": "platforms/generate_kernel.py",
+      "destination": "components/platforms/generate_kernel.py",
+      "sha256": "9f097ab451c01f2e55b3d290222bafe8c5bed0881a16c8152fc828bd0d9553a9",
+      "original_import_sha256": "741de76b8d15b88a816d20c3e17aa6f5f8f413a82d9db648072e2b37957d5168"
+    },
+    {
+      "source": "platforms/README.md",
+      "destination": "components/platforms/README.md",
+      "sha256": "322e0a316bc4138a779acf2730030217a638fe0846af61ad1b9592eb84cd5d1e"
+    },
+    {
+      "source": "platforms/profiles/acer-phn16-71-v120.json",
+      "destination": "components/platforms/profiles/acer-phn16-71-v120.json",
+      "sha256": "fb4db04e583e88389dadb29ef0e41d7a5e8464f3a63af22156f1c4f29d4352b1"
     }
   ],
   "excluded": [

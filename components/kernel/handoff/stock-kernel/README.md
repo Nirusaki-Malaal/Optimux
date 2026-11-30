@@ -30,3 +30,10 @@ a matching `--boot-proof` report.
 These tools currently retain local development paths. The source is available
 for the tested profile; a universal DKMS installer is still pending. VM tests
 cover registry, authority and root boot. GPU behavior requires hardware tests.
+
+Local staging takes `--kernel`, `--kernel-image`, `--modules` and
+`--platform-profile` inputs. The module inventory is a JSON object mapping
+module names to built `.ko` paths (or records with a `path` field). Required
+registry, coordinator, i915 and NVIDIA entries must match the target kernel.
+The NVIDIA version is read from the supplied module. Hardware/firmware identity
+is checked before staging and again before boot-entry installation.

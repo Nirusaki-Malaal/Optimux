@@ -323,10 +323,10 @@ static int step(void *data, void *pins, const struct dmux_request *request,
 	int ret;
 
 	if (stage == DMUX_SWITCH)
-		before_error = dmux_phn16_read_mux_gpio(&p->route, &before);
+		before_error = dmux_platform_read_mux_state(&p->route, &before);
 	ret = step_impl(data, pins, request, stage, target, ticket, reply);
 	if (stage == DMUX_SWITCH) {
-		after_error = dmux_phn16_read_mux_gpio(&p->route, &after);
+		after_error = dmux_platform_read_mux_state(&p->route, &after);
 		/* An observed GPIO is not a completion or quiescence proof. Leave
 		 * ret, route uncertainty and transaction resource holds untouched.
 		 */
@@ -407,7 +407,7 @@ struct dmux_phn16_provider *dmux_phn16_provider_create(
 					  nvidia->dev, initial[1].fb, &bootstrap);
 	if (ret)
 		goto free;
-	ret = dmux_drm_bind_phn16_panel(bootstrap, intel, nvidia, display, &p->route);
+	ret = dmux_drm_bind_platform_panel(bootstrap, intel, nvidia, display, &p->route);
 	dmux_drm_pins_put(bootstrap);
 	if (ret)
 		goto free;

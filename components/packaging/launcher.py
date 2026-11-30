@@ -17,6 +17,10 @@ env=dict(os.environ,OPTIMUS_CONTROL_ROOT=str(ROOT),OPTIMUS_BACKEND=config['backe
 env['OPTIMUS_TELEMETRY_PROFILE']=config.get('telemetry','intel-nvidia')
 base=Path(env.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))
 os.environ.update(env);sys.path.insert(0,str(ROOT/'policy'))
+from platform_profiles import session_profile
+profile=session_profile(ROOT,config)
+env.pop('OPTIMUX_PLATFORM_PROFILE',None)
+if profile:env['OPTIMUX_PLATFORM_PROFILE']=str(profile)
 from adapters import load
 adapter=load(config['backend']);env.update(adapter.discover(base,env.get('WAYLAND_DISPLAY')))
 env.setdefault('XDG_RUNTIME_DIR',str(base))

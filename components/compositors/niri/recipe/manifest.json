@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "id": "niri-26.04-optimus-alpha1",
+  "id": "niri-26.04-optimus-alpha2",
   "arch": "x86_64",
   "distribution": "archlinux",
   "sources": {
     "niri": {
       "repository": "https://github.com/niri-wm/niri.git",
       "base_commit": "541d1389cda14ca9d97c76b16ce2dd5e241b0ce8",
-      "patched_tree": "86ff309eb249f240295f1651d5dc859aba18b3c9",
+      "patched_tree": "24cc4d310e8b4d6647c47362770d555290ba3f7b",
       "patch": "niri.patch",
-      "patch_sha256": "116ed5b9d0075b2ff62f8b3b653ebcc6893ee003e3dd4af63195615241ca234f"
+      "patch_sha256": "42c3d1d0f2a0d0dae116e959c44157d753ecf42c1043c1d89896458ed9de4e2d"
     },
     "smithay": {
       "repository": "https://github.com/Smithay/smithay.git",

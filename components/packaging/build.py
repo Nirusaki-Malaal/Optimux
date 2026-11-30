@@ -7,12 +7,24 @@ import json
 from pathlib import Path
 import shutil
 import stat
+import sys
 import tarfile
 from installer import ID,sha
 
 
-def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boot_image=None,kernel_image=None,reuse=None):
+def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boot_image=None,kernel_image=None,reuse=None,profile_path=None):
     if not ID.fullmatch(version):raise ValueError('Invalid release version')
+    sys.path.insert(0, str(source/'policy'))
+    from platform_profiles import load_profile
+    if profile_path is None:
+        candidates = sorted((source/'platforms/profiles').glob('*.json'))
+        if len(candidates) != 1:
+            raise ValueError('Choose --platform-profile explicitly')
+        profile_path = candidates[0]
+    hardware = load_profile(profile_path)
+    platform_id = hardware['id']
+    platform_component = 'platform-' + platform_id
+    profile_component = 'profile-' + platform_id
     output.mkdir(parents=True,exist_ok=False)
     (output/'components').mkdir()
     for name in ('installer.py','install.sh','platform_boot.py','integrate.py'):shutil.copy2(source/'release'/name,output/name)
@@ -48,7 +60,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
                 if hashlib.sha256(data).hexdigest()!=records[target]['sha256']:raise ValueError('Build input changed during packaging: '+target)
         inventory[name]=dict(archive=str(path.relative_to(output)),sha256=sha(path),requires=list(requires),files=records)
     core={}
-    for name in ('engine.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
+    for name in ('engine.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
         core['policy/'+name]=source/'policy'/name
     core['policy/adapters/__init__.py']=source/'policy/adapters/__init__.py'
     core['bin/optimus-control']=source/'release/launcher.py'
@@ -76,8 +88,8 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     for name in ('launch.py','restart-after-exit.py'):
         shell['plugins/noctalia/'+name]=source/'tools/noctalia-panel'/name
     component('shell-noctalia',shell,['adapter-niri'])
-    profile=dict(id='acer-phn16-71-v120',product='Predator PHN16-71',bios='V1.20',status='experimental',
-                 telemetry='intel-nvidia',kernel=None,driver=None,requires_existing_runtime=True)
+    profile=dict(id=platform_id,product=hardware['dmi']['product'],bios=hardware['dmi']['bios'],vendor=hardware['dmi']['vendor'],status='experimental',
+                 telemetry=hardware.get('telemetry','intel-nvidia'),kernel=None,driver=None,requires_existing_runtime=True)
     if runtime:
         manifest=json.loads((runtime/'manifest.json').read_text());stack=json.loads((runtime/'stack-manifest.json').read_text())
         manifest['runtime']='.';manifest['helper_sha256']=sha(source/'boot-test/manual-stack/runtime/bin/switch-test')
@@ -104,11 +116,12 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
             for path in sorted(modules.rglob('*')):
                 if path.is_file() and not any(x in ('build','source') for x in path.relative_to(modules).parts):
                     platform_files['kernel/modules/'+manifest['kernel']+'/'+str(path.relative_to(modules))]=path
-        component('platform-acer-phn16',platform_files,['driver-nvidia','compositor-niri','shell-noctalia','telemetry-intel-nvidia','x11-provenance'])
-    component('profile-acer-phn16',{'manifests/profiles/acer-phn16-71-v120.json':(json.dumps(profile,indent=2)+'\n').encode()},['telemetry-intel-nvidia','x11-provenance'])
+        component(platform_component,platform_files,['driver-nvidia','compositor-niri','shell-noctalia','telemetry-intel-nvidia','x11-provenance'])
+    component(profile_component,{'manifests/profiles/'+platform_id+'.json':(json.dumps(profile,indent=2)+'\n').encode(),
+        'share/platforms/'+platform_id+'.json':(json.dumps(hardware,indent=2)+'\n').encode()},['telemetry-intel-nvidia','x11-provenance'])
     result=dict(schema=1,version=version,channel='alpha',arch='x86_64',distributions=['arch'],components=inventory,
                 platform=profile,compositors=dict(niri='implemented',kwin='not implemented',mutter='not implemented'),
-                default_backend='niri',default_components=['gui','adapter-niri','profile-acer-phn16','shell-noctalia','update-queue'],
+                default_backend='niri',platform_component=platform_component,default_components=['gui','adapter-niri',profile_component,'shell-noctalia','update-queue'],
                 automatic_switching_enabled_on_install=False,checksum_authentication='local bundle checksums; no publisher signature')
     (output/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
     shutil.copy2(source/'release/README.md',output/'README.md')
@@ -123,5 +136,6 @@ if __name__=='__main__':
     p.add_argument('--gui',type=Path,required=True);p.add_argument('--x11',type=Path,required=True);p.add_argument('--nvml',type=Path,required=True)
     p.add_argument('--runtime',type=Path);p.add_argument('--platform-root',type=Path);p.add_argument('--boot-image',type=Path);p.add_argument('--kernel-image',type=Path)
     p.add_argument('--reuse',type=Path)
+    p.add_argument('--platform-profile',type=Path)
     a=p.parse_args()
-    print(json.dumps(build(Path(__file__).resolve().parents[1],a.output,a.version,a.gui,a.x11,a.nvml,a.runtime,a.platform_root,a.boot_image,a.kernel_image,a.reuse),indent=2))
+    print(json.dumps(build(Path(__file__).resolve().parents[1],a.output,a.version,a.gui,a.x11,a.nvml,a.runtime,a.platform_root,a.boot_image,a.kernel_image,a.reuse,a.platform_profile),indent=2))

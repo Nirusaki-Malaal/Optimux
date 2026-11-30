@@ -3,13 +3,18 @@
 import argparse
 import hashlib
 import json
+import sys
 from pathlib import Path
 import shlex
 import shutil
 import subprocess
 import tempfile
 from audit_initramfs import audit_image
-from audit_initramfs import audit_image
+HERE=Path(__file__).resolve().parent
+REPO=HERE.parents[3]
+SOURCE=REPO if (REPO/'components/policy').is_dir() else HERE.parents[1]
+sys.path.insert(0,str(SOURCE/'components/policy' if (SOURCE/'components/policy').is_dir() else SOURCE/'policy'))
+from platform_profiles import load_profile, matches_dmi, firmware_matches
 
 
 def sha(path):
@@ -26,9 +31,9 @@ def main():
     parser.add_argument('--boot-proof',type=Path,required=True)
     args=parser.parse_args();prefix=args.prefix.resolve()
     manifest=json.loads((prefix/'manifest.json').read_text())
-    if manifest['kernel']!='7.3.6-arch1-1':raise ValueError('Unsupported local test version')
-    if capture('cat','/sys/class/dmi/id/product_name')!='Predator PHN16-71':raise ValueError('Unsupported hardware')
-    if capture('cat','/sys/class/dmi/id/bios_version')!='V1.20':raise ValueError('Unsupported firmware')
+    hardware=load_profile(prefix/'platform-profile.json')
+    if manifest.get('platform_profile')!=hardware['id'] or not matches_dmi(hardware) or not firmware_matches(hardware):
+        raise ValueError('Hardware/firmware profile mismatch')
     for path in Path('/sys/firmware/efi/efivars').glob('SecureBoot-*'):
         if path.read_bytes()[4]:raise ValueError('Unsigned test modules cannot be used with Secure Boot')
     payload_audit=audit_image(prefix/'initramfs.img',manifest['kernel'],manifest)
@@ -61,7 +66,7 @@ def main():
     tokens=[token for token in tokens if not token.startswith(('BOOT_IMAGE=','nvidia_drm.vblank=','nvidia_drm.fbdev=','nvidia_drm.modeset='))]
     tokens+=['nvidia_drm.modeset=1','nvidia_drm.vblank=1','nvidia_drm.fbdev=0']
     cmdline=' '.join(shlex.quote(token) for token in tokens)
-    entry=f'''menuentry 'Optimux - stock 7.3.6 module test' --class arch --id optimux-stock-module-test {{
+    entry=f'''menuentry 'Optimux - stock {manifest['kernel']} module test' --class arch --id optimux-stock-module-test {{
     insmod {fstype}
     search --no-floppy --fs-uuid --set=root {uuid}
     linux {shlex.quote(image_path)} {cmdline}

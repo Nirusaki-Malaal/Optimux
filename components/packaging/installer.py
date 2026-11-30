@@ -57,14 +57,26 @@ def selection(manifest,names):
     return sorted(chosen)
 
 
+def platform_component(manifest):
+    name = manifest.get('platform_component')
+    if name is not None:
+        if name not in manifest['components']:
+            raise ValueError('Platform payload is not included in this bundle')
+        return name
+    candidates = [name for name in manifest['components'] if name.startswith('platform-')]
+    if len(candidates) != 1:
+        raise ValueError('Select a bundle with one explicit platform payload')
+    return candidates[0]
+
+
 def inspect_host(manifest,sysroot=Path('/')):
     def read(path):
         try:return (sysroot/path.lstrip('/')).read_text().strip()
         except OSError:return None
     expected=manifest['platform'];issues=[]
-    actual=dict(arch=platform.machine(),product=read('/sys/class/dmi/id/product_name'),bios=read('/sys/class/dmi/id/bios_version'),kernel=platform.release())
+    actual=dict(vendor=read('/sys/class/dmi/id/sys_vendor'),arch=platform.machine(),product=read('/sys/class/dmi/id/product_name'),bios=read('/sys/class/dmi/id/bios_version'),kernel=platform.release())
     if actual['arch']!=manifest['arch']:issues.append('Architecture does not match this release')
-    for field in ('product','bios'):
+    for field in (('vendor','product','bios') if expected.get('vendor') else ('product','bios')):
         if actual[field]!=expected[field]:issues.append(field+' is not supported by this platform component')
     os_release=read('/etc/os-release') or ''
     actual['distribution']=next((x[3:].strip('"') for x in os_release.splitlines() if x.startswith('ID=')),None)
@@ -124,6 +136,7 @@ def activate(prefix,version):
 
 def install(bundle,prefix,components,runtime,shell,check_host=True):
     manifest=read_bundle(bundle);chosen=selection(manifest,components)
+    platform_staged=any('runtime/session' in manifest['components'][name]['files'] for name in chosen)
     if check_host:
         host=inspect_host(manifest)
         if not host['platform_matches']:raise ValueError('; '.join(host['issues']))
@@ -136,8 +149,8 @@ def install(bundle,prefix,components,runtime,shell,check_host=True):
         with tempfile.TemporaryDirectory(prefix='.stage-',dir=releases) as d:
             stage=Path(d)
             for name in chosen:unpack_component(bundle,manifest['components'][name],stage)
-            if 'platform-acer-phn16' in chosen:runtime='@release/runtime'
-            atom_json(stage/'installation.json',dict(schema=1,backend=manifest.get('default_backend','niri'),telemetry=manifest['platform'].get('telemetry','intel-nvidia'),runtime=runtime,shell=shell,release=manifest['version']))
+            if platform_staged:runtime='@release/runtime'
+            atom_json(stage/'installation.json',dict(schema=1,backend=manifest.get('default_backend','niri'),telemetry=manifest['platform'].get('telemetry','intel-nvidia'),runtime=runtime,shell=shell,release=manifest['version'],platform_profile=manifest['platform'].get('id')))
             files={k:v for n in chosen for k,v in manifest['components'][n]['files'].items()}
             files['installation.json']=dict(sha256=sha(stage/'installation.json'),size=(stage/'installation.json').stat().st_size,mode=0o644)
             atom_json(stage/'receipt.json',dict(version=manifest['version'],components=chosen,files=files,installed_at=time.time()))
@@ -146,7 +159,7 @@ def install(bundle,prefix,components,runtime,shell,check_host=True):
             os.rename(stage,target)
         activate(prefix,manifest['version'])
     return dict(installed=str(target),components=chosen,active=str(prefix/'current'),running_session_changed=False,
-                platform_files_staged='platform-acer-phn16' in chosen,boot_preparation_required='platform-acer-phn16' in chosen)
+                platform_files_staged=platform_staged,boot_preparation_required=platform_staged)
 
 
 def main():
@@ -166,7 +179,7 @@ def main():
         result.update(version=m['version'],components=selection(m,args.components or m['default_components']),prefix=str(prefix),runtime=args.runtime)
     elif args.command=='install':
         components=list(args.components or read_bundle(bundle)['default_components'])
-        if args.prepare_platform:components.append('platform-acer-phn16')
+        if args.prepare_platform:components.append(platform_component(read_bundle(bundle)))
         result=install(bundle,prefix,components,args.runtime,args.shell)
         if args.prepare_platform:
             from platform_boot import prepare
