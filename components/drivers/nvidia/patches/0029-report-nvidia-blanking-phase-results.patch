@@ -1,0 +1,609 @@
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc7"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc8"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -1776,6 +1776,10 @@
+     NvBool (*enableDisplayMuxLink)(struct NvKmsKapiDevice *device,
+                                    NvKmsKapiDisplay display);
+ 
++    struct NvKmsKapiMuxSwitchResult (*runDisplayMuxPhase)(
++        struct NvKmsKapiDevice *device, NvKmsKapiDisplay display,
++        enum NvKmsKapiDisplayMuxState target, NvBool post);
++
+     void (*retireAndDrainDevice)(struct NvKmsKapiDevice *device);
+ 
+ };
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc7"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc8"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -1776,6 +1776,10 @@
+     NvBool (*enableDisplayMuxLink)(struct NvKmsKapiDevice *device,
+                                    NvKmsKapiDisplay display);
+ 
++    struct NvKmsKapiMuxSwitchResult (*runDisplayMuxPhase)(
++        struct NvKmsKapiDevice *device, NvKmsKapiDisplay display,
++        enum NvKmsKapiDisplayMuxState target, NvBool post);
++
+     void (*retireAndDrainDevice)(struct NvKmsKapiDevice *device);
+ 
+ };
+diff --git a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+--- a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
++++ b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+@@ -279,6 +279,10 @@
+     NvU64 index,
+     NvU64 new_value);
+ 
++struct NvKmsKapiMuxSwitchResult nvKmsKapiRunDisplayMuxPhase(
++    struct NvKmsKapiDevice *device, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post);
++
+ NvBool nvKmsKapiEnableDisplayMuxLink(struct NvKmsKapiDevice *device, NvKmsKapiDisplay display);
+ 
+ struct NvKmsKapiMuxSwitchResult nvKmsKapiSubmitDisplayMuxSwitch(
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -4326,6 +4326,7 @@
+     funcsTable->getConnectorInfo       = GetConnectorInfo;
+ 
+     funcsTable->getStaticDisplayInfo   = GetStaticDisplayInfo;
++    funcsTable->runDisplayMuxPhase = nvKmsKapiRunDisplayMuxPhase;
+     funcsTable->enableDisplayMuxLink = nvKmsKapiEnableDisplayMuxLink;
+     funcsTable->submitDisplayMuxSwitch = nvKmsKapiSubmitDisplayMuxSwitch;
+     funcsTable->getDisplayMuxInfo      = nvKmsKapiGetDisplayMuxInfo;
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+@@ -63,6 +63,20 @@
+     return NV_TRUE;
+ }
+ 
++struct NvKmsKapiMuxSwitchResult nvKmsKapiRunDisplayMuxPhase(
++    struct NvKmsKapiDevice *device, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post)
++{
++    if (device == NULL || device->pKmsOpen == NULL || device->hKmsDevice == 0 ||
++        display == 0 || (display & (display - 1)) != 0 ||
++        (target != NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED &&
++         target != NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE)) {
++        return (struct NvKmsKapiMuxSwitchResult) { 0 };
++    }
++    return nvkms_run_display_mux_phase_from_kapi(device->pKmsOpen, device->hKmsDevice,
++                                               display, target, post);
++}
++
+ NvBool nvKmsKapiEnableDisplayMuxLink(struct NvKmsKapiDevice *device, NvKmsKapiDisplay display)
+ {
+     if (device == NULL || device->pKmsOpen == NULL || device->hKmsDevice == 0 ||
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+--- a/tests/display-mux/query.c
++++ b/tests/display-mux/query.c
+@@ -65,6 +65,18 @@
+     return firmware_result;
+ }
+ 
++static unsigned phases;
++struct NvKmsKapiMuxSwitchResult nvkms_run_display_mux_phase_from_kapi(
++    struct nvkms_per_open *popen, NvU32 handle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post)
++{
++    CHECK(popen == device.pKmsOpen && handle == device.hKmsDevice && display == 1);
++    CHECK(target == NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE);
++    CHECK(post == (phases != 0));
++    phases++;
++    return (struct NvKmsKapiMuxSwitchResult) { NVKMS_KAPI_MUX_UNRESOLVED, 0x1234 };
++}
++
+ static unsigned linkCalls;
+ NvBool nvkms_enable_display_mux_link_from_kapi(struct nvkms_per_open *popen,
+     NvU32 handle, NvKmsKapiDisplay display)
+@@ -109,8 +121,8 @@
+ 
+ static void check_abi_gate(void)
+ {
+-    const char *expected = "620.70.06-display-mux-rfc7";
+-    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "620.70.06-display-mux-rfc3", "620.70.06-display-mux-rfc4", "620.70.06-display-mux-rfc5", "620.70.06-display-mux-rfc6", "old-display-mux-rfc0"};
++    const char *expected = "620.70.06-display-mux-rfc8";
++    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "620.70.06-display-mux-rfc3", "620.70.06-display-mux-rfc4", "620.70.06-display-mux-rfc5", "620.70.06-display-mux-rfc6", "620.70.06-display-mux-rfc7", "old-display-mux-rfc0"};
+     struct NvKmsKapiFunctionsTable table = {0};
+     unsigned i;
+     CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
+@@ -131,6 +143,24 @@
+     puts("PASS: ABI gate rejects NULL/stock/old versions before table writes; matching ABI accepted");
+ }
+ 
++static void check_phase_bridge(void)
++{
++    const enum NvKmsKapiDisplayMuxState target = NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE;
++    struct NvKmsKapiMuxSwitchResult result;
++    unsigned post;
++
++    reset();
++    CHECK(nvKmsKapiRunDisplayMuxPhase(NULL, 1, target, NV_FALSE).submission ==
++          NVKMS_KAPI_MUX_NOT_SUBMITTED);
++    CHECK(nvKmsKapiRunDisplayMuxPhase(&device, 3, target, NV_FALSE).submission ==
++          NVKMS_KAPI_MUX_NOT_SUBMITTED);
++    CHECK(phases == 0);
++    for (post = 0; post < 2; post++) {
++        result = nvKmsKapiRunDisplayMuxPhase(&device, 1, target, post);
++        CHECK(result.submission == NVKMS_KAPI_MUX_UNRESOLVED && result.rmStatus == 0x1234);
++    }
++}
++
+ static void check_enable_bridge(void)
+ {
+     reset();
+@@ -182,6 +212,7 @@
+     check_abi_gate();
+     check_submit_bridge();
+     check_enable_bridge();
++    check_phase_bridge();
+     reset();
+     CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, 1, NULL));
+     CHECK(calls == 0);
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5809,37 +5809,7 @@
+  */
+ NvBool nvRmMuxPre(const NVDpyEvoRec *pDpyEvo, NvMuxState state)
+ {
+-    NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS_PARAMS params = { 0 };
+-    NVDispEvoPtr pDispEvo;
+-    NVDevEvoPtr pDevEvo;
+-    NvU32 ret;
+-
+-    pDispEvo = pDpyEvo->pDispEvo;
+-    pDevEvo = pDispEvo->pDevEvo;
+-
+-    if (!nvDpyIdIsInDpyIdList(pDpyEvo->id, pDispEvo->muxDisplays)) {
+-        return FALSE;
+-    }
+-
+-    params.displayId = nvDpyIdToNvU32(pDpyEvo->pConnectorEvo->displayId);
+-    params.flags = DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SR_ENTER_SKIP, _NO);
+-
+-    if (state == MUX_STATE_DISCRETE) {
+-        params.flags = NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_IGPU_TO_DGPU;
+-    } else if (state == MUX_STATE_INTEGRATED) {
+-        params.flags = NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_DGPU_TO_IGPU;
+-    } else {
+-        return FALSE;
+-    }
+-
+-    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+-                         pDevEvo->displayCommonHandle,
+-                         NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS,
+-                         &params, sizeof(params));
+-
+-    nvEvoLogDebug(EVO_LOG_INFO, "RmMuxPre status %d", ret);
+-
+-    return ret == NVOS_STATUS_SUCCESS;
++    return nvRmMuxPhase(pDpyEvo, state, FALSE, FALSE).submission == NV_RM_MUX_ACCEPTED;
+ }
+ 
+ /*!
+@@ -5959,37 +5929,55 @@
+  */
+ NvBool nvRmMuxPost(const NVDpyEvoRec *pDpyEvo, NvMuxState state)
+ {
+-    NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS_PARAMS params = { 0 };
+-    NVDispEvoPtr pDispEvo;
+-    NVDevEvoPtr pDevEvo;
+-    NvU32 ret;
+-
+-    pDispEvo = pDpyEvo->pDispEvo;
+-    pDevEvo = pDispEvo->pDevEvo;
+-
+-    if (!nvDpyIdIsInDpyIdList(pDpyEvo->id, pDispEvo->muxDisplays)) {
+-        return FALSE;
+-    }
+-
+-    params.displayId = nvDpyIdToNvU32(pDpyEvo->pConnectorEvo->displayId);
+-    params.flags = DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SR_ENTER_SKIP, _NO);
+-
++    return nvRmMuxPhase(pDpyEvo, state, TRUE, FALSE).submission == NV_RM_MUX_ACCEPTED;
++}
++
++struct NvRmMuxSwitchResult nvRmMuxPhase(const NVDpyEvoRec *pDpyEvo, NvMuxState state,
++                                       NvBool post, NvBool skipSelfRefresh)
++{
++    NVDispEvoPtr disp = pDpyEvo->pDispEvo;
++    NvU32 displayId, flags, status;
++
++    if (!nvDpyIdIsInDpyIdList(pDpyEvo->id, disp->muxDisplays)) {
++        return (struct NvRmMuxSwitchResult) { NV_RM_MUX_NOT_SUBMITTED, NV_ERR_NOT_SUPPORTED };
++    }
+     if (state == MUX_STATE_DISCRETE) {
+-        params.flags = NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_IGPU_TO_DGPU;
++        flags = DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SWITCH_TYPE, _IGPU_TO_DGPU);
+     } else if (state == MUX_STATE_INTEGRATED) {
+-        params.flags = NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_DGPU_TO_IGPU;
++        flags = DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SWITCH_TYPE, _DGPU_TO_IGPU);
+     } else {
+-        return FALSE;
+-    }
+-
+-    ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+-                         pDevEvo->displayCommonHandle,
+-                         NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS,
+-                         &params, sizeof(params));
+-
+-    nvEvoLogDebug(EVO_LOG_INFO, "RmMuxPost status %d", ret);
+-
+-    return ret == NVOS_STATUS_SUCCESS;
++        return (struct NvRmMuxSwitchResult) { NV_RM_MUX_NOT_SUBMITTED, NV_ERR_INVALID_ARGUMENT };
++    }
++
++    displayId = nvDpyIdToNvU32(pDpyEvo->pConnectorEvo->displayId);
++    if (post) {
++        NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS_PARAMS params = { 0 };
++
++        params.displayId = displayId;
++        params.flags = flags;
++        if (skipSelfRefresh) {
++            params.flags |= DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SR_EXIT_SKIP, _YES);
++        }
++        status = nvRmApiControl(nvEvoGlobal.clientHandle, disp->pDevEvo->displayCommonHandle,
++                                NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS,
++                                &params, sizeof(params));
++    } else {
++        NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS_PARAMS params = { 0 };
++
++        params.displayId = displayId;
++        params.flags = flags;
++        if (skipSelfRefresh) {
++            params.flags |= DRF_DEF(0073_CTRL_DFP, _DISP_MUX_FLAGS, _SR_ENTER_SKIP, _YES);
++        }
++        status = nvRmApiControl(nvEvoGlobal.clientHandle, disp->pDevEvo->displayCommonHandle,
++                                NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS,
++                                &params, sizeof(params));
++    }
++    nvEvoLogDebug(EVO_LOG_INFO, "RmMux %s status %d", post ? "POST" : "PRE", status);
++    return (struct NvRmMuxSwitchResult) {
++        status == NVOS_STATUS_SUCCESS ? NV_RM_MUX_ACCEPTED : NV_RM_MUX_UNRESOLVED,
++        status,
++    };
+ }
+ 
+ /*!
+diff --git a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+--- a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
++++ b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+@@ -1641,6 +1641,25 @@
+     return ret;
+ }
+ 
++struct NvKmsKapiMuxSwitchResult nvkms_run_display_mux_phase_from_kapi(
++    struct nvkms_per_open *popen, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post)
++{
++    struct NvKmsKapiMuxSwitchResult result = { 0 };
++
++    if (nvkms_read_trylock_pm_lock()) {
++        return result;
++    }
++    if (down_trylock(&nvkms_lock) == 0) {
++        if (popen->data != NULL) {
++            result = nvKmsRunDisplayMuxPhase(popen->data, deviceHandle, display, target, post);
++        }
++        up(&nvkms_lock);
++    }
++    nvkms_read_unlock_pm_lock();
++    return result;
++}
++
+ NvBool nvkms_enable_display_mux_link_from_kapi(struct nvkms_per_open *popen,
+     NvU32 deviceHandle, NvKmsKapiDisplay display)
+ {
+diff --git a/kernel-open/nvidia-modeset/nvkms.h b/kernel-open/nvidia-modeset/nvkms.h
+--- a/kernel-open/nvidia-modeset/nvkms.h
++++ b/kernel-open/nvidia-modeset/nvkms.h
+@@ -78,6 +78,13 @@
+ NvBool nvkms_enable_display_mux_link_from_kapi(struct nvkms_per_open *popen,
+     NvU32 deviceHandle, NvKmsKapiDisplay display);
+ 
++struct NvKmsKapiMuxSwitchResult nvKmsRunDisplayMuxPhase(
++    void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post);
++struct NvKmsKapiMuxSwitchResult nvkms_run_display_mux_phase_from_kapi(
++    struct nvkms_per_open *popen, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post);
++
+ /* Internal KAPI dispatch. OS layer holds both NVKMS locks. */
+ struct NvKmsKapiMuxSwitchResult nvKmsSubmitDisplayMuxSwitch(
+     void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
+diff --git a/src/nvidia-modeset/os-interface/include/nvkms.h b/src/nvidia-modeset/os-interface/include/nvkms.h
+--- a/src/nvidia-modeset/os-interface/include/nvkms.h
++++ b/src/nvidia-modeset/os-interface/include/nvkms.h
+@@ -78,6 +78,13 @@
+ NvBool nvkms_enable_display_mux_link_from_kapi(struct nvkms_per_open *popen,
+     NvU32 deviceHandle, NvKmsKapiDisplay display);
+ 
++struct NvKmsKapiMuxSwitchResult nvKmsRunDisplayMuxPhase(
++    void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post);
++struct NvKmsKapiMuxSwitchResult nvkms_run_display_mux_phase_from_kapi(
++    struct nvkms_per_open *popen, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post);
++
+ /* Internal KAPI dispatch. OS layer holds both NVKMS locks. */
+ struct NvKmsKapiMuxSwitchResult nvKmsSubmitDisplayMuxSwitch(
+     void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
+diff --git a/src/nvidia-modeset/exports_link_command.txt b/src/nvidia-modeset/exports_link_command.txt
+--- a/src/nvidia-modeset/exports_link_command.txt
++++ b/src/nvidia-modeset/exports_link_command.txt
+@@ -1 +1 @@
+- --undefined=nvKmsIoctl --undefined=nvKmsQueryDisplayMux --undefined=nvKmsEnableDisplayMuxLink --undefined=nvKmsSubmitDisplayMuxSwitch --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiResumeComplete --undefined=nvKmsKapiPrepareSuspend --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal
++ --undefined=nvKmsIoctl --undefined=nvKmsQueryDisplayMux --undefined=nvKmsRunDisplayMuxPhase --undefined=nvKmsEnableDisplayMuxLink --undefined=nvKmsSubmitDisplayMuxSwitch --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiResumeComplete --undefined=nvKmsKapiPrepareSuspend --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal
+diff --git a/src/nvidia-modeset/src/nvkms.c b/src/nvidia-modeset/src/nvkms.c
+--- a/src/nvidia-modeset/src/nvkms.c
++++ b/src/nvidia-modeset/src/nvkms.c
+@@ -4175,6 +4175,62 @@
+         }
+     }
+     return nvKmsIoctl(pOpenVoid, cmd, (NvU64)(NvUPtr)params, size);
++}
++
++struct NvKmsKapiMuxSwitchResult nvKmsRunDisplayMuxPhase(
++    void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display,
++    enum NvKmsKapiDisplayMuxState target, NvBool post)
++{
++    struct NvKmsPerOpen *pOpen = pOpenVoid;
++    const struct NvKmsKapiMuxSwitchResult rejected = { 0 };
++    struct NvKmsPerOpenDev *dev;
++    NVDpyEvoPtr panel;
++    NvMuxState requested, expected;
++    enum NvKmsMuxAuxState previous;
++    struct NvRmMuxSwitchResult result;
++
++    if (pOpen == NULL || pOpen->clientType != NVKMS_CLIENT_KERNEL_SPACE ||
++        pOpen->type != NvKmsPerOpenTypeIoctl || display == 0 || (display & (display - 1)) != 0) {
++        return rejected;
++    }
++    if (target == NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE) {
++        requested = MUX_STATE_DISCRETE;
++        expected = post ? MUX_STATE_DISCRETE : MUX_STATE_INTEGRATED;
++    } else if (target == NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED) {
++        requested = MUX_STATE_INTEGRATED;
++        expected = post ? MUX_STATE_INTEGRATED : MUX_STATE_DISCRETE;
++    } else {
++        return rejected;
++    }
++    dev = GetPerOpenDev(pOpen, deviceHandle);
++    if (dev == NULL || !nvKmsOpenDevHasSubOwnerPermissionOrBetter(dev)) {
++        return rejected;
++    }
++    panel = GetPerOpenDpy(pOpen, deviceHandle, nvNvU32ToDpyId(display));
++    if (panel == NULL || !panel->internal || !panel->muxAcpiId ||
++        !nvConnectorUsesDPLib(panel->pConnectorEvo)) {
++        return rejected;
++    }
++    previous = panel->pConnectorEvo->muxAuxState;
++    if (previous == NVKMS_MUX_AUX_UNCERTAIN ||
++        (post && previous == NVKMS_MUX_AUX_UNMANAGED) ||
++        nvRmMuxState(panel) != expected) {
++        return rejected;
++    }
++    panel->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_HELD;
++    result = nvRmMuxPhase(panel, requested, post, TRUE);
++    if (result.submission == NV_RM_MUX_NOT_SUBMITTED) {
++        panel->pConnectorEvo->muxAuxState = previous;
++        return rejected;
++    }
++    if (result.submission == NV_RM_MUX_ACCEPTED) {
++        if (post) {
++            panel->pConnectorEvo->muxAuxState = previous;
++        }
++        return (struct NvKmsKapiMuxSwitchResult) { NVKMS_KAPI_MUX_ACCEPTED, result.status };
++    }
++    panel->pConnectorEvo->muxAuxState = NVKMS_MUX_AUX_UNCERTAIN;
++    return (struct NvKmsKapiMuxSwitchResult) { NVKMS_KAPI_MUX_UNRESOLVED, result.status };
+ }
+ 
+ NvBool nvKmsEnableDisplayMuxLink(void *pOpenVoid, NvU32 deviceHandle, NvKmsKapiDisplay display)
+diff --git a/src/nvidia-modeset/include/nvkms-rm.h b/src/nvidia-modeset/include/nvkms-rm.h
+--- a/src/nvidia-modeset/include/nvkms-rm.h
++++ b/src/nvidia-modeset/include/nvkms-rm.h
+@@ -153,6 +153,8 @@
+     NvU32 status;
+ };
+ 
++struct NvRmMuxSwitchResult nvRmMuxPhase(const NVDpyEvoRec *pDpyEvo, NvMuxState state,
++                                       NvBool post, NvBool skipSelfRefresh);
+ struct NvRmMuxSwitchResult nvRmMuxSwitchResult(
+     const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ /* Paired provider only, following a successful switch and route observation. */
+diff --git a/tests/display-mux/submit.py b/tests/display-mux/submit.py
+--- a/tests/display-mux/submit.py
++++ b/tests/display-mux/submit.py
+@@ -6,7 +6,7 @@
+ 
+ root = Path(__file__).resolve().parents[2]
+ source = (root / 'src/nvidia-modeset/src/nvkms.c').read_text()
+-start = source.index('NvBool nvKmsEnableDisplayMuxLink(')
++start = source.index('struct NvKmsKapiMuxSwitchResult nvKmsRunDisplayMuxPhase(')
+ end = source.index('\nstatic NvBool SwitchMux(', start)
+ dispatch = source[start:end]
+ 
+@@ -15,6 +15,7 @@
+ #include <stddef.h>
+ typedef int NvBool;
+ #define FALSE 0
++#define TRUE 1
+ #include <stdint.h>
+ #include "nvkms-mux-aux.h"
+ typedef uint32_t NvU32, NvKmsKapiDisplay;
+@@ -29,7 +30,7 @@
+ struct NvKmsPerOpen { int clientType, type; };
+ struct NvKmsPerOpenDev { int permitted; } owner = { 1 };
+ struct connector { enum NvKmsMuxAuxState muxAuxState; } port;
+-struct dpy { int internal; struct connector *pConnectorEvo; } panel = { 1, &port };
++struct dpy { int internal; struct connector *pConnectorEvo; NvU32 muxAcpiId; } panel = { 1, &port, 0x8000a450 };
+ typedef struct dpy *NVDpyEvoPtr;
+ static NvMuxState current, expected_target;
+ static struct NvRmMuxSwitchResult reply;
+@@ -58,6 +59,16 @@
+     if (current != MUX_STATE_DISCRETE) return 0;
+     port.muxAuxState = NVKMS_MUX_AUX_DISCRETE;
+     return 1;
++}
++static unsigned phaseCalls, expectedPost;
++static struct NvRmMuxSwitchResult nvRmMuxPhase(struct dpy *dpy, NvMuxState target,
++                                              NvBool post, NvBool skip)
++{
++    assert(dpy == &panel && target == expected_target && skip);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_HELD);
++    assert((unsigned)post == expectedPost);
++    phaseCalls++;
++    return reply;
+ }
+ '''
+ 
+@@ -120,6 +131,29 @@
+     assert(nvKmsSubmitDisplayMuxSwitch(&open, 42, 1, discrete).submission == rejected);
+     assert(!nvKmsEnableDisplayMuxLink(&open, 42, 1));
+     assert(switches == 4);
++
++    port.muxAuxState = NVKMS_MUX_AUX_UNMANAGED;
++    panel.muxAcpiId = 0;
++    assert(nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 0).submission == rejected);
++    panel.muxAcpiId = 0x8000a450;
++    assert(nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 1).submission == rejected);
++    assert(phaseCalls == 0);
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_ACCEPTED, 0 };
++    result = nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 0);
++    assert(result.submission == NVKMS_KAPI_MUX_ACCEPTED);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_HELD);
++    port.muxAuxState = NVKMS_MUX_AUX_DISCRETE;
++    current = MUX_STATE_DISCRETE;
++    expectedPost = 1;
++    result = nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 1);
++    assert(result.submission == NVKMS_KAPI_MUX_ACCEPTED);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_DISCRETE);
++    reply = (struct NvRmMuxSwitchResult) { NV_RM_MUX_UNRESOLVED, 456 };
++    result = nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 1);
++    assert(result.submission == NVKMS_KAPI_MUX_UNRESOLVED && result.rmStatus == 456);
++    assert(port.muxAuxState == NVKMS_MUX_AUX_UNCERTAIN);
++    assert(nvKmsRunDisplayMuxPhase(&open, 42, 1, discrete, 1).submission == rejected);
++    assert(phaseCalls == 3);
+ }
+ '''
+ 
+@@ -130,4 +164,4 @@
+     subprocess.run(['cc', '-I'+str(root/'src/nvidia-modeset/include'), '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
+                     '-fno-sanitize-recover=all', str(test_source), '-o', str(executable)], check=True)
+     subprocess.run([str(executable)], check=True)
+-print('PASS: actual NVKMS dispatch rejects wrong routes, clients, permissions and displays, and preserves RM disposition in both directions')
++print('PASS: actual NVKMS dispatch rejects wrong routes, clients, permissions and displays, and preserves switch and phase disposition and AUX state')
+diff --git a/tests/display-mux/phase.py b/tests/display-mux/phase.py
+new file mode 100644
+--- /dev/null
++++ b/tests/display-mux/phase.py
+@@ -0,0 +1,88 @@
++#!/usr/bin/env python3
++"""Exercise the real RM phase function with an RM transport double."""
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++source = (root / 'src/nvidia-modeset/src/nvkms-rm.c').read_text()
++begin = source.index('struct NvRmMuxSwitchResult nvRmMuxPhase(')
++phase = source[begin:source.index('\n}', begin) + 2]
++
++harness = r'''
++#include <assert.h>
++#include "nvtypes.h"
++#include "nvos.h"
++#include "nv_dpy_id.h"
++#include "ctrl/ctrl0073/ctrl0073dfp.h"
++typedef enum { MUX_STATE_UNKNOWN, MUX_STATE_INTEGRATED, MUX_STATE_DISCRETE } NvMuxState;
++enum { NV_RM_MUX_NOT_SUBMITTED, NV_RM_MUX_ACCEPTED, NV_RM_MUX_UNRESOLVED };
++struct NvRmMuxSwitchResult { int submission; NvU32 status; };
++struct rm_device { NvU32 displayCommonHandle; };
++struct rm_disp { struct rm_device *pDevEvo; NVDpyIdList muxDisplays; };
++typedef struct rm_disp *NVDispEvoPtr;
++struct port { NVDpyId displayId; };
++typedef struct { NVDispEvoPtr pDispEvo; NVDpyId id; struct port *pConnectorEvo; } NVDpyEvoRec;
++static struct { NvU32 clientHandle; } nvEvoGlobal;
++static unsigned expected_cmd, expected_flags, reply, calls;
++#define nvEvoLogDebug(...) ((void)0)
++static NvU32 nvRmApiControl(NvU32 client, NvU32 handle, NvU32 cmd, void *params, NvU32 size)
++{
++    assert(client == 9 && handle == 7 && cmd == expected_cmd);
++    if (cmd == NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS) {
++        NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS_PARAMS *p = params;
++        assert(size == sizeof(*p) && p->displayId == 0x2000 && p->flags == expected_flags);
++        assert(p->subDeviceInstance == 0 && p->iGpuBrightness == 0);
++    } else {
++        NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS_PARAMS *p = params;
++        assert(size == sizeof(*p) && p->displayId == 0x2000 && p->flags == expected_flags);
++        assert(p->subDeviceInstance == 0);
++    }
++    calls++;
++    return reply;
++}
++'''
++
++cases = r'''
++int main(void)
++{
++    struct rm_device dev = { 7 };
++    struct rm_disp disp = { &dev, nvNvU32ToDpyIdList(0x1000) };
++    struct port port = { nvNvU32ToDpyId(0x2000) };
++    NVDpyEvoRec panel = { &disp, nvNvU32ToDpyId(0x1000), &port };
++    unsigned post, integrated, skip;
++
++    nvEvoGlobal.clientHandle = 9;
++    assert(nvRmMuxPhase(&panel, MUX_STATE_UNKNOWN, NV_FALSE, NV_TRUE).submission ==
++           NV_RM_MUX_NOT_SUBMITTED);
++    assert(calls == 0);
++    for (post = 0; post < 2; post++) {
++        expected_cmd = post ? NV0073_CTRL_CMD_DFP_RUN_POST_DISP_MUX_OPERATIONS
++                            : NV0073_CTRL_CMD_DFP_RUN_PRE_DISP_MUX_OPERATIONS;
++        for (integrated = 0; integrated < 2; integrated++) {
++            NvMuxState target = integrated ? MUX_STATE_INTEGRATED : MUX_STATE_DISCRETE;
++            for (skip = 0; skip < 2; skip++) {
++                struct NvRmMuxSwitchResult result;
++
++                expected_flags = integrated | (skip << 1);
++                reply = NV_OK;
++                assert(nvRmMuxPhase(&panel, target, post, skip).submission == NV_RM_MUX_ACCEPTED);
++                reply = NV_ERR_TIMEOUT;
++                result = nvRmMuxPhase(&panel, target, post, skip);
++                assert(result.submission == NV_RM_MUX_UNRESOLVED && result.status == NV_ERR_TIMEOUT);
++            }
++        }
++    }
++    assert(calls == 16);
++}
++'''
++
++with tempfile.TemporaryDirectory(prefix='nvkms-phase-') as directory:
++    path = Path(directory) / 'phase.c'
++    exe = path.with_suffix('')
++    path.write_text(harness + phase + cases)
++    subprocess.run(['cc', '-Wall', '-Wextra', '-Werror', '-fsanitize=undefined',
++                    '-I'+str(root/'src/common/sdk/nvidia/inc'),
++                    '-I'+str(root/'src/common/unix/common/inc'), str(path), '-o', str(exe)], check=True)
++    subprocess.run([str(exe)], check=True)
++print('PASS: PRE and POST RM commands, direction and self-refresh flags, timeout disposition')

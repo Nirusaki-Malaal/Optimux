@@ -1,0 +1,311 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2393,6 +2393,62 @@
+ {
+     nv_drm_handoff_pin_put(pin);
+ }
++
++struct nv_drm_commit_guard {
++    struct nv_drm_handoff_pin *pin;
++    const struct drm_handoff_admission *peer;
++};
++
++static int nv_drm_commit_enter(void *data)
++{
++    struct nv_drm_commit_guard *guard = data;
++    struct nv_drm_handoff_pin *pin = guard->pin;
++    struct nv_drm_device *nv_dev = pin->nv_dev;
++    int ret;
++
++    ret = guard->peer->enter(guard->peer->data);
++    if (ret != 0) {
++        return ret;
++    }
++    if (!mutex_trylock(&nv_dev->lock)) {
++        ret = -EAGAIN;
++    } else {
++        ret = nv_drm_handoff_gate_locked(nv_dev);
++        if (ret == 0 && (nv_dev->handoff_generation != pin->generation ||
++                         nv_dev->pDevice != pin->device)) {
++            ret = -ESTALE;
++        }
++        if (ret == 0) {
++            return 0;
++        }
++        mutex_unlock(&nv_dev->lock);
++    }
++    guard->peer->leave(guard->peer->data);
++    return ret;
++}
++
++static void nv_drm_commit_leave(void *data)
++{
++    struct nv_drm_commit_guard *guard = data;
++
++    mutex_unlock(&guard->pin->nv_dev->lock);
++    guard->peer->leave(guard->peer->data);
++}
++
++static int nv_drm_registered_commit(void *opaque, struct drm_atomic_commit *state,
++    const struct drm_handoff_admission *peer)
++{
++    struct nv_drm_handoff_pin *pin = opaque;
++    struct nv_drm_commit_guard guard = { .pin = pin, .peer = peer };
++    const struct drm_handoff_admission admission = {
++        .enter = nv_drm_commit_enter, .leave = nv_drm_commit_leave, .data = &guard,
++    };
++
++    if (pin->dev != state->dev || pin->device == NULL || !pin->pm_held) {
++        return -EINVAL;
++    }
++    return nv_drm_atomic_commit_guarded(state->dev, state, &admission);
++}
+ #endif
+ 
+ int nv_drm_handoff_publish(struct nv_drm_device *nv_dev)
+@@ -2418,7 +2474,8 @@
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+         return -ESHUTDOWN;
+     }
+-    endpoint = drm_handoff_endpoint_register(nv_dev->dev, &ops);
++    endpoint = drm_handoff_endpoint_register_commit(nv_dev->dev, &ops,
++                                                    nv_drm_registered_commit);
+     if (IS_ERR(endpoint)) {
+         return PTR_ERR(endpoint);
+     }
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-modeset.c b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-modeset.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-modeset.c
+@@ -40,6 +40,9 @@
+ #include <drm/drm_atomic_helper.h>
+ #include <drm/drm_crtc.h>
+ #include <drm/drm_file.h>
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++#include <drm/drm_display_handoff.h>
++#endif
+ 
+ #if defined(NV_LINUX_NVHOST_H_PRESENT) && defined(CONFIG_TEGRA_GRHOST)
+ #include <linux/nvhost.h>
+@@ -402,7 +405,7 @@
+ static int
+ nv_drm_atomic_apply_modeset_config(struct drm_device *dev,
+                                    nv_drm_atomic_state_base_t *state,
+-                                   bool commit)
++                                   bool commit, bool planes_prepared)
+ {
+     struct nv_drm_device *nv_dev = to_nv_device(dev);
+     struct NvKmsKapiRequestedModeSetConfig *requested_config =
+@@ -421,7 +424,7 @@
+         return -EINVAL;
+     }
+ 
+-    if (commit) {
++    if (commit && !planes_prepared) {
+         /*
+          * This function does what is necessary to prepare the framebuffers
+          * attached to each new plane in the state for scan out, mostly by
+@@ -649,7 +652,7 @@
+     }
+ 
+     ret = nv_drm_atomic_apply_modeset_config(dev,
+-                                             state, false /* commit */);
++                                             state, false, false);
+ 
+ done:
+     return ret;
+@@ -758,9 +761,9 @@
+     nv_drm_free(nv_flip);
+ }
+ 
+-int nv_drm_atomic_commit(struct drm_device *dev,
+-                         nv_drm_atomic_state_base_t *state,
+-                         bool nonblock)
++static int nv_drm_atomic_commit_internal(struct drm_device *dev,
++    nv_drm_atomic_state_base_t *state, bool nonblock,
++    const struct drm_handoff_admission *admission)
+ {
+     int ret = -EBUSY;
+ 
+@@ -780,7 +783,7 @@
+      * Our system already implements such a queue, but due to
+      * bug 4054608, it is currently not used.
+      */
+-    if (nonblock) {
++    if (nonblock || admission != NULL) {
+         for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
+             struct nv_drm_crtc *nv_crtc = to_nv_crtc(crtc);
+ 
+@@ -824,7 +827,30 @@
+      * expected.
+      */
+ 
+-    ret = drm_atomic_helper_swap_state(state, false /* stall */);
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++    if (admission != NULL) {
++        ret = drm_atomic_helper_setup_commit(state, true);
++        if (ret != 0) {
++            return ret;
++        }
++        ret = drm_atomic_helper_prepare_planes(dev, state);
++        if (ret != 0) {
++            return ret;
++        }
++        ret = admission->enter(admission->data);
++        if (ret == 0) {
++            ret = drm_atomic_helper_swap_state(state, false);
++            admission->leave(admission->data);
++        }
++        if (ret != 0) {
++            drm_atomic_helper_unprepare_planes(dev, state);
++            return ret;
++        }
++    } else
++#endif
++    {
++        ret = drm_atomic_helper_swap_state(state, false /* stall */);
++    }
+     if (WARN_ON(ret != 0)) {
+         return ret;
+     }
+@@ -844,7 +870,7 @@
+ 
+     if ((ret = nv_drm_atomic_apply_modeset_config(
+                     dev,
+-                    state, true /* commit */)) != 0) {
++                    state, true, admission != NULL)) != 0) {
+         NV_DRM_DEV_LOG_ERR(
+             nv_dev,
+             "Failed to apply atomic modeset.  Error code: %d",
+@@ -936,6 +962,10 @@
+                 NV_DRM_DEV_LOG_ERR(
+                     nv_dev,
+                     "Flip event timeout on head %u", nv_crtc->head);
++                if (admission != NULL) {
++                    ret = -ETIMEDOUT;
++                    goto done;
++                }
+                 while (!list_empty(&nv_crtc->flip_list)) {
+                     __nv_drm_handle_flip_event(nv_crtc);
+                 }
+@@ -944,6 +974,39 @@
+     }
+ 
+ done:
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++    if (admission != NULL) {
++        if (ret == 0) {
++            for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
++                if (!wait_for_completion_timeout(&crtc_state->commit->flip_done,
++                                                 3 * HZ)) {
++                    ret = -ETIMEDOUT;
++                    break;
++                }
++            }
++        }
++        /* Retire DRM bookkeeping even if NVKMS failed after publication.
++         * The caller keeps the old state and does not accept this as drain
++         * evidence. An event already queued to NVKMS remains queue-owned.
++         */
++        for_each_new_crtc_in_state(state, crtc, crtc_state, i) {
++            if (crtc_state->event != NULL) {
++                unsigned long flags;
++
++                spin_lock_irqsave(&dev->event_lock, flags);
++                drm_send_event_locked(dev, &crtc_state->event->base);
++                crtc_state->event = NULL;
++                spin_unlock_irqrestore(&dev->event_lock, flags);
++            }
++        }
++        drm_atomic_helper_commit_hw_done(state);
++        if (ret == 0) {
++            drm_atomic_helper_cleanup_planes(dev, state);
++        }
++        drm_atomic_helper_commit_cleanup_done(state);
++        return ret == 0 ? 0 : -ENOTRECOVERABLE;
++    }
++#endif
+ 
+     /*
+      * State will be freed when the caller drops its reference after we return.
+@@ -952,6 +1015,56 @@
+     return 0;
+ }
+ 
++int nv_drm_atomic_commit(struct drm_device *dev,
++                         nv_drm_atomic_state_base_t *state, bool nonblock)
++{
++    return nv_drm_atomic_commit_internal(dev, state, nonblock, NULL);
++}
++
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++int nv_drm_atomic_commit_guarded(struct drm_device *dev,
++    nv_drm_atomic_state_base_t *state,
++    const struct drm_handoff_admission *admission)
++{
++    struct drm_crtc *crtc, *source = NULL;
++    struct drm_crtc_state *old_state, *new_state;
++    struct drm_plane *plane;
++    struct drm_plane_state *old_plane, *new_plane;
++    struct drm_connector *connector;
++    struct drm_connector_state *old_connector, *new_connector;
++    int i, ret;
++
++    ret = drm_atomic_check_only(state);
++    if (ret != 0) {
++        return ret;
++    }
++    for_each_oldnew_crtc_in_state(state, crtc, old_state, new_state, i) {
++        if (source != NULL || !old_state->active || !old_state->enable ||
++            new_state->active || new_state->enable || new_state->event ||
++            new_state->plane_mask || new_state->connector_mask) {
++            return -EINVAL;
++        }
++        source = crtc;
++    }
++    if (source == NULL) {
++        return -EINVAL;
++    }
++    for_each_oldnew_plane_in_state(state, plane, old_plane, new_plane, i) {
++        if (old_plane->crtc != source || new_plane->crtc || new_plane->fb) {
++            return -EINVAL;
++        }
++    }
++    for_each_oldnew_connector_in_state(state, connector, old_connector,
++                                       new_connector, i) {
++        if (old_connector->crtc != source || new_connector->crtc ||
++            connector->connector_type != DRM_MODE_CONNECTOR_eDP) {
++            return -EINVAL;
++        }
++    }
++    return nv_drm_atomic_commit_internal(dev, state, false, admission);
++}
++#endif
++
+ void nv_drm_handle_flip_occurred(struct nv_drm_device *nv_dev,
+                                  NvU32 head, NvU32 plane)
+ {
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-modeset.h b/kernel-open/nvidia-drm/nvidia-drm-modeset.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-modeset.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-modeset.h
+@@ -31,6 +31,7 @@
+ #include "nvkms-kapi.h"
+ 
+ struct drm_device;
++struct drm_handoff_admission;
+ 
+ nv_drm_atomic_state_base_t *
+ nv_drm_atomic_state_alloc(struct drm_device *dev);
+@@ -43,6 +44,12 @@
+ int nv_drm_atomic_commit(struct drm_device *dev,
+                          nv_drm_atomic_state_base_t *state, bool nonblock);
+ 
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++int nv_drm_atomic_commit_guarded(struct drm_device *dev,
++    nv_drm_atomic_state_base_t *state,
++    const struct drm_handoff_admission *admission);
++#endif
++
+ 
+ void nv_drm_handle_flip_occurred(struct nv_drm_device *nv_dev,
+                                  NvU32 head, NvU32 plane);

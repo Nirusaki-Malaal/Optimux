@@ -1,0 +1,31 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2568,6 +2568,7 @@
+ 
+     struct drm_connector *panel;
+     struct drm_connector_state *next;
++    bool link_admitted = false;
+     int i, ret;
+ 
+     if (pin->dev != state->dev || pin->device == NULL || !pin->pm_held) {
+@@ -2590,9 +2591,18 @@
+         if (ret != 0) {
+             return ret;
+         }
++        link_admitted = true;
+         break;
+     }
+-    return nv_drm_atomic_commit_guarded(state->dev, state, pin->fb, &admission);
++    ret = nv_drm_atomic_commit_guarded(state->dev, state, pin->fb, &admission);
++    if (link_admitted && ret != 0 && ret != -EDEADLK) {
++        /* An atomic failure does not drain the already admitted link work. */
++        if (ret == -EAGAIN || ret == -EBUSY) {
++            return -EINPROGRESS;
++        }
++        return -ENOTRECOVERABLE;
++    }
++    return ret;
+ }
+ static int nv_drm_mux_enter(struct nv_drm_handoff_pin *pin, struct drm_connector *panel)
+ {

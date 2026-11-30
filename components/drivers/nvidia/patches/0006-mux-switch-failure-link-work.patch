@@ -1,0 +1,155 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5857,6 +5857,14 @@
+ 
+     nvEvoLogDebug(EVO_LOG_INFO, "RmMuxSwitch status %d", ret);
+ 
++    /* A failed switch does not establish AUX ownership. In particular, an RM
++     * timeout is not proof that firmware has stopped touching the MUX. Leave
++     * link processing to the caller's reconciliation/recovery path.
++     */
++    if (ret != NVOS_STATUS_SUCCESS) {
++        return FALSE;
++    }
++
+     /*
+      * Force link training after waiting for the DP AUX link to settle.
+      * The delay duration comes from DFP_MUX_AUX_SETTLE_DELAY_MS_DEFAULT
+@@ -5870,7 +5878,7 @@
+         nvDPFireExpiredTimers(pDevEvo);
+     }
+ 
+-    return ret == NVOS_STATUS_SUCCESS;
++    return TRUE;
+ }
+ 
+ /*!
+diff --git a/tests/mux-discovery/switch-failure.c b/tests/mux-discovery/switch-failure.c
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/switch-failure.c
+@@ -0,0 +1,70 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include "nvtypes.h"
++#include "nvos.h"
++#include "nv_dpy_id.h"
++#include "ctrl/ctrl0073/ctrl0073dfp.h"
++#define CHECK(x) do { if (!(x)) { fprintf(stderr, "line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
++#define EVO_LOG_INFO 0
++#define nvEvoLogDebug(...) do {} while (0)
++#define nvAssert(x) CHECK(x)
++typedef enum { MUX_STATE_UNKNOWN, MUX_STATE_INTEGRATED, MUX_STATE_DISCRETE } NvMuxState;
++typedef struct { NvU32 displayCommonHandle; } *NVDevEvoPtr;
++typedef struct { NVDevEvoPtr pDevEvo; NVDpyIdList muxDisplays; } *NVDispEvoPtr;
++struct connector { NVDpyId displayId; void *pDpLibConnector; };
++typedef struct { NVDispEvoPtr pDispEvo; NVDpyId id; NvBool internal;
++                 struct connector *pConnectorEvo; } NVDpyEvoRec;
++static struct { NvU32 clientHandle; } nvEvoGlobal = {19};
++static NvU32 status, expected_flags;
++static unsigned calls, sleeps, pulses, timers, order;
++static NvBool dp = TRUE;
++static NvU32 nvRmApiControl(NvU32 client, NvU32 object, NvU32 cmd, void *ptr, NvU32 size)
++{
++    NV0073_CTRL_CMD_DFP_SWITCH_DISP_MUX_PARAMS *p = ptr;
++    CHECK(client == 19 && object == 23);
++    CHECK(cmd == NV0073_CTRL_CMD_DFP_SWITCH_DISP_MUX && size == sizeof(*p));
++    CHECK(p->displayId == 0x2000 && p->flags == expected_flags);
++    CHECK(order++ == 0);
++    calls++;
++    return status;
++}
++static void nvkms_usleep(NvU32 delay) { CHECK(delay == 100000 && order++ == 1); sleeps++; }
++static NvBool nvConnectorUsesDPLib(struct connector *p) { CHECK(p); return dp; }
++static void nvDPNotifyShortPulse(void *p) { CHECK(p && order++ == 2); pulses++; }
++static void nvDPFireExpiredTimers(NVDevEvoPtr p) { CHECK(p && order++ == 3); timers++; }
++/* IMPLEMENTATION */
++int main(void)
++{
++    struct { NvU32 displayCommonHandle; } device = {23};
++    struct { NVDevEvoPtr pDevEvo; NVDpyIdList muxDisplays; } display = {
++        (NVDevEvoPtr)&device, nvNvU32ToDpyIdList(0x2000)};
++    struct connector connector = {nvNvU32ToDpyId(0x2000), &device};
++    NVDpyEvoRec dpy = {(NVDispEvoPtr)&display, nvNvU32ToDpyId(0x2000), TRUE, &connector};
++    const NvU32 statuses[] = {NV_OK, NV_ERR_GENERIC, NV_ERR_TIMEOUT,
++        NV_ERR_INSUFFICIENT_PERMISSIONS, NV_ERR_NOT_SUPPORTED, NV_ERR_INVALID_ARGUMENT};
++    unsigned i, internal, target;
++    for (i = 0; i < sizeof(statuses)/sizeof(statuses[0]); i++) {
++        for (internal = 0; internal < 2; internal++) {
++            for (target = MUX_STATE_INTEGRATED; target <= MUX_STATE_DISCRETE; target++) {
++                status = statuses[i]; dpy.internal = internal;
++                expected_flags = target == MUX_STATE_DISCRETE ?
++                    NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_IGPU_TO_DGPU :
++                    NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_DGPU_TO_IGPU;
++                calls = sleeps = pulses = timers = order = 0;
++                CHECK(nvRmMuxSwitch(&dpy, target) == (status == NV_OK));
++                CHECK(calls == 1);
++                CHECK(sleeps == (status == NV_OK));
++                CHECK(pulses == (status == NV_OK && internal && target == MUX_STATE_DISCRETE));
++                CHECK(timers == pulses);
++            }
++        }
++    }
++    calls = sleeps = pulses = timers = order = 0;
++    CHECK(!nvRmMuxSwitch(&dpy, MUX_STATE_UNKNOWN));
++    CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
++    display.muxDisplays = nvNvU32ToDpyIdList(0);
++    CHECK(!nvRmMuxSwitch(&dpy, MUX_STATE_DISCRETE));
++    CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
++    puts("PASS: actual switch function suppresses AUX/link work on every RM failure, preserves success ordering and rejects invalid requests");
++}
+diff --git a/tests/mux-discovery/switch-failure.py b/tests/mux-discovery/switch-failure.py
+new file mode 100644
+--- /dev/null
++++ b/tests/mux-discovery/switch-failure.py
+@@ -0,0 +1,32 @@
++#!/usr/bin/env python3
++"""Run actual NVKMS switch function with a faulted RM boundary, never hardware."""
++from pathlib import Path
++import subprocess
++import tempfile
++root = Path(__file__).resolve().parents[2]
++source = (root/'src/nvidia-modeset/src/nvkms-rm.c').read_text()
++start = source.index('NvBool nvRmMuxSwitch(')
++end = source.index('\n/*!', start)
++body = source[start:end]
++harness = (root/'tests/mux-discovery/switch-failure.c').read_text()
++guard = '    if (ret != NVOS_STATUS_SUCCESS) {\n        return FALSE;\n    }\n'
++assert body.count(guard) == 1
++flags = ['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
++         '-fno-omit-frame-pointer', '-fsanitize=address,undefined',
++         '-fno-sanitize-recover=all', '-I'+str(root/'src/common/sdk/nvidia/inc'),
++         '-I'+str(root/'src/common/unix/common/inc')]
++with tempfile.TemporaryDirectory(prefix='mux-switch-failure-') as directory:
++    directory = Path(directory)
++    for name, implementation in [('actual', body), ('unguarded', body.replace(guard, '').replace('    return TRUE;', '    return ret == NVOS_STATUS_SUCCESS;'))]:
++        program, binary = directory/(name+'.c'), directory/name
++        program.write_text(harness.replace('/* IMPLEMENTATION */', implementation))
++        subprocess.run([*flags, str(program), '-o', str(binary)], check=True)
++        result = subprocess.run([str(binary)], capture_output=True, text=True)
++        if name == 'actual':
++            if result.returncode:
++                raise RuntimeError(result.stderr)
++            print(result.stdout, end='')
++        else:
++            if result.returncode == 0 or 'line ' not in result.stderr:
++                raise RuntimeError('Negative control did not fail at its assertion: '+result.stderr)
++            print('PASS: negative control detects post-failure AUX/link processing')
+diff --git a/tests/mux-discovery/README.md b/tests/mux-discovery/README.md
+--- a/tests/mux-discovery/README.md
++++ b/tests/mux-discovery/README.md
+@@ -7,3 +7,12 @@
+ Five negative controls must fail: accept missing targets, assume DOD index zero, accept duplicate DOD IDs, ignore subdevice mismatch and publish partial failed maps. These do not mutate production files.
+ 
+ The mapping setter updates existing driver lookup state; it is not a physical MUX switch. Tests mock the RM transport and cannot establish real firmware initialization success, concurrency safety or physical handoff.
++
++`python tests/mux-discovery/switch-failure.py` tests the actual extracted
++`nvRmMuxSwitch` function with RM success, generic error, timeout, permission,
++unsupported and invalid-argument responses in both directions, for internal and
++external outputs. No failure may start AUX delay, DP pulse or timer processing.
++Success must preserve control/delay/pulse/timer ordering. Invalid states and
++ineligible displays must not call RM. ASan/UBSan are enabled; the old unguarded
++path is an assertion-failing negative control. This does not test real firmware
++quiescence or supply the missing paired-driver coordinator.

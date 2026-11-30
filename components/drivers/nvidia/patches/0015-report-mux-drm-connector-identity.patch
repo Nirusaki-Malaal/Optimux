@@ -1,0 +1,48 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-encoder.c b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-encoder.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+@@ -160,7 +160,8 @@
+ 
+ /* Diagnostic observation only; failure must not prevent normal output setup. */
+ static void nv_drm_report_display_mux(struct nv_drm_device *nv_dev,
+-                                      NvKmsKapiDisplay display)
++                                      NvKmsKapiDisplay display,
++                                      const struct drm_connector *connector)
+ {
+     struct NvKmsKapiDisplayMuxInfo info;
+     const char *route = "unknown";
+@@ -187,7 +188,9 @@
+     }
+     NV_DRM_DEV_LOG_INFO(nv_dev,
+         "NVKMS dynamic MUX initialized for display 0x%08x; observed route %s; "
+-        "coordinated DRM handoff not implemented", display, route);
++        "connector %s object %u type %u; coordinated DRM handoff not implemented",
++        display, route, connector->name, connector->base.id,
++        connector->connector_type);
+ }
+ 
+ /*
+@@ -219,8 +222,6 @@
+         ret = -EINVAL;
+         goto done;
+     }
+-
+-    nv_drm_report_display_mux(nv_dev, hDisplay);
+ 
+     connectorInfo = nvkms_get_connector_info(nv_dev->pDevice,
+                                              displayInfo->connectorHandle);
+@@ -276,7 +277,14 @@
+ 
+     nv_drm_connector_mark_connection_status_dirty(nv_encoder->nv_connector);
+ 
++    drm_connector_get(connector);
+     mutex_unlock(&dev->mode_config.mutex);
++
++    /* Report the actual connector attachment. Do not query NVKMS while
++     * holding mode_config.mutex.
++     */
++    nv_drm_report_display_mux(nv_dev, hDisplay, connector);
++    drm_connector_put(connector);
+ 
+     goto done;
+ 

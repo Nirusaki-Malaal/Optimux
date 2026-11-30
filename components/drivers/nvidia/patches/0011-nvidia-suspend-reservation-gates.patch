@@ -1,0 +1,497 @@
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc2"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc3"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -685,6 +685,7 @@
+     void (*suspendResume)(NvBool suspend);
+     void (*remove)(NvU32 gpuId);
+     void (*probe)(const struct NvKmsKapiGpuInfo *gpu_info);
++    NvBool (*prepareSuspend)(void);
+ };
+ 
+ struct NvKmsKapiFunctionsTable {
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc2"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc3"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -685,6 +685,7 @@
+     void (*suspendResume)(NvBool suspend);
+     void (*remove)(NvU32 gpuId);
+     void (*probe)(const struct NvKmsKapiGpuInfo *gpu_info);
++    NvBool (*prepareSuspend)(void);
+ };
+ 
+ struct NvKmsKapiFunctionsTable {
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -4121,6 +4121,12 @@
+ 
+ static const struct NvKmsKapiCallbacks *pCallbacks;
+ 
++NvBool nvKmsKapiPrepareSuspend(void)
++{
++    return pCallbacks == NULL ||
++        (pCallbacks->prepareSuspend != NULL && pCallbacks->prepareSuspend());
++}
++
+ void nvKmsKapiSuspendResume
+ (
+     NvBool suspend
+diff --git a/kernel-open/nvidia-drm/nvidia-drm.c b/kernel-open/nvidia-drm/nvidia-drm.c
+--- a/kernel-open/nvidia-drm/nvidia-drm.c
++++ b/kernel-open/nvidia-drm/nvidia-drm.c
+@@ -35,6 +35,7 @@
+ 
+ const struct NvKmsKapiCallbacks nv_drm_kapi_callbacks = {
+     .suspendResume = nv_drm_suspend_resume,
++    .prepareSuspend = nv_drm_handoff_prepare_suspend,
+     .remove = nv_drm_remove,
+     .probe = nv_drm_register_drm_device,
+ };
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+--- a/tests/display-mux/query.c
++++ b/tests/display-mux/query.c
+@@ -80,8 +80,8 @@
+ 
+ static void check_abi_gate(void)
+ {
+-    const char *expected = "620.70.06-display-mux-rfc2";
+-    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "old-display-mux-rfc0"};
++    const char *expected = "620.70.06-display-mux-rfc3";
++    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "old-display-mux-rfc0"};
+     struct NvKmsKapiFunctionsTable table = {0};
+     unsigned i;
+     CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2162,8 +2162,19 @@
+     struct file *file;
+     struct drm_framebuffer *fb;
+     struct NvKmsKapiDevice *device;
++    struct nv_drm_device *nv_dev;
++    u64 generation;
+     bool pm_held;
+ };
++
++static int nv_drm_handoff_gate_locked(struct nv_drm_device *nv_dev)
++{
++    lockdep_assert_held(&nv_dev->lock);
++    if (nv_dev->handoff_generation == U64_MAX) {
++        return -EOVERFLOW;
++    }
++    return nv_dev->handoff_blocked ? -EBUSY : 0;
++}
+ 
+ static int nv_drm_handoff_authority_locked(struct drm_device *dev,
+                                           struct drm_file *priv, u64 epoch)
+@@ -2203,6 +2214,13 @@
+     }
+     fput(pin->file);
+     if (pin->device != NULL) {
++        /* No framebuffer/PM use remains before suspend can observe zero.
++         * The KAPI reservation still protects this private gate until after
++         * its final update, so removal cannot free nv_dev here.
++         */
++        mutex_lock(&pin->nv_dev->lock);
++        pin->nv_dev->handoff_borrowers--;
++        mutex_unlock(&pin->nv_dev->lock);
+         nvKms->releaseDevice(pin->device);
+     }
+     drm_dev_put(pin->dev);
+@@ -2211,7 +2229,16 @@
+ 
+ bool nv_drm_handoff_pin_retiring(struct nv_drm_handoff_pin *pin)
+ {
+-    return pin == NULL || nvKms->deviceIsRetiring(pin->device);
++    bool invalid;
++
++    if (pin == NULL) {
++        return true;
++    }
++    mutex_lock(&pin->nv_dev->lock);
++    invalid = pin->nv_dev->handoff_blocked ||
++        pin->generation != pin->nv_dev->handoff_generation;
++    mutex_unlock(&pin->nv_dev->lock);
++    return invalid || nvKms->deviceIsRetiring(pin->device);
+ }
+ 
+ int nv_drm_handoff_pin_get(struct drm_device *dev, struct file *file,
+@@ -2258,6 +2285,18 @@
+         ret = -EAGAIN;
+     } else {
+         ret = nv_drm_handoff_authority_locked(dev, priv, master_epoch);
++        if (ret == 0) {
++            nv_dev = dev->dev_private;
++            if (nv_dev == NULL || nv_dev->dev != dev) {
++                ret = -ENODEV;
++            } else if (!mutex_trylock(&nv_dev->lock)) {
++                ret = -EAGAIN;
++            } else {
++                ret = nv_drm_handoff_gate_locked(nv_dev);
++                pin->generation = nv_dev->handoff_generation;
++                mutex_unlock(&nv_dev->lock);
++            }
++        }
+         mutex_unlock(&dev->master_mutex);
+     }
+     drm_dev_exit(idx);
+@@ -2293,15 +2332,30 @@
+         ret = -EAGAIN;
+         goto exit_master;
+     }
++    ret = nv_drm_handoff_gate_locked(nv_dev);
++    if (ret != 0) {
++        goto exit_private;
++    }
++    if (pin->generation != nv_dev->handoff_generation) {
++        ret = -ESTALE;
++        goto exit_private;
++    }
++    if (nv_dev->handoff_borrowers == UINT_MAX) {
++        ret = -EOVERFLOW;
++        goto exit_private;
++    }
+     if (nv_dev->pDevice == NULL || !nvKms->retainDevice(nv_dev->pDevice)) {
+         ret = -ESHUTDOWN;
+     } else {
+         pin->device = nv_dev->pDevice;
++        pin->nv_dev = nv_dev;
++        nv_dev->handoff_borrowers++;
+         /* The reservation now prevents DRM-private teardown until put. */
+         drm_framebuffer_get(fb);
+         pin->fb = fb;
+         ret = 0;
+     }
++exit_private:
+     mutex_unlock(&nv_dev->lock);
+ exit_master:
+     mutex_unlock(&dev->master_mutex);
+@@ -2352,6 +2406,9 @@
+     if (nv_dev->handoff_endpoint != NULL) {
+         return -EALREADY;
+     }
++    if (nv_dev->handoff_blocked || nv_dev->handoff_generation == U64_MAX) {
++        return -EBUSY;
++    }
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+         return -ESHUTDOWN;
+     }
+@@ -2374,6 +2431,78 @@
+     nv_dev->handoff_endpoint = NULL;
+     drm_handoff_endpoint_unregister(endpoint);
+ #endif
++}
++
++NvBool nv_drm_handoff_prepare_suspend(void)
++{
++    struct nv_drm_device *nv_dev, *last_locked = NULL;
++    NvBool ready = NV_FALSE;
++
++    /* This callback may run under NVRM's ldata_lock. Never wait for a
++     * reservation, PM resume, or an nv_dev lock needed by its cleanup.
++     * Keep all acquired private locks until validation of the whole list
++     * finishes so failure leaves every gate unchanged.
++     */
++    mutex_lock(&dev_list_mutex);
++    for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++        if (!drm_core_check_feature(nv_dev->dev, DRIVER_MODESET)) {
++            continue;
++        }
++        if (!mutex_trylock(&nv_dev->lock)) {
++            goto unlock;
++        }
++        last_locked = nv_dev;
++        if (nv_dev->handoff_borrowers != 0 ||
++            nv_dev->handoff_generation == U64_MAX) {
++            goto unlock;
++        }
++    }
++    for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++        if (drm_core_check_feature(nv_dev->dev, DRIVER_MODESET) &&
++            !nv_dev->handoff_blocked) {
++            nv_dev->handoff_blocked = true;
++            nv_dev->handoff_generation++;
++        }
++    }
++    ready = NV_TRUE;
++unlock:
++    if (last_locked != NULL) {
++        for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++            if (drm_core_check_feature(nv_dev->dev, DRIVER_MODESET)) {
++                mutex_unlock(&nv_dev->lock);
++            }
++            if (nv_dev == last_locked) {
++                break;
++            }
++        }
++    }
++    if (ready) {
++        for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++            nv_drm_handoff_unpublish(nv_dev);
++        }
++    }
++    mutex_unlock(&dev_list_mutex);
++    return ready;
++}
++
++static NvBool nv_drm_handoff_resume_endpoints(void)
++{
++    struct nv_drm_device *nv_dev;
++    NvBool ready = NV_TRUE;
++
++    lockdep_assert_held(&dev_list_mutex);
++    for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++        int ret;
++
++        mutex_lock(&nv_dev->lock);
++        nv_dev->handoff_blocked = false;
++        mutex_unlock(&nv_dev->lock);
++        ret = nv_drm_handoff_publish(nv_dev);
++        if (ret != 0 && ret != -EOPNOTSUPP && ret != -EALREADY) {
++            ready = NV_FALSE;
++        }
++    }
++    return ready;
+ }
+ /* ENDPOINT PUBLICATION END */
+ 
+@@ -2433,6 +2562,7 @@
+     nv_dev->gpu_mig_device = gpu_info->migDevice;
+ 
+     mutex_init(&nv_dev->lock);
++    nv_dev->handoff_generation = 1;
+ 
+     /* Allocate DRM device */
+ 
+@@ -2776,6 +2906,10 @@
+         }
+     }
+ 
++    if (!suspend && !nv_drm_handoff_resume_endpoints()) {
++        NV_DRM_LOG_ERR("Failed to republish one or more handoff endpoints after resume");
++    }
++
+ done:
+     mutex_unlock(&dev_list_mutex);
+ }
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-priv.h b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-priv.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+@@ -119,6 +119,9 @@
+ 
+     struct drm_device *dev;
+     struct drm_handoff_endpoint *handoff_endpoint;
++    NvU64 handoff_generation;
++    unsigned int handoff_borrowers;
++    bool handoff_blocked;
+ 
+     struct NvKmsKapiDevice *pDevice;
+ 
+diff --git a/kernel-open/common/inc/nv-proto.h b/kernel-open/common/inc/nv-proto.h
+--- a/kernel-open/common/inc/nv-proto.h
++++ b/kernel-open/common/inc/nv-proto.h
+@@ -79,6 +79,7 @@
+ NV_STATUS     nv_set_system_power_state (nv_power_state_t, nv_pm_action_depth_t);
+ #endif
+ 
++NvBool        nvidia_modeset_prepare_suspend   (void);
+ void          nvidia_modeset_suspend           (NvU32 gpuId);
+ void          nvidia_modeset_resume            (NvU32 gpuId);
+ void          nvidia_modeset_remove            (NvU32 gpuId);
+diff --git a/kernel-open/common/inc/nv-modeset-interface.h b/kernel-open/common/inc/nv-modeset-interface.h
+--- a/kernel-open/common/inc/nv-modeset-interface.h
++++ b/kernel-open/common/inc/nv-modeset-interface.h
+@@ -64,6 +64,9 @@
+ 
+     /* Probe callback, called when a device is being hotplugged. */
+     void (*probe)(const nv_gpu_info_t *gpu_info);
++
++    /* Versioned handoff registration requires a non-waiting preflight. */
++    NvBool (*prepare_suspend)(void);
+ } nvidia_modeset_callbacks_t;
+ 
+ /*
+@@ -124,5 +127,10 @@
+ } nvidia_modeset_rm_ops_t;
+ 
+ NV_STATUS nvidia_get_rm_ops(nvidia_modeset_rm_ops_t *rm_ops);
++/* New symbol prevents an old core from accepting the extended callbacks.
++ * The legacy accessor remains usable for RM operations, but its callback
++ * registration refuses non-versioned consumers without reading their table.
++ */
++NV_STATUS nvidia_get_rm_ops_handoff(nvidia_modeset_rm_ops_t *rm_ops);
+ 
+ #endif /* _NV_MODESET_INTERFACE_H_ */
+diff --git a/kernel-open/nvidia/nv-modeset-interface.c b/kernel-open/nvidia/nv-modeset-interface.c
+--- a/kernel-open/nvidia/nv-modeset-interface.c
++++ b/kernel-open/nvidia/nv-modeset-interface.c
+@@ -51,9 +51,29 @@
+         return -EINVAL;
+     }
+ 
++    if (cb != NULL && cb->prepare_suspend == NULL)
++    {
++        return -EINVAL;
++    }
+     nv_modeset_callbacks = cb;
+     return 0;
+ }
++
++/* HANDOFF PM CALLBACK GUARD BEGIN */
++static int nvidia_modeset_legacy_set_callbacks(const nvidia_modeset_callbacks_t *cb)
++{
++    /* Do not inspect a legacy callback table with a different size. */
++    (void)cb;
++    return -EOPNOTSUPP;
++}
++
++NvBool nvidia_modeset_prepare_suspend(void)
++{
++    const nvidia_modeset_callbacks_t *callbacks = nv_modeset_callbacks;
++
++    return callbacks == NULL || callbacks->prepare_suspend();
++}
++/* HANDOFF PM CALLBACK GUARD END */
+ 
+ void nvidia_modeset_suspend(NvU32 gpuId)
+ {
+@@ -156,7 +176,7 @@
+         .open_gpu       = nvidia_dev_get,
+         .close_gpu      = nvidia_dev_put,
+         .op             = rm_kernel_rmapi_op, /* provided by nv-kernel.o */
+-        .set_callbacks  = nvidia_modeset_set_callbacks,
++        .set_callbacks  = nvidia_modeset_legacy_set_callbacks,
+     };
+ 
+     if (strcmp(rm_ops->version_string, NV_VERSION_STRING) != 0)
+@@ -173,3 +193,15 @@
+ }
+ 
+ NV_EXPORT_SYMBOL(nvidia_get_rm_ops);
++
++NV_STATUS nvidia_get_rm_ops_handoff(nvidia_modeset_rm_ops_t *rm_ops)
++{
++    NV_STATUS status = nvidia_get_rm_ops(rm_ops);
++
++    if (status == NV_OK)
++    {
++        rm_ops->set_callbacks = nvidia_modeset_set_callbacks;
++    }
++    return status;
++}
++NV_EXPORT_SYMBOL(nvidia_get_rm_ops_handoff);
+diff --git a/kernel-open/nvidia/nv.c b/kernel-open/nvidia/nv.c
+--- a/kernel-open/nvidia/nv.c
++++ b/kernel-open/nvidia/nv.c
+@@ -4871,6 +4871,11 @@
+         goto done;
+     }
+ 
++    if (!nvidia_modeset_prepare_suspend())
++    {
++        status = NV_ERR_STATE_IN_USE;
++        goto done;
++    }
+     nvidia_modeset_suspend(nv->gpu_id);
+ 
+     status = nv_power_management(nv, pm_action);
+@@ -5063,6 +5068,10 @@
+ 
+     UNLOCK_NV_LINUX_DEVICES();
+ 
++    if (!nvidia_modeset_prepare_suspend())
++    {
++        return NV_ERR_STATE_IN_USE;
++    }
+     nvidia_modeset_suspend(0);
+ 
+     if (pm_action_depth == NV_PM_ACTION_DEPTH_MODESET)
+diff --git a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+--- a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
++++ b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+@@ -862,6 +862,11 @@
+     }
+ }
+ 
++static NvBool nvkms_prepare_suspend(void)
++{
++    return nvKmsKapiPrepareSuspend();
++}
++
+ static void nvkms_suspend(NvU32 gpuId)
+ {
+     nvKmsKapiSuspendResume(NV_TRUE /* suspend */);
+@@ -910,6 +915,7 @@
+ static nvidia_modeset_rm_ops_t __rm_ops = { 0 };
+ static nvidia_modeset_callbacks_t nvkms_rm_callbacks = {
+     .suspend = nvkms_suspend,
++    .prepare_suspend = nvkms_prepare_suspend,
+     .resume  = nvkms_resume,
+     .remove  = nvkms_remove,
+     .probe   = nvkms_probe,
+@@ -922,7 +928,7 @@
+ 
+     __rm_ops.version_string = NV_VERSION_STRING;
+ 
+-    nvstatus = nvidia_get_rm_ops(&__rm_ops);
++    nvstatus = nvidia_get_rm_ops_handoff(&__rm_ops);
+ 
+     if (nvstatus != NV_OK) {
+         printk(KERN_ERR NVKMS_LOG_PREFIX "Version mismatch: "
+diff --git a/kernel-open/nvidia-modeset/nvkms.h b/kernel-open/nvidia-modeset/nvkms.h
+--- a/kernel-open/nvidia-modeset/nvkms.h
++++ b/kernel-open/nvidia-modeset/nvkms.h
+@@ -103,6 +103,7 @@
+     struct NvKmsKapiFunctionsTable *funcsTable
+ );
+ 
++NvBool nvKmsKapiPrepareSuspend(void);
+ void nvKmsKapiSuspendResume(NvBool suspend);
+ void nvKmsKapiRemove(NvU32 gpuId);
+ void nvKmsKapiProbe(const nv_gpu_info_t *gpu_info);
+diff --git a/src/nvidia-modeset/os-interface/include/nvkms.h b/src/nvidia-modeset/os-interface/include/nvkms.h
+--- a/src/nvidia-modeset/os-interface/include/nvkms.h
++++ b/src/nvidia-modeset/os-interface/include/nvkms.h
+@@ -103,6 +103,7 @@
+     struct NvKmsKapiFunctionsTable *funcsTable
+ );
+ 
++NvBool nvKmsKapiPrepareSuspend(void);
+ void nvKmsKapiSuspendResume(NvBool suspend);
+ void nvKmsKapiRemove(NvU32 gpuId);
+ void nvKmsKapiProbe(const nv_gpu_info_t *gpu_info);
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.h b/kernel-open/nvidia-drm/nvidia-drm-drv.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.h
+@@ -34,6 +34,7 @@
+ void nv_drm_remove(NvU32 gpuId);
+ void nv_drm_remove_devices(void);
+ 
++NvBool nv_drm_handoff_prepare_suspend(void);
+ void nv_drm_suspend_resume(NvBool suspend);
+ 
+ void nv_drm_register_drm_device(const struct NvKmsKapiGpuInfo *);
+diff --git a/src/nvidia-modeset/exports_link_command.txt b/src/nvidia-modeset/exports_link_command.txt
+--- a/src/nvidia-modeset/exports_link_command.txt
++++ b/src/nvidia-modeset/exports_link_command.txt
+@@ -1 +1 @@
+- --undefined=nvKmsIoctl --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal
++ --undefined=nvKmsIoctl --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiPrepareSuspend --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal

@@ -1,0 +1,623 @@
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -33,6 +33,9 @@
+ 
+ #define __NVKMS_KAPI_H__
+ 
++/* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc1"
++
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+ #define NVKMS_KAPI_MAX_CONNECTORS     16
+@@ -222,6 +225,20 @@
+ 
+     NvBool dynamicDpyIdListValid;
+     NVDpyIdList dynamicDpyIdList;
++};
++
++/* Read-only NVKMS observation, not a coordinated DRM handoff capability. */
++enum NvKmsKapiDisplayMuxState {
++    NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN = 0,
++    NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED,
++    NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE,
++};
++
++struct NvKmsKapiDisplayMuxInfo {
++    /* True only when NVKMS reports successful dynamic MUX initialization. */
++    NvBool initialized;
++    /* UNKNOWN on a failed/unrecognized route query, even if initialized. */
++    enum NvKmsKapiDisplayMuxState state;
+ };
+ 
+ struct NvKmsKapiStaticDisplayInfo {
+@@ -1697,6 +1714,23 @@
+         struct NvKmsKapiDevice *device,
+         const NvU32 head,
+         struct NvKmsKapiVblankIntrCallback *pCallback);
++
++    /*!
++     * Read initialized MUX capability and current physical route for one display.
++     * NV_FALSE means invalid input, unavailable device, or failed discovery;
++     * info is reset on failure when non-NULL. NV_TRUE with initialized=NV_FALSE
++     * means this display is not in NVKMS's initialized dynamic-MUX set.
++     * A route query failure leaves state UNKNOWN without discarding discovery.
++     *
++     * Caller must retain a live device. Observations are not an atomic topology
++     * snapshot, authority to switch, or proof of cross-driver handoff support.
++     * This function performs no PRE, SWITCH, POST or modeset operations.
++     */
++    NvBool (*getDisplayMuxInfo)(
++        struct NvKmsKapiDevice *device,
++        NvKmsKapiDisplay display,
++        struct NvKmsKapiDisplayMuxInfo *info);
++
+ };
+ 
+ /** @} */
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -33,6 +33,9 @@
+ 
+ #define __NVKMS_KAPI_H__
+ 
++/* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc1"
++
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+ #define NVKMS_KAPI_MAX_CONNECTORS     16
+@@ -222,6 +225,20 @@
+ 
+     NvBool dynamicDpyIdListValid;
+     NVDpyIdList dynamicDpyIdList;
++};
++
++/* Read-only NVKMS observation, not a coordinated DRM handoff capability. */
++enum NvKmsKapiDisplayMuxState {
++    NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN = 0,
++    NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED,
++    NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE,
++};
++
++struct NvKmsKapiDisplayMuxInfo {
++    /* True only when NVKMS reports successful dynamic MUX initialization. */
++    NvBool initialized;
++    /* UNKNOWN on a failed/unrecognized route query, even if initialized. */
++    enum NvKmsKapiDisplayMuxState state;
+ };
+ 
+ struct NvKmsKapiStaticDisplayInfo {
+@@ -1697,6 +1714,23 @@
+         struct NvKmsKapiDevice *device,
+         const NvU32 head,
+         struct NvKmsKapiVblankIntrCallback *pCallback);
++
++    /*!
++     * Read initialized MUX capability and current physical route for one display.
++     * NV_FALSE means invalid input, unavailable device, or failed discovery;
++     * info is reset on failure when non-NULL. NV_TRUE with initialized=NV_FALSE
++     * means this display is not in NVKMS's initialized dynamic-MUX set.
++     * A route query failure leaves state UNKNOWN without discarding discovery.
++     *
++     * Caller must retain a live device. Observations are not an atomic topology
++     * snapshot, authority to switch, or proof of cross-driver handoff support.
++     * This function performs no PRE, SWITCH, POST or modeset operations.
++     */
++    NvBool (*getDisplayMuxInfo)(
++        struct NvKmsKapiDevice *device,
++        NvKmsKapiDisplay display,
++        struct NvKmsKapiDisplayMuxInfo *info);
++
+ };
+ 
+ /** @} */
+diff --git a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+--- a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
++++ b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+@@ -272,4 +272,13 @@
+     NvU64 index,
+     NvU64 new_value);
+ 
++NvBool nvKmsKapiGetDisplayMuxInfo(
++    struct NvKmsKapiDevice *device,
++    NvKmsKapiDisplay display,
++    struct NvKmsKapiDisplayMuxInfo *info);
++
++NvBool nvKmsKapiValidateFunctionsTableVersion(
++    struct NvKmsKapiFunctionsTable *funcsTable,
++    const char *version);
++
+ #endif /* __NVKMS_KAPI_INTERNAL_H__ */
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -4163,12 +4163,8 @@
+     struct NvKmsKapiFunctionsTable *funcsTable
+ )
+ {
+-    if (funcsTable == NULL) {
+-        return NV_FALSE;
+-    }
+-
+-    if (nvkms_strcmp(funcsTable->versionString, NV_VERSION_STRING) != 0) {
+-        funcsTable->versionString = NV_VERSION_STRING;
++    if (!nvKmsKapiValidateFunctionsTableVersion(
++            funcsTable, NVKMS_KAPI_VERSION_STRING)) {
+         return NV_FALSE;
+     }
+ 
+@@ -4195,6 +4191,7 @@
+     funcsTable->getConnectorInfo       = GetConnectorInfo;
+ 
+     funcsTable->getStaticDisplayInfo   = GetStaticDisplayInfo;
++    funcsTable->getDisplayMuxInfo      = nvKmsKapiGetDisplayMuxInfo;
+     funcsTable->getDynamicDisplayInfo  = GetDynamicDisplayInfo;
+ 
+     funcsTable->allocateMemory       = AllocateMemory;
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+new file mode 100644
+--- /dev/null
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c
+@@ -0,0 +1,62 @@
++/* SPDX-License-Identifier: MIT */
++#include "nvidia-modeset-os-interface.h"
++#include "nvkms-api.h"
++#include "nvkms-kapi.h"
++#include "nvkms-kapi-internal.h"
++
++NvBool nvKmsKapiGetDisplayMuxInfo(
++    struct NvKmsKapiDevice *device,
++    NvKmsKapiDisplay display,
++    struct NvKmsKapiDisplayMuxInfo *info)
++{
++    struct NvKmsQueryDispParams discovery = { };
++    struct NvKmsGetMuxStateParams route = { };
++
++    if (info == NULL) {
++        return NV_FALSE;
++    }
++    info->initialized = NV_FALSE;
++    info->state = NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN;
++
++    /* A display handle is one nonzero bit, not an index or a set of displays. */
++    if (device == NULL || device->pKmsOpen == NULL ||
++        device->hKmsDevice == 0 || device->hKmsDisp == 0 ||
++        display == 0 || (display & (display - 1)) != 0) {
++        return NV_FALSE;
++    }
++
++    discovery.request.deviceHandle = device->hKmsDevice;
++    discovery.request.dispHandle = device->hKmsDisp;
++    if (!nvkms_ioctl_from_kapi_try_pmlock(device->pKmsOpen,
++            NVKMS_IOCTL_QUERY_DISP, &discovery, sizeof(discovery))) {
++        return NV_FALSE;
++    }
++    if ((nvDpyIdListToNvU32(discovery.reply.validDpys) & display) == 0) {
++        return NV_FALSE;
++    }
++    if ((nvDpyIdListToNvU32(discovery.reply.muxDpys) & display) == 0) {
++        return NV_TRUE;
++    }
++
++    info->initialized = NV_TRUE;
++    route.request.deviceHandle = device->hKmsDevice;
++    route.request.dispHandle = device->hKmsDisp;
++    /* display was validated as one bit above. */
++    route.request.dpyId = nvNvU32ToDpyId(display);
++    if (!nvkms_ioctl_from_kapi_try_pmlock(device->pKmsOpen,
++            NVKMS_IOCTL_GET_MUX_STATE, &route, sizeof(route))) {
++        return NV_TRUE;
++    }
++    switch (route.reply.state) {
++        case MUX_STATE_INTEGRATED:
++            info->state = NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED;
++            break;
++        case MUX_STATE_DISCRETE:
++            info->state = NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE;
++            break;
++        default:
++            /* Never interpret UNKNOWN, GET or a future enum as a real route. */
++            break;
++    }
++    return NV_TRUE;
++}
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi-version.c b/src/nvidia-modeset/kapi/src/nvkms-kapi-version.c
+new file mode 100644
+--- /dev/null
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi-version.c
+@@ -0,0 +1,21 @@
++/* SPDX-License-Identifier: MIT */
++#include "nvidia-modeset-os-interface.h"
++#include "nvkms-api.h"
++#include "nvkms-kapi.h"
++#include "nvkms-kapi-internal.h"
++
++/* Only the existing first field may be accessed until the ABI is matched. */
++NvBool nvKmsKapiValidateFunctionsTableVersion(
++    struct NvKmsKapiFunctionsTable *funcsTable,
++    const char *version)
++{
++    if (funcsTable == NULL || version == NULL) {
++        return NV_FALSE;
++    }
++    if (funcsTable->versionString == NULL ||
++        nvkms_strcmp(funcsTable->versionString, version) != 0) {
++        funcsTable->versionString = version;
++        return NV_FALSE;
++    }
++    return NV_TRUE;
++}
+diff --git a/src/nvidia-modeset/srcs.mk b/src/nvidia-modeset/srcs.mk
+--- a/src/nvidia-modeset/srcs.mk
++++ b/src/nvidia-modeset/srcs.mk
+@@ -168,6 +168,8 @@
+ SRCS += kapi/src/nvkms-kapi-notifiers.c
+ SRCS += kapi/src/nvkms-kapi-sync.c
+ SRCS += kapi/src/nvkms-kapi.c
++SRCS += kapi/src/nvkms-kapi-mux.c
++SRCS += kapi/src/nvkms-kapi-version.c
+ SRCS += lib/nvkms-format.c
+ SRCS += lib/nvkms-sync.c
+ SRCS_CXX += src/dp/nvdp-connector-event-sink.cpp
+diff --git a/kernel-open/nvidia-drm/nvidia-drm.c b/kernel-open/nvidia-drm/nvidia-drm.c
+--- a/kernel-open/nvidia-drm/nvidia-drm.c
++++ b/kernel-open/nvidia-drm/nvidia-drm.c
+@@ -28,7 +28,7 @@
+ #include "nvidia-drm-drv.h"
+ 
+ static struct NvKmsKapiFunctionsTable nvKmsFuncsTable = {
+-    .versionString = NV_VERSION_STRING,
++    .versionString = NVKMS_KAPI_VERSION_STRING,
+ };
+ 
+ const struct NvKmsKapiFunctionsTable* const nvKms = &nvKmsFuncsTable;
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-encoder.c b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-encoder.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-encoder.c
+@@ -158,6 +158,38 @@
+     return &nv_encoder->base;
+ }
+ 
++/* Diagnostic observation only; failure must not prevent normal output setup. */
++static void nv_drm_report_display_mux(struct nv_drm_device *nv_dev,
++                                      NvKmsKapiDisplay display)
++{
++    struct NvKmsKapiDisplayMuxInfo info;
++    const char *route = "unknown";
++
++    if (!nvKms->getDisplayMuxInfo(nv_dev->pDevice, display, &info)) {
++        NV_DRM_DEV_DEBUG_DRIVER(nv_dev,
++            "MUX observation unavailable for display 0x%08x", display);
++        return;
++    }
++    if (!info.initialized) {
++        NV_DRM_DEV_DEBUG_DRIVER(nv_dev,
++            "NVKMS dynamic MUX not initialized for display 0x%08x", display);
++        return;
++    }
++    switch (info.state) {
++        case NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED:
++            route = "integrated";
++            break;
++        case NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE:
++            route = "discrete";
++            break;
++        default:
++            break;
++    }
++    NV_DRM_DEV_LOG_INFO(nv_dev,
++        "NVKMS dynamic MUX initialized for display 0x%08x; observed route %s; "
++        "coordinated DRM handoff not implemented", display, route);
++}
++
+ /*
+  * Add encoder for given NvKmsKapiDisplay
+  */
+@@ -187,6 +219,8 @@
+         ret = -EINVAL;
+         goto done;
+     }
++
++    nv_drm_report_display_mux(nv_dev, hDisplay);
+ 
+     connectorInfo = nvkms_get_connector_info(nv_dev->pDevice,
+                                              displayInfo->connectorHandle);
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+new file mode 100644
+--- /dev/null
++++ b/tests/display-mux/query.c
+@@ -0,0 +1,168 @@
++/* SPDX-License-Identifier: MIT */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include "nvidia-modeset-os-interface.h"
++#include "nvkms-api.h"
++#include "nvkms-kapi.h"
++#include "nvkms-kapi-internal.h"
++
++#define CHECK(expr) do { if (!(expr)) { \
++    fprintf(stderr, "line %d: %s\n", __LINE__, #expr); exit(1); \
++} } while (0)
++
++static NvU32 valid, initialized, requested;
++static NvMuxState routeState;
++static NvBool discoveryOk, routeOk;
++static unsigned calls;
++static int openToken;
++static struct NvKmsKapiDevice device;
++
++NvBool nvkms_ioctl_from_kapi_try_pmlock(
++    struct nvkms_per_open *popen,
++    NvU32 cmd, void *address, const size_t size)
++{
++    CHECK(popen == device.pKmsOpen);
++    calls++;
++    if (cmd == NVKMS_IOCTL_QUERY_DISP) {
++        struct NvKmsQueryDispParams *p = address;
++        CHECK(size == sizeof(*p));
++        CHECK(calls == 1);
++        CHECK(p->request.deviceHandle == device.hKmsDevice);
++        CHECK(p->request.dispHandle == device.hKmsDisp);
++        p->reply.validDpys = nvNvU32ToDpyIdList(valid);
++        p->reply.muxDpys = nvNvU32ToDpyIdList(initialized);
++        return discoveryOk;
++    }
++    CHECK(cmd == NVKMS_IOCTL_GET_MUX_STATE); /* Any actuator command fails the test. */
++    {
++        struct NvKmsGetMuxStateParams *p = address;
++        CHECK(size == sizeof(*p));
++        CHECK(calls == 2);
++        CHECK(p->request.deviceHandle == device.hKmsDevice);
++        CHECK(p->request.dispHandle == device.hKmsDisp);
++        CHECK(nvDpyIdToNvU32(p->request.dpyId) == requested);
++        p->reply.state = routeState;
++    }
++    return routeOk;
++}
++
++static void reset(void)
++{
++    memset(&device, 0, sizeof(device));
++    device.pKmsOpen = (struct nvkms_per_open *)&openToken;
++    device.hKmsDevice = 42;
++    device.hKmsDisp = 17;
++    valid = initialized = requested = 1;
++    routeState = MUX_STATE_INTEGRATED;
++    discoveryOk = routeOk = NV_TRUE;
++    calls = 0;
++}
++
++static struct NvKmsKapiDisplayMuxInfo poisoned(void)
++{
++    struct NvKmsKapiDisplayMuxInfo info;
++    info.initialized = NV_TRUE;
++    info.state = NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE;
++    return info;
++}
++
++static void unknown(const struct NvKmsKapiDisplayMuxInfo *info)
++{
++    CHECK(!info->initialized);
++    CHECK(info->state == NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN);
++}
++
++int nvkms_strcmp(const char *a, const char *b)
++{
++    return strcmp(a, b);
++}
++
++static void check_abi_gate(void)
++{
++    const char *expected = "620.70.06-display-mux-rfc1";
++    const char *versions[] = {NULL, "620.70.06", "old-display-mux-rfc0"};
++    struct NvKmsKapiFunctionsTable table = {0};
++    unsigned i;
++    CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
++    CHECK(!nvKmsKapiValidateFunctionsTableVersion(&table, NULL));
++    for (i = 0; i < sizeof(versions)/sizeof(versions[0]); i++) {
++        /* Deliberately much smaller than the new table: ASan detects any write
++         * past the version field on the mismatch path. */
++        const char **old_table = malloc(sizeof(*old_table));
++        CHECK(old_table != NULL);
++        *old_table = versions[i];
++        CHECK(!nvKmsKapiValidateFunctionsTableVersion((void *)old_table, expected));
++        CHECK(strcmp(*old_table, expected) == 0);
++        free(old_table);
++    }
++    table.versionString = expected;
++    CHECK(nvKmsKapiValidateFunctionsTableVersion(&table, expected));
++    CHECK(table.versionString == expected);
++    puts("PASS: ABI gate rejects NULL/stock/old versions before table writes; matching ABI accepted");
++}
++
++int main(void)
++{
++    struct NvKmsKapiDisplayMuxInfo info;
++    unsigned bit;
++    const NvU32 invalidDisplays[] = {0, 3, 0xffffffffU, 0x80000001U};
++    const NvMuxState unknownStates[] = {MUX_STATE_GET, MUX_STATE_UNKNOWN, (NvMuxState)99};
++    size_t i;
++
++    check_abi_gate();
++    reset();
++    CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, 1, NULL));
++    CHECK(calls == 0);
++    info = poisoned();
++    CHECK(!nvKmsKapiGetDisplayMuxInfo(NULL, 1, &info));
++    unknown(&info);
++    CHECK(calls == 0);
++    for (i = 0; i < sizeof(invalidDisplays)/sizeof(invalidDisplays[0]); i++) {
++        info = poisoned();
++        CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, invalidDisplays[i], &info));
++        unknown(&info);
++        CHECK(calls == 0);
++    }
++    for (i = 0; i < 3; i++) {
++        reset();
++        if (i == 0) device.pKmsOpen = NULL;
++        if (i == 1) device.hKmsDevice = 0;
++        if (i == 2) device.hKmsDisp = 0;
++        info = poisoned();
++        CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++        unknown(&info);
++        CHECK(calls == 0);
++    }
++    reset(); discoveryOk = NV_FALSE; info = poisoned();
++    CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++    unknown(&info); CHECK(calls == 1);
++    reset(); valid = 2; info = poisoned();
++    CHECK(!nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++    unknown(&info); CHECK(calls == 1);
++    reset(); initialized = 0; info = poisoned();
++    CHECK(nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++    unknown(&info); CHECK(calls == 1);
++    reset(); routeOk = NV_FALSE; info = poisoned();
++    CHECK(nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++    CHECK(info.initialized); CHECK(info.state == NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN);
++    CHECK(calls == 2);
++    for (i = 0; i < sizeof(unknownStates)/sizeof(unknownStates[0]); i++) {
++        reset(); routeState = unknownStates[i]; info = poisoned();
++        CHECK(nvKmsKapiGetDisplayMuxInfo(&device, 1, &info));
++        CHECK(info.initialized); CHECK(info.state == NVKMS_KAPI_DISPLAY_MUX_STATE_UNKNOWN);
++        CHECK(calls == 2);
++    }
++    for (bit = 0; bit < 32; bit++) {
++        for (i = 0; i < 2; i++) {
++            reset(); requested = valid = initialized = 1U << bit;
++            routeState = i == 0 ? MUX_STATE_INTEGRATED : MUX_STATE_DISCRETE;
++            CHECK(nvKmsKapiGetDisplayMuxInfo(&device, requested, &info));
++            CHECK(info.initialized);
++            CHECK(info.state == (i == 0 ? NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED : NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE));
++            CHECK(calls == 2);
++        }
++    }
++    puts("PASS: invalid inputs, device absence, query failures, unsupported displays, unknown routes, all 32 display IDs in both directions; only read-only requests");
++    return 0;
++}
+diff --git a/tests/display-mux/run.py b/tests/display-mux/run.py
+new file mode 100644
+--- /dev/null
++++ b/tests/display-mux/run.py
+@@ -0,0 +1,60 @@
++#!/usr/bin/env python3
++"""Build actual MUX query with upstream headers and a read-only ioctl fault double."""
++from pathlib import Path
++import shlex
++import tempfile
++import sys
++import subprocess
++
++root=Path(__file__).resolve().parents[2]
++work=root/'src/nvidia-modeset'
++command=subprocess.check_output(['make','--dry-run','-B','NV_VERBOSE=1','_out/Linux_x86_64/nvkms-kapi-mux.o'],cwd=work,text=True)
++line=next(line for line in command.splitlines() if ' -c kapi/src/nvkms-kapi-mux.c ' in line)
++tokens=shlex.split(line)
++flags=[]
++i=1
++while i<len(tokens):
++    token=tokens[i]
++    if token in ['-I','-include']:
++        flags.extend(tokens[i:i+2]);i+=2;continue
++    if token.startswith(('-I','-D')):
++        flags.append(token)
++    i+=1
++out=root/'tests/display-mux/build'
++out.mkdir(exist_ok=True)
++base_args=['cc',*flags,'-std=gnu11','-Wall','-Wextra','-Werror','-Wno-unused-parameter','-Wno-missing-field-initializers','-O1','-g','-fno-omit-frame-pointer','-fsanitize=address,undefined','-fno-sanitize-recover=all',str(root/'tests/display-mux/query.c'),'kapi/src/nvkms-kapi-mux.c','kapi/src/nvkms-kapi-version.c','-o',str(out/'query')]
++subprocess.run(base_args,cwd=work,check=True)
++subprocess.run([str(out/'query')],check=True)
++
++if '--negative-controls' in sys.argv:
++    source=(work/'kapi/src/nvkms-kapi-mux.c').read_text()
++    header=(root/'src/common/unix/common/inc/nv_dpy_id.h').read_text()
++    version=(work/'kapi/src/nvkms-kapi-version.c').read_text()
++    variants=[
++        ('accept-uninitialized',source.replace('if ((nvDpyIdListToNvU32(discovery.reply.muxDpys) & display) == 0)', 'if (0)'),None,'line ',None),
++        ('accept-multi-display',source.replace('display == 0 || (display & (display - 1)) != 0', 'display == 0'),None,'line ',None),
++        ('invent-route',source.replace('/* Never interpret UNKNOWN, GET or a future enum as a real route. */', 'info->state = NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE;'),None,'line ',None),
++        ('signed-display-shift',source,header.replace('1U << (nv_ffs(val)-1)','1 << (nv_ffs(val)-1)'),'runtime error: left shift',None),
++    ]
++    rejected='funcsTable->versionString == NULL ||\n        nvkms_strcmp(funcsTable->versionString, version) != 0'
++    assert rejected in version
++    variants.append(('accept-stock-abi',source,None,'line ',version.replace(rejected,'0')))
++    for name,mutated,mutated_header,expected,mutated_version in variants:
++        assert mutated != source or (mutated_header is not None and mutated_header != header) or (mutated_version is not None and mutated_version != version), name
++        with tempfile.TemporaryDirectory(prefix='mux-negative-') as tmp:
++            tmp=Path(tmp)
++            module=tmp/'nvkms-kapi-mux.c';module.write_text(mutated)
++            if mutated_header is not None:
++                (tmp/'nv_dpy_id.h').write_text(mutated_header)
++            args=base_args.copy()
++            args[1:1]=['-I',str(tmp)]
++            args[args.index('kapi/src/nvkms-kapi-mux.c')]=str(module)
++            if mutated_version is not None:
++                version_file=tmp/'nvkms-kapi-version.c';version_file.write_text(mutated_version)
++                args[args.index('kapi/src/nvkms-kapi-version.c')]=str(version_file)
++            args[-1]=str(tmp/'query')
++            subprocess.run(args,cwd=work,check=True)
++            result=subprocess.run([args[-1]],capture_output=True,text=True)
++            if result.returncode == 0 or expected not in result.stderr:
++                raise RuntimeError(f'{name}: expected regression diagnostic; got {result.returncode}: {result.stderr}')
++            print(f'PASS: negative control detected {name}',flush=True)
+diff --git a/tests/display-mux/README.md b/tests/display-mux/README.md
+new file mode 100644
+--- /dev/null
++++ b/tests/display-mux/README.md
+@@ -0,0 +1,11 @@
++# Read-only display MUX query tests
++
++`python tests/display-mux/run.py --negative-controls` builds the actual query and ABI guard against this source tree's real headers, using AddressSanitizer and UBSan. The only mocked boundary is the NVKMS ioctl transport. No device is opened and no kernel code is loaded.
++
++The transport double rejects any command other than QUERY_DISP and GET_MUX_STATE. Tests cover null/invalid inputs, missing device state, multi-bit and nonexistent display handles, discovery failure, uninitialized MUX, failed/unknown route observations, and all 32 display bits in both physical-route states. ABI tests use allocations smaller than the new function table to detect writes beyond the existing version pointer before mismatch rejection.
++
++Five generated negative controls must fail with the relevant assertion or UBSan diagnostic: treating uninitialized displays as supported, accepting a multi-display handle, inventing a route for unknown state, restoring the signed high-bit shift, and accepting a stock ABI.
++
++These are host unit/fault tests of real implementation code. They do not test firmware, actual NVKMS locking, suspend/removal races, physical MUX transitions or kernel-panic recovery.
++
++The script uses a dry-run of the existing NVIDIA makefile to obtain include paths and defines; generated NVIDIA headers must be available. It writes only its own `tests/display-mux/build` directory and temporary mutation directories.
+diff --git a/DISPLAY-MUX-RFC.md b/DISPLAY-MUX-RFC.md
+new file mode 100644
+--- /dev/null
++++ b/DISPLAY-MUX-RFC.md
+@@ -0,0 +1,37 @@
++# Local read-only display MUX discovery RFC
++
++Baseline: NVIDIA open GPU kernel modules 620.70.06. All nine modified existing source files were compared with the official tag and matched byte for byte before patching; see `../validation/nvidia-source-baseline.json`.
++
++This source copy is isolated from `/usr/src/nvidia-620.70.06`. It adds an internal KAPI query and a DRM encoder-creation diagnostic, not physical switching, a coordinated DRM UAPI, or automatic policy.
++
++## Behavior
++
++`getDisplayMuxInfo(device, display, info)` asks existing NVKMS QUERY_DISP for its initialized dynamic-MUX set. It rejects invalid/multi-bit/absent display handles, and never infers capability from connector presence. Once initialized capability is known, GET_MUX_STATE observes the route. A failed/unrecognized route query remains UNKNOWN. A failed capability query returns false with reset output fields; a valid display outside the initialized set returns true with initialized=false. Callers must retain the live device.
++
++The implementation uses the existing PM-lock try-query entry point. This avoids waiting to acquire that read lock, but does not guarantee a bounded firmware operation or an atomic multi-query topology snapshot. There are no PRE, SWITCH, POST, link-training or modeset calls in the query implementation.
++
++At encoder creation, nvidia-drm logs initialized capability and its route observation. Discovery failure is nonfatal and only diagnostic. This observation is not a logical panel-group identity or authorization to actuate a switch. There is no userspace switching entry point.
++
++## ABI and boundary safety
++
++The KAPI function table is extended, so both copies of its header and nvidia-drm's expected ABI are updated. The local `-display-mux-rfc1` ABI suffix rejects stock/patched mixing before table writes. The version gate also handles a null version pointer. Do not remove this guard while retaining a table-size change. An eventual upstream release would need its agreed ABI/version handling.
++
++The display-ID conversion helper uses an unsigned shift so display bit 31 is defined. Its mirrored header is updated too. Sanitizer tests cover every bit and verify that restoring the signed shift is detected.
++
++## Validation boundaries
++
++See the logs and `tests/display-mux/README.md`. Host fault tests, strict compilation of changed KAPI units, modeset-core linking and kernel-wrapper compilation have passed. The full five-module build also passed against 7.3.4-arch1-2; hashes and vermagic values are recorded in `../validation/nvidia-built-modules.json`. Objtool warnings appear in the full build log and have not been validated away by runtime testing. Whole-source warnings-as-errors encountered existing unused-but-set-variable errors in `src/common/modeset/timing/nvt_edidext_861.c`; changed KAPI units pass that setting.
++
++The live kernel was rechecked and is now 7.3.4-arch1-2, matching installed headers. That resolves the earlier mismatch. No patched module has been installed or loaded. Offline ACPI analysis subsequently found the laptop uses panel ID 0x8000A450, which differs from the existing hard-coded 0x8001A420 mapping; the legacy EDID selector also omits A450. See `../platform-acpi-findings.md`. A subsequent discovery slice now validates the native firmware-origin map and current _DOD before installing driver lookup state; it also preserves exact identity through EDID lookup. See the continuation section below. The physical panel remains on Intel.
++
++This patch supplies a discovery prerequisite. Paired Intel/NVIDIA quiescence, AUX/PSR/link ordering, transaction authority, resource lifetime, recovery and first-presentation confirmation remain required before any physical actuator can be connected. See `../driver-handoff-contract-rfc.md`.
++
++## Native mapping and exact-panel continuation
++
++A live privileged read-only RM query returned display 0x2000 -> ACPI 0x8000A450 with flags 0x80000001 (DOD origin). The eligible-display query remained denied, so physical capability is still unknown.
++
++Internal MUX initialization now queries the native map and current _DOD, validates target/source/uniqueness/index/subdevice relationships, and installs the verified DOD-origin mapping subset using the existing driver mapping control. It does not replace the old constants with new constants. Unsupported/ambiguous cases stop initialization. Multi-subdevice NVIDIA adapters are explicitly rejected by this slice.
++
++The OS EDID path now retains the supplied ACPI identity. Explicit-ID lookup never falls back to another panel. Calls without identity require a unique recognized LCD candidate; ACPI display-type classification supplements legacy identifiers. DDC and DOD object/length/type validation prevents partial or stale successful output, and failure allocations are freed. The ACPI-disabled stubs clear output lengths, but that kernel configuration has not been built or runtime tested.
++
++This changes discovery and existing driver initialization, beyond the earlier read-only query slice. No physical switch UAPI or PRE/SWITCH/POST path is added. Host tests use actual C implementation/function bodies with boundary doubles, not real ACPI/firmware execution. Full modules and an alternate local initramfs build successfully; the extracted image matches the four module hashes and KAPI tags. Hardware initialization observations are pending a user-authorized controlled test boot. No kernel-panic safety guarantee is claimed.

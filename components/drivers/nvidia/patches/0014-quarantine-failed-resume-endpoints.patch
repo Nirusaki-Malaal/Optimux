@@ -1,0 +1,72 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2175,6 +2175,9 @@
+     if (nv_dev->handoff_generation == U64_MAX) {
+         return -EOVERFLOW;
+     }
++    if (nv_dev->handoff_resume_failed) {
++        return -EIO;
++    }
+     return nv_dev->handoff_blocked ? -EBUSY : 0;
+ }
+ 
+@@ -2408,7 +2411,8 @@
+     if (nv_dev->handoff_endpoint != NULL) {
+         return -EALREADY;
+     }
+-    if (nv_dev->handoff_blocked || nv_dev->handoff_generation == U64_MAX) {
++    if (nv_dev->handoff_blocked || nv_dev->handoff_resume_failed ||
++        nv_dev->handoff_generation == U64_MAX) {
+         return -EBUSY;
+     }
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+@@ -2497,6 +2501,14 @@
+         int ret;
+ 
+         mutex_lock(&nv_dev->lock);
++        if (nv_dev->handoff_resume_failed) {
++            /* A later empty NVKMS device list is not proof of recovery from
++             * revocation. Only a fresh driver device may publish again.
++             */
++            mutex_unlock(&nv_dev->lock);
++            ready = NV_FALSE;
++            continue;
++        }
+         nv_dev->handoff_blocked = false;
+         mutex_unlock(&nv_dev->lock);
+         ret = nv_drm_handoff_publish(nv_dev);
+@@ -2508,7 +2520,22 @@
+ }
+ void nv_drm_handoff_resume_complete(NvBool restored)
+ {
++    struct nv_drm_device *nv_dev;
++
+     mutex_lock(&dev_list_mutex);
++    if (!restored && nv_drm_suspend_count == 0) {
++        /* Restoration may have revoked/freed the NVKMS device. Quarantine
++         * this private instance through subsequent PM cycles, until fresh
++         * probe constructs a new one; do not infer recovery from no devices.
++         */
++        for (nv_dev = dev_list; nv_dev; nv_dev = nv_dev->next) {
++            mutex_lock(&nv_dev->lock);
++            nv_dev->handoff_resume_failed = true;
++            nv_dev->handoff_blocked = true;
++            mutex_unlock(&nv_dev->lock);
++            nv_drm_handoff_unpublish(nv_dev);
++        }
++    }
+     /* Intermediate resumes leave the outer suspension in place. A failed
+      * final NVKMS restoration also leaves all admission gates closed.
+      */
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-priv.h b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-priv.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+@@ -122,6 +122,7 @@
+     NvU64 handoff_generation;
+     unsigned int handoff_borrowers;
+     bool handoff_blocked;
++    bool handoff_resume_failed;
+ 
+     struct NvKmsKapiDevice *pDevice;
+ 

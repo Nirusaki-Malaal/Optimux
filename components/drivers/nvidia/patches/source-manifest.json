@@ -1,0 +1,266 @@
+{
+  "src/common/unix/common/inc/nv_dpy_id.h": {
+    "before_sha256": "f5ea7dcb39396a987fa7bf5e40c1c08a59ee8bd2b3c87c24314911df168ba8a4",
+    "after_sha256": "45a98476f76163adc1a7bb3d9c6ffe63efac83dda4cc7675ba3e85bc33544941"
+  },
+  "kernel-open/common/inc/nv_dpy_id.h": {
+    "before_sha256": "f5ea7dcb39396a987fa7bf5e40c1c08a59ee8bd2b3c87c24314911df168ba8a4",
+    "after_sha256": "45a98476f76163adc1a7bb3d9c6ffe63efac83dda4cc7675ba3e85bc33544941"
+  },
+  "src/nvidia-modeset/kapi/interface/nvkms-kapi.h": {
+    "before_sha256": "e50d8fe62c5b1c7c4357e8fdafeacfed75db3d6d13cf3c5a854c13c635c0baf1",
+    "after_sha256": "e0aef196c08d60505384b1da8d4229955c478873bc158b9d0e7a657b4d3c2030"
+  },
+  "kernel-open/common/inc/nvkms-kapi.h": {
+    "before_sha256": "e50d8fe62c5b1c7c4357e8fdafeacfed75db3d6d13cf3c5a854c13c635c0baf1",
+    "after_sha256": "e0aef196c08d60505384b1da8d4229955c478873bc158b9d0e7a657b4d3c2030"
+  },
+  "src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h": {
+    "before_sha256": "e0dcef576ce875758bc2e6beed7c544827b72a926e15bb0b542e73610cde1a19",
+    "after_sha256": "0da169fb99ac8546f468477159ebf9420dc7ffc9d9d1ba013621d8eb2e5a9d44"
+  },
+  "src/nvidia-modeset/kapi/src/nvkms-kapi.c": {
+    "before_sha256": "a0c28ca8833f88868a2d0b345b081c7c548df966af8bfb21665b4ccdafcce204",
+    "after_sha256": "6229a7addee1f3ee291c7387c0ac049a6c57aaf5894d8f5edfcb514e1507b257"
+  },
+  "src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c": {
+    "before_sha256": null,
+    "after_sha256": "fa175ff4ac62e3c7619644cf9230330900e7af5ba4a4068e70814d073cf24dc3"
+  },
+  "src/nvidia-modeset/kapi/src/nvkms-kapi-version.c": {
+    "before_sha256": null,
+    "after_sha256": "55adcd3c6c61108bece09a1042999e848beb92baa3c9f40b52c444f5da812d7b"
+  },
+  "src/nvidia-modeset/srcs.mk": {
+    "before_sha256": "fd16c3010f7391789d1f896bd467afc94cdc74f9da074d774a22d23fc5be6b96",
+    "after_sha256": "1fc9b8cd8d12c8228d243dead7e1c40eb3548f527f79e2f0efccbdb15aa8cc15"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm.c": {
+    "before_sha256": "455d05e6822ff77584be65a25f26ba45f3f2ebf1220bda43dbc5a789677cb597",
+    "after_sha256": "2faf0ef44cbcc741ed4919de2dda6159578e6ec19443b634598ffcf1d26b282a"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-encoder.c": {
+    "before_sha256": "784f08c92c7373100012e2040403c56b10c60b0f9ad1229c02cec352a66cc000",
+    "after_sha256": "cd08f6bb48a977496db70a3c3f493bf45f0a659c5db80768bb45000a6925deb5"
+  },
+  "tests/display-mux/query.c": {
+    "before_sha256": null,
+    "after_sha256": "044c6c620d403fa65660591a2233d9842f29f282b77ebd7a39d19d25d5a6f492"
+  },
+  "tests/display-mux/run.py": {
+    "before_sha256": null,
+    "after_sha256": "dd2a73883f5ea7f9680818a7782e50ac621ca0087c90bc11cd87e7e2905dbf4e"
+  },
+  "tests/display-mux/README.md": {
+    "before_sha256": null,
+    "after_sha256": "225855ec8c8c4c8d27e40ce9abf6f0a1cc5cbaaac27f68c860dd8e09ae79b97c"
+  },
+  "DISPLAY-MUX-RFC.md": {
+    "before_sha256": null,
+    "after_sha256": "d927d2bd1155bca0e795c313f459f085f8a083af07d1cfb891a01128b520a458"
+  },
+  "kernel-open/nvidia/nv-acpi.c": {
+    "before_sha256": "6c94f07f147794d07f52717dab24f1f8e1aefefdc69e7e8f9e1f160890aab662",
+    "after_sha256": "1aa996f4fc6575da577a490f7b55e4b4294690de89c182ba7e69839b493ef4ad"
+  },
+  "kernel-open/common/inc/nv.h": {
+    "before_sha256": "d662d734a90790fbdf0a2ae2562ab06fb31427f6c3e8f3aca89ae74fcc42f75a",
+    "after_sha256": "47fb0bca92c746e407853701c9461e72f2886911f9ff161e340f7ca3aefb3448"
+  },
+  "src/nvidia/arch/nvalloc/unix/include/nv.h": {
+    "before_sha256": "3af6bbd7e441bc4b7de6c3ae01651f6e5044aa96198c281d11c09062e61443d8",
+    "after_sha256": "1aa14f18d3071e3deb3796d7cf147e8a01e2e36e04ce6f751075b81fd1a872b9"
+  },
+  "src/nvidia/arch/nvalloc/unix/src/os.c": {
+    "before_sha256": "b773ec615228c5bc8188b14ec69036e47b55e83c60c6deaf23f5514eb77328c5",
+    "after_sha256": "2465fa49dd91ce808091d8d7e65f31a71ce161b30f35bd24cec116ceb69a4607"
+  },
+  "src/nvidia-modeset/src/nvkms-rm.c": {
+    "before_sha256": "08dd730833d5d5459a6d38d6e9cb86f2fb15e7fb64f40d553047317f4b832c30",
+    "after_sha256": "107a3ce658621f69834e6abc55820be237e28449251cbb319ff985194de72d2f"
+  },
+  "src/nvidia-modeset/include/nvkms-mux-discovery.h": {
+    "before_sha256": null,
+    "after_sha256": "3492bc102ffdf3122f8de648b2a8c4c666a999f9d7e2ca3e0b5bea96c8a9b9f4"
+  },
+  "src/nvidia-modeset/src/nvkms-mux-discovery.c": {
+    "before_sha256": null,
+    "after_sha256": "f48328fa30c02d4709ec2be52744cae56c4ce9142e0e90b779d51fb25f52e909"
+  },
+  "tests/acpi-ddc/harness.c": {
+    "before_sha256": null,
+    "after_sha256": "c0575a507e2ed80734f99eca210d9c024125735ce522a33dd54c8908f8d5a3b0"
+  },
+  "tests/acpi-ddc/bridge.c": {
+    "before_sha256": null,
+    "after_sha256": "00a85ad540cbf93fb7556c3e72fb7e934eccf05e738d0aaae824ee0db4d3b131"
+  },
+  "tests/acpi-ddc/run.py": {
+    "before_sha256": null,
+    "after_sha256": "282445ee82b9574f026d9a3a780e3f2ef0660c2e948d34ca44c7e4e2fb4dfac5"
+  },
+  "tests/acpi-ddc/README.md": {
+    "before_sha256": null,
+    "after_sha256": "8787ae2bd88fa92888edeff14fd52d8eca47f9f5538b66e3d126b51ed8a33c48"
+  },
+  "tests/acpi-dod/harness.c": {
+    "before_sha256": null,
+    "after_sha256": "18df5709f7888deb64f7f15695fcaa374827c3ba7b2ddeb3056d36fbd7a41bfd"
+  },
+  "tests/acpi-dod/run.py": {
+    "before_sha256": null,
+    "after_sha256": "bcd2d532f12e62041af7cba35ba880dd1baf8d6e6a0a0a04a52f64b760548eb7"
+  },
+  "tests/acpi-dod/README.md": {
+    "before_sha256": null,
+    "after_sha256": "5613963e3e2eeb44bf5316b39037ff6fa35b0cef8ac366700e37ae9b8d59b2fb"
+  },
+  "tests/mux-discovery/mapping.c": {
+    "before_sha256": null,
+    "after_sha256": "f4e0ac980ae87a61fec4b1db27242224fd1249f8c792e54f444b7309a994eff2"
+  },
+  "tests/mux-discovery/transport.c": {
+    "before_sha256": null,
+    "after_sha256": "766f8f3bd0ac262aa24bcb882ed1aa2814f571dc5f84ea277c0b1b8c5e9f0380"
+  },
+  "tests/mux-discovery/run.py": {
+    "before_sha256": null,
+    "after_sha256": "94a902e0d25bd0af79eaca04b0fce67bed85758ea0c8dbb50c925855d55c8994"
+  },
+  "tests/mux-discovery/README.md": {
+    "before_sha256": null,
+    "after_sha256": "2a0dcd724e69014b5b49b72a79c9b5221ba1fc5e53d7fec3014b9c4006760f51"
+  },
+  "tests/mux-discovery/eligibility.c": {
+    "before_sha256": null,
+    "after_sha256": "316d39d88697a14e70edfff392ce682a92527c2edd1f4923a176c68abf07f08d"
+  },
+  "tests/mux-discovery/eligibility.py": {
+    "before_sha256": null,
+    "after_sha256": "c97341e1e2118dd0d0e349b866e9180b5058d76d404f99900ea0deecd1f76e05"
+  },
+  "tests/mux-discovery/switch-failure.c": {
+    "before_sha256": null,
+    "after_sha256": "33e699369fc0a742faa1adf6d42a329ea9d5201a3ac1ee030ea1d1f240be97d5"
+  },
+  "tests/mux-discovery/switch-failure.py": {
+    "before_sha256": null,
+    "after_sha256": "16dfe1d11b47327a82ab7d1b2ded1bd1810820dbfd1daa5a023d543e8ce5ab95"
+  },
+  "tests/kapi-device/README.md": {
+    "before_sha256": null,
+    "after_sha256": "d22084a37c308b1f2d0f6fe9b35a15d0958edf6f0bb4575ae898ec239e92f5e9"
+  },
+  "tests/kapi-device/allocation.c": {
+    "before_sha256": null,
+    "after_sha256": "0fe817afeaf299ddc3a58edbadbcf6607bc862b5a0562f6afa251ba3585b6f29"
+  },
+  "tests/kapi-device/run.py": {
+    "before_sha256": null,
+    "after_sha256": "6dd2ece7bdb938515c70fd2f8fec6d40c3e133de70800c0db4676785aa566071"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-drv.c": {
+    "before_sha256": "69998070b00424a3548493b50c68e67717a5322083874361a0abcdd52ec4ba14",
+    "after_sha256": "b4c088e9c5626511ce5337108cc9fc7a681d636ee8223a1480d2f2e327e366fc"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-handoff.h": {
+    "before_sha256": null,
+    "after_sha256": "cc7c06c3bc051462b148b5cd5a2d75f2f005a5697f742b6d89fa449ec5f4bfa4"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-priv.h": {
+    "before_sha256": "6e01e0e1470440ca60bc0d4e59179f27eccd4ebd6300511d3a84cae503483b5b",
+    "after_sha256": "66b38283cb803eec6e560db7af5b9ae36e991b7acba227e90920a585b7fa3a4e"
+  },
+  "kernel-open/common/inc/nv-proto.h": {
+    "before_sha256": "9f5b496965528271be1b773754558a504484d681233a22f052eaabfdb85b926c",
+    "after_sha256": "13e9f89b6afaaa9cf6f14c840870f051636b70a09ac2f80d0faa44a5b9d12827"
+  },
+  "kernel-open/common/inc/nv-modeset-interface.h": {
+    "before_sha256": "faa580266814a503d998cb4e4975ffd73e5e960fbc5056fdeeea4b245a8b666f",
+    "after_sha256": "66a1afdd677117bf0683184d241f2da173c8ca26a25c6d1671dd13bbdd4455ec"
+  },
+  "kernel-open/nvidia/nv-modeset-interface.c": {
+    "before_sha256": "a03e442c10b2cd6e1fb7a04a44a31b85ba068727c0e6bfdf4fd398071f2be4d4",
+    "after_sha256": "9928653c81d5097723639b44f7d1455c7e3b455f256c91e4ba5284fd8f236c67"
+  },
+  "kernel-open/nvidia/nv.c": {
+    "before_sha256": "e744d8d7fec01dda39269241246438e83c32ac0e0bcc09d1b50c9e01fd031304",
+    "after_sha256": "389ae5fe3a79865ad2ced5d862bf8c6a6df4291daee3b84464a6e26c36ec063e"
+  },
+  "kernel-open/nvidia-modeset/nvidia-modeset-linux.c": {
+    "before_sha256": "34ca890e731f113cdca5bbe755ced0d9b300763eaa71ebbf9db20b502a6ebde8",
+    "after_sha256": "594da667b8176db18a090788644d646f4ef4ef54e45adb90990a0580aac30f27"
+  },
+  "kernel-open/nvidia-modeset/nvkms.h": {
+    "before_sha256": "0aefb2533605f96040f283b12fa5eb9350f86467564ab47659a1c84940ab5fa5",
+    "after_sha256": "78000620a0e4793953e8964ba536a0ac1289779c7298548080f7d1f3e0b2c670"
+  },
+  "src/nvidia-modeset/os-interface/include/nvkms.h": {
+    "before_sha256": "0aefb2533605f96040f283b12fa5eb9350f86467564ab47659a1c84940ab5fa5",
+    "after_sha256": "78000620a0e4793953e8964ba536a0ac1289779c7298548080f7d1f3e0b2c670"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-drv.h": {
+    "before_sha256": "f371560a919a1bdc9e6f1bb9c98cf01b0ce24a79adec4066d18f6a84b6d789db",
+    "after_sha256": "7dd380c93c42699b51ad0624b6980b11d3fb7d1ef9a86ddbf8fe75d72b3b1e60"
+  },
+  "src/nvidia-modeset/exports_link_command.txt": {
+    "before_sha256": "3d80b0b1947d235a166288cf1797d94807ac21998094f77b8dc97c12685e9572",
+    "after_sha256": "46e6f2191477710672f99e915e5b85aeaff4a0827409840121df464af758d9e6"
+  },
+  "tests/suspend-preflight/run.py": {
+    "before_sha256": null,
+    "after_sha256": "4e75f783bdfd8185663f811fbc7f385c5cc2f8df9779660e8f3e66d7546903ed"
+  },
+  "tests/suspend-preflight/README.md": {
+    "before_sha256": null,
+    "after_sha256": "b8752685c79f05d493f28cb483f3c99cb152208f4c6db5f410c0ea6aa414e5d2"
+  },
+  "src/nvidia-modeset/src/nvkms.c": {
+    "before_sha256": "8f01dc4e6f844f3455d2a7c83f9337d01b2ce128667b494c17cb8584fea47d5c",
+    "after_sha256": "eb3777c513991dbecd079422b0ea6e511ba46ecaf3d8105152061c23a2518225"
+  },
+  "src/nvidia-modeset/include/nvkms-rm.h": {
+    "before_sha256": "1ae0eedd6e7437ed5242e6e8c293dddc5002c22c21c8fdf81dfef44958fe2641",
+    "after_sha256": "9fde0d2c60b43f1812782f1b7ca0459d7d5be8f9d59f120c187cfd7dd980b783"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-modeset.c": {
+    "before_sha256": "49028ddaaed0541c442e6464c51be04ee9287addc4b4cd310d820c137b27f612",
+    "after_sha256": "2b28c29bd40dbf93e130d8f8399b062d4a4192379acb64580c9e71ce331f98dd"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-modeset.h": {
+    "before_sha256": "2b56f445ba13753452c968decd92e40d0dd16044e09eb80049f09dbeb48bf61f",
+    "after_sha256": "d970fd0d0450911f06f9104b4a80e70b722ac194f4e09fb882604c4de26d6856"
+  },
+  "tests/display-mux/submit.py": {
+    "before_sha256": null,
+    "after_sha256": "06b7dd1c9bdfaa8d47db2d155e8e640109fcc0592826a57dccb59e3164809c95"
+  },
+  "src/nvidia-modeset/include/nvkms-mux-aux.h": {
+    "before_sha256": null,
+    "after_sha256": "0ddfb7c71a0ff24013f2f9948dd6e70162247591eba21c6653de2a06c4994bc7"
+  },
+  "src/nvidia-modeset/include/nvkms-types.h": {
+    "before_sha256": "6e953c59f289bda3e655c311a89224407962dbdd5347e511c5b9fc2d4369fc96",
+    "after_sha256": "d8182e2cb61bf84959e56bdb2dd1c4df77153093571d9848c6da9efc6d83fac0"
+  },
+  "src/nvidia-modeset/src/dp/nvdp-evo-interface.cpp": {
+    "before_sha256": "8608c453301baca2787aafdd6f48b2bb26c56fb4e336c44cdd8aa049a8a500fe",
+    "after_sha256": "11d2d5181f5f33ca267d6e9a1fd6fa13a2eb12384d64aebcd8a4929288968f31"
+  },
+  "tests/display-mux/aux.py": {
+    "before_sha256": null,
+    "after_sha256": "dff56f44c13ecd9beb412e4d364dc2e0705f2b679220dcb1ee48e4570688e0cd"
+  },
+  "tests/display-mux/phase.py": {
+    "before_sha256": null,
+    "after_sha256": "35f04af32ed40e8f41e29b0a4343b33d04d87fb6ea9e1050e13a27547f0162cd"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-crtc.c": {
+    "before_sha256": "8e40d98ade8a04f0bd5cf895074e17d2fa2842de7be3f130e4919db50b0326b9",
+    "after_sha256": "283a458bad6c1ae70b1c7976698515b4e6234f2a492926f21bf6d6386e6d6850"
+  },
+  "tests/display-mux/source-power.py": {
+    "before_sha256": null,
+    "after_sha256": "f103d658d6773f70a863d0d90df70c113b2d2e101e049280e5897e35211f8179"
+  }
+}

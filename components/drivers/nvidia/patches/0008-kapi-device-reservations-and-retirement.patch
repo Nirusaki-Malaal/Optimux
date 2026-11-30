@@ -1,0 +1,442 @@
+diff --git a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+--- a/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
++++ b/src/nvidia-modeset/kapi/include/nvkms-kapi-internal.h
+@@ -84,6 +84,13 @@
+ 
+     nvkms_sema_handle_t *pSema;
+ 
++    /* Private-device reservations, protected by pSema. The allocation owner
++     * holds one reference until FreeDevice; retired devices admit no new ones.
++     */
++    nvkms_sema_handle_t *pDrainSema;
++    NvU32 referenceCount;
++    NvBool retiring;
++
+     /* RM handles */
+ 
+     NvU32 hRmClient;
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -608,7 +608,7 @@
+     return ret;
+ }
+ 
+-static void FreeDevice(struct NvKmsKapiDevice *device)
++static void DestroyDevice(struct NvKmsKapiDevice *device)
+ {
+     if (device == NULL) {
+         return;
+@@ -626,11 +626,98 @@
+ 
+     nvkms_close_gpu(device->gpuId, NV_TRUE /* reset_aware */);
+ 
++    if (device->pDrainSema != NULL) {
++        nvkms_sema_free(device->pDrainSema);
++    }
+     if (device->pSema != NULL) {
+         nvkms_sema_free(device->pSema);
+     }
+ 
+     nvKmsKapiFree(device);
++}
++
++/* Caller owns a live publication/borrowed reference and the supplying module.
++ * Publication lookup and owner teardown must use the caller's lookup lock.
++ */
++static NvBool RetainDevice(struct NvKmsKapiDevice *device)
++{
++    NvBool retained = NV_FALSE;
++
++    if (device == NULL) {
++        return NV_FALSE;
++    }
++    nvkms_sema_down(device->pSema);
++    if (!device->retiring && device->referenceCount != 0 &&
++        device->referenceCount != ~((NvU32)0)) {
++        device->referenceCount++;
++        retained = NV_TRUE;
++    }
++    nvkms_sema_up(device->pSema);
++    return retained;
++}
++
++static NvBool DeviceIsRetiring(struct NvKmsKapiDevice *device)
++{
++    NvBool retiring;
++
++    if (device == NULL) {
++        return NV_TRUE;
++    }
++    nvkms_sema_down(device->pSema);
++    retiring = device->retiring;
++    nvkms_sema_up(device->pSema);
++    return retiring;
++}
++
++static void ReleaseDevice(struct NvKmsKapiDevice *device)
++{
++    NvBool signal = NV_FALSE;
++    nvkms_sema_handle_t *drain;
++
++    if (device == NULL) {
++        return;
++    }
++    nvkms_sema_down(device->pSema);
++    /* Never consume the allocation owner's reference through this API. */
++    if (device->referenceCount > 1) {
++        device->referenceCount--;
++        signal = device->retiring && device->referenceCount == 1;
++    }
++    drain = device->pDrainSema;
++    nvkms_sema_up(device->pSema);
++    /* Last access to the device precedes waking its destruction owner. */
++    if (signal) {
++        nvkms_sema_up(drain);
++    }
++}
++
++/* The allocation owner serializes terminal calls and keeps its reference.
++ * Never call from a reservation holder, an NVKMS event callback, or while
++ * holding a lock needed by reservation completion or the NVKMS event worker.
++ */
++static void RetireAndDrainDevice(struct NvKmsKapiDevice *device)
++{
++    NvBool wait;
++
++    if (device == NULL) {
++        return;
++    }
++    nvkms_sema_down(device->pSema);
++    device->retiring = NV_TRUE;
++    wait = device->referenceCount > 1;
++    nvkms_sema_up(device->pSema);
++    if (wait) {
++        nvkms_sema_down(device->pDrainSema);
++    }
++}
++
++static void FreeDevice(struct NvKmsKapiDevice *device)
++{
++    if (device == NULL) {
++        return;
++    }
++    RetireAndDrainDevice(device);
++    DestroyDevice(device);
+ }
+ 
+ NvBool nvKmsKapiAllocateSystemMemory(struct NvKmsKapiDevice *device,
+@@ -935,6 +1022,14 @@
+         goto failed_before_gpu_open;
+     }
+ 
++    device->pDrainSema = nvkms_sema_alloc();
++    if (device->pDrainSema == NULL) {
++        nvKmsKapiLogDebug("Failed to allocate device drain semaphore");
++        goto failed_before_gpu_open;
++    }
++    /* OS semaphore allocation starts at one; the drain event starts empty. */
++    nvkms_sema_down(device->pDrainSema);
++
+     /* Raise the reference count of gpu. */
+ 
+     if (!nvkms_open_gpu(params->gpuId, NV_TRUE /* reset_aware */)) {
+@@ -968,6 +1063,7 @@
+         goto failed;
+     }
+ 
++    device->referenceCount = 1;
+     device->privateData = params->privateData;
+     device->eventCallback = params->eventCallback;
+ 
+@@ -975,13 +1071,17 @@
+ 
+ failed:
+ 
+-    FreeDevice(device);
++    /* The device has not been published and has no borrowed references. */
++    DestroyDevice(device);
+ 
+     return NULL;
+ 
+ failed_before_gpu_open:
+ 
+     /* No GPU reference or RM/NVKMS objects have been acquired yet. */
++    if (device->pDrainSema != NULL) {
++        nvkms_sema_free(device->pDrainSema);
++    }
+     if (device->pSema != NULL) {
+         nvkms_sema_free(device->pSema);
+     }
+@@ -4189,6 +4289,10 @@
+ 
+     funcsTable->allocateDevice = AllocateDevice;
+     funcsTable->freeDevice     = FreeDevice;
++    funcsTable->retainDevice   = RetainDevice;
++    funcsTable->releaseDevice  = ReleaseDevice;
++    funcsTable->deviceIsRetiring = DeviceIsRetiring;
++    funcsTable->retireAndDrainDevice = RetireAndDrainDevice;
+ 
+     funcsTable->grabOwnership    = GrabOwnership;
+     funcsTable->releaseOwnership = ReleaseOwnership;
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc1"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc2"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -1731,6 +1731,24 @@
+         NvKmsKapiDisplay display,
+         struct NvKmsKapiDisplayMuxInfo *info);
+ 
++    /* Private object reservations, not authority or GPU/firmware quiescence.
++     * Caller retains its publication lock while obtaining the first reference,
++     * pins the supplying module, and releases each borrowed reference once.
++     * No reference may be obtained from a stale/unowned pointer.
++     */
++    NvBool (*retainDevice)(struct NvKmsKapiDevice *device);
++    void (*releaseDevice)(struct NvKmsKapiDevice *device);
++    NvBool (*deviceIsRetiring)(struct NvKmsKapiDevice *device);
++
++    /* Allocation-owner-only, serialized terminal operation. Reject new refs
++     * and wait for all borrowed refs BEFORE destroying caller-private state.
++     * No timeout may authorize freeing resources still used by a borrower.
++     * Do not hold locks needed by completion/event callbacks; never call from
++     * a borrower or NVKMS event worker. Does not cancel firmware operations.
++     * FreeDevice also performs this drain before closing/flushing NVKMS.
++     */
++    void (*retireAndDrainDevice)(struct NvKmsKapiDevice *device);
++
+ };
+ 
+ /** @} */
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc1"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc2"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -1731,6 +1731,24 @@
+         NvKmsKapiDisplay display,
+         struct NvKmsKapiDisplayMuxInfo *info);
+ 
++    /* Private object reservations, not authority or GPU/firmware quiescence.
++     * Caller retains its publication lock while obtaining the first reference,
++     * pins the supplying module, and releases each borrowed reference once.
++     * No reference may be obtained from a stale/unowned pointer.
++     */
++    NvBool (*retainDevice)(struct NvKmsKapiDevice *device);
++    void (*releaseDevice)(struct NvKmsKapiDevice *device);
++    NvBool (*deviceIsRetiring)(struct NvKmsKapiDevice *device);
++
++    /* Allocation-owner-only, serialized terminal operation. Reject new refs
++     * and wait for all borrowed refs BEFORE destroying caller-private state.
++     * No timeout may authorize freeing resources still used by a borrower.
++     * Do not hold locks needed by completion/event callbacks; never call from
++     * a borrower or NVKMS event worker. Does not cancel firmware operations.
++     * FreeDevice also performs this drain before closing/flushing NVKMS.
++     */
++    void (*retireAndDrainDevice)(struct NvKmsKapiDevice *device);
++
+ };
+ 
+ /** @} */
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -1041,6 +1041,12 @@
+     if (!drm_core_check_feature(dev, DRIVER_MODESET)) {
+         return;
+     }
++
++    /* Retire before touching modeset state. A handoff reservation must finish
++     * before caller-private objects or callback targets can be destroyed.
++     * No nv_dev, modeset or event-worker lock is held across this drain.
++     */
++    nvKms->retireAndDrainDevice(nv_dev->pDevice);
+ 
+     /* Release modeset ownership if fbdev is enabled */
+ 
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+--- a/tests/display-mux/query.c
++++ b/tests/display-mux/query.c
+@@ -80,8 +80,8 @@
+ 
+ static void check_abi_gate(void)
+ {
+-    const char *expected = "620.70.06-display-mux-rfc1";
+-    const char *versions[] = {NULL, "620.70.06", "old-display-mux-rfc0"};
++    const char *expected = "620.70.06-display-mux-rfc2";
++    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "old-display-mux-rfc0"};
+     struct NvKmsKapiFunctionsTable table = {0};
+     unsigned i;
+     CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
+diff --git a/tests/kapi-device/allocation.c b/tests/kapi-device/allocation.c
+--- a/tests/kapi-device/allocation.c
++++ b/tests/kapi-device/allocation.c
+@@ -13,9 +13,12 @@
+ #define NV_FALSE 0
+ #define nvKmsKapiLogDebug(...) ((void)0)
+ #define CHECK(x) do { if (!(x)) { fprintf(stderr, "CHECK failed at line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
+-struct sema { int unused; };
++struct sema { int count; };
++typedef struct sema nvkms_sema_handle_t;
+ struct NvKmsKapiDevice {
+-    struct sema *pSema;
++    struct sema *pSema, *pDrainSema;
++    NvU32 referenceCount;
++    NvBool retiring;
+     NvU32 gpuId, migDevice;
+     void *privateData;
+     void (*eventCallback)(void);
+@@ -25,10 +28,10 @@
+     void *privateData;
+     void (*eventCallback)(void);
+ };
+-enum fault { NONE, DEVICE_ALLOC, SEMA_ALLOC, GPU_OPEN, RM_ALLOC, KMS_ALLOC };
++enum fault { NONE, DEVICE_ALLOC, SEMA_ALLOC, GPU_OPEN, RM_ALLOC, KMS_ALLOC, DRAIN_ALLOC };
+ static enum fault fault;
+ static unsigned allocations, frees, semas, sema_frees;
+-static unsigned opens, closes, rm_frees, kms_frees;
++static unsigned opens, closes, rm_frees, kms_frees, sema_attempts;
+ static int gpu_live;
+ static void *nvKmsKapiCalloc(size_t n, size_t size)
+ {
+@@ -44,11 +47,13 @@
+ static struct sema *nvkms_sema_alloc(void)
+ {
+     struct sema *s;
+-    if (fault == SEMA_ALLOC)
++    sema_attempts++;
++    if (fault == SEMA_ALLOC || (fault == DRAIN_ALLOC && sema_attempts == 2))
+         return NULL;
+     s = calloc(1, sizeof(*s));
+     CHECK(s);
+     semas++;
++    s->count = 1;
+     return s;
+ }
+ static void nvkms_sema_free(struct sema *s)
+@@ -57,6 +62,8 @@
+     sema_frees++;
+     free(s);
+ }
++static void nvkms_sema_down(struct sema *s) { CHECK(s->count > 0); s->count--; }
++static void nvkms_sema_up(struct sema *s) { s->count++; }
+ static NvBool nvkms_open_gpu(NvU32 gpu, NvBool reset_aware)
+ {
+     CHECK(gpu == 77 && reset_aware);
+@@ -99,10 +106,14 @@
+ {
+     struct NvKmsKapiAllocateDeviceParams params = { .gpuId = 77, .migDevice = 3 };
+     struct NvKmsKapiDevice *d;
+-    const char *names[] = {"success", "device-alloc", "sema-alloc", "gpu-open", "rm-alloc", "kms-alloc"};
++    const char *names[] = {"success", "device-alloc", "sema-alloc", "gpu-open", "rm-alloc", "kms-alloc", "drain-alloc"};
+     unsigned i;
+     CHECK(argc == 2);
+     if (!strcmp(argv[1], "free-null")) {
++        CHECK(!RetainDevice(NULL));
++        CHECK(DeviceIsRetiring(NULL));
++        ReleaseDevice(NULL);
++        RetireAndDrainDevice(NULL);
+         FreeDevice(NULL);
+         CHECK(!closes && !rm_frees && !kms_frees && !frees && !sema_frees);
+         puts("PASS: free-null");
+@@ -116,12 +127,15 @@
+     d = AllocateDevice(&params);
+     if (fault == NONE) {
+         CHECK(d && d->gpuId == 77 && d->migDevice == 3 && gpu_live);
++        CHECK(RetainDevice(d));
++        CHECK(!DeviceIsRetiring(d));
++        ReleaseDevice(d);
+         FreeDevice(d);
+     } else {
+         CHECK(!d);
+     }
+     CHECK(allocations == frees && semas == sema_frees && !gpu_live);
+-    CHECK(opens == (fault != DEVICE_ALLOC && fault != SEMA_ALLOC));
++    CHECK(opens == (fault != DEVICE_ALLOC && fault != SEMA_ALLOC && fault != DRAIN_ALLOC));
+     CHECK(closes == (fault == NONE || fault == RM_ALLOC || fault == KMS_ALLOC));
+     CHECK(rm_frees == closes && kms_frees == closes);
+     printf("PASS: %s; device=%u/%u semaphore=%u/%u GPU-close=%u\n",
+diff --git a/tests/kapi-device/run.py b/tests/kapi-device/run.py
+--- a/tests/kapi-device/run.py
++++ b/tests/kapi-device/run.py
+@@ -11,10 +11,10 @@
+ args = parser.parse_args()
+ path = 'src/nvidia-modeset/kapi/src/nvkms-kapi.c'
+ harness = (root/'tests/kapi-device/allocation.c').read_text()
+-cases = ('device-alloc', 'sema-alloc', 'gpu-open', 'rm-alloc', 'kms-alloc', 'success', 'free-null')
++cases = ('device-alloc', 'sema-alloc', 'gpu-open', 'rm-alloc', 'kms-alloc', 'success', 'free-null', 'drain-alloc')
+ 
+ def generate(source):
+-    start = source.index('static void FreeDevice(')
++    start = source.index('static void DestroyDevice(') if 'static void DestroyDevice(' in source else source.index('static void FreeDevice(')
+     end = source.index('\nNvBool nvKmsKapiAllocateSystemMemory', start)
+     free_device = source[start:end]
+     start = source.index('static struct NvKmsKapiDevice* AllocateDevice')
+diff --git a/tests/kapi-device/README.md b/tests/kapi-device/README.md
+--- a/tests/kapi-device/README.md
++++ b/tests/kapi-device/README.md
+@@ -1,38 +1,13 @@
+-# KAPI device allocation failure reproducer
++# Experimental KAPI device allocation and reservation checks
+ 
+-Run from this repository's root:
++Run `python3 tests/kapi-device/run.py` from the experimental driver root.
++This variant also covers allocation of the drain semaphore and balanced borrowed
++references. It extracts the actual lifetime/allocation bodies and compiles them
++with ASan/UBSan against minimal C types and mocked external boundaries. Its
++semaphore double is sequential; concurrent kernel semaphore tests live in
++`/mnt/files/optimus-research/kernel-handoff/core/dmux_nvkms_kunit.c`.
+ 
+-```
+-python3 tests/kapi-device/run.py --baseline e6a2e01579fbbd1ca2ed43fef2ee2589e9bd8bd9
+-```
+-
+-Requires Python 3, Git and a C compiler supporting ASan/UBSan. The baseline
+-revision must be present locally. No GPU, root access or loaded driver is needed.
+-
+-The script extracts the actual AllocateDevice and FreeDevice function bodies
+-from the working tree and, with --baseline, from that Git revision. It compiles
+-them with ASan/UBSan against a small C boundary double. Only external allocation,
+-semaphore, GPU-open/close and RM/KMS operations are mocked. Minimal C types model
+-the fields accessed by those two bodies; this is not a production ABI/layout
+-or full kernel integration test. No copy of either implementation is embedded
+-in the harness.
+-
+-The original baseline must reproduce:
+-
+-- device-allocation failure: NULL member access in FreeDevice;
+-- semaphore-allocation failure: GPU close without successful GPU open;
+-- GPU-open failure: GPU close without successful GPU open;
+-- FreeDevice(NULL): NULL member access instead of the documented no-op.
+-
+-The working tree must handle all four cases and preserve successful teardown
+-and cleanup after RM/KMS allocation failures. Device, semaphore and GPU references
+-are checked for balance. Each case runs in its own userspace process. The
+-baseline's expected failures are negative controls, not failures of the fixed
+-regression suite. The script fails if an expected diagnostic is missing or an
+-unexpected failure occurs.
+-
+-The RM/KMS teardown doubles deliberately accept NULL so that the sanitizer's
+-NULL diagnostic comes from FreeDevice's own device->gpuId access. The actual
+-KmsFreeDevice can dereference NULL earlier. A passing host test does not prove
+-behavior of real GPU firmware, proprietary binaries or a running kernel. No
+-live-driver panic is claimed or needed for this deterministic control-flow test.
++For the standalone upstream allocation bug and its original-code reproducer,
++use PR https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1557. This evolving
++experimental copy is not the upstream PR and does not claim to reproduce live
++GPU teardown or firmware behavior. No module is loaded by these tests.

@@ -1,0 +1,49 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5591,7 +5591,8 @@
+     NV0073_CTRL_SYSTEM_EXECUTE_ACPI_METHOD_PARAMS method = { 0 };
+     NV0073_CTRL_SPECIFIC_SET_ACPI_ID_MAPPING_PARAMS mapping;
+     NvU32 dod[NV0073_CTRL_SPECIFIC_MAX_ACPI_DEVICES] = { 0 };
+-    NvU32 ret;
++    NvU32 ret, i;
++    const NvU32 displayId = nvDpyEvoGetConnectorId(pDpyEvo);
+ 
+     /* A multi-subdevice adapter needs an explicitly selected subdevice map. */
+     if (pDevEvo->numSubDevices != 1) {
+@@ -5633,11 +5634,11 @@
+                      method.outDataSize);
+         return FALSE;
+     }
+-    if (!nvBuildMuxAcpiMapping(nvDpyEvoGetConnectorId(pDpyEvo), &nativeMap,
++    if (!nvBuildMuxAcpiMapping(displayId, &nativeMap,
+             dod, method.outDataSize / sizeof(dod[0]), &mapping)) {
+         nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
+                      "Dynamic MUX mapping validation failed for display 0x%x.",
+-                     nvDpyEvoGetConnectorId(pDpyEvo));
++                     displayId);
+         return FALSE;
+     }
+ 
+@@ -5648,8 +5649,19 @@
+     if (ret != NVOS_STATUS_SUCCESS) {
+         nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
+                      "Dynamic MUX mapping install failed: 0x%x.", ret);
+-    }
+-    return ret == NVOS_STATUS_SUCCESS;
++        return FALSE;
++    }
++    for (i = 0; i < NV0073_CTRL_SPECIFIC_MAX_ACPI_DEVICES; i++) {
++        if (mapping.mapTable[i].displayId == displayId) {
++            nvEvoLogDisp(pDpyEvo->pDispEvo, EVO_LOG_INFO,
++                         "Dynamic MUX native mapping installed: display 0x%08x "
++                         "ACPI 0x%08x DOD index %u.",
++                         displayId, mapping.mapTable[i].acpiId,
++                         mapping.mapTable[i].dodIndex);
++            break;
++        }
++    }
++    return TRUE;
+ }
+ 
+ /*!

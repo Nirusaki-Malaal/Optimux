@@ -1,0 +1,282 @@
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -610,6 +610,10 @@
+ 
+ static void FreeDevice(struct NvKmsKapiDevice *device)
+ {
++    if (device == NULL) {
++        return;
++    }
++
+     /* Free NVKMS objects allocated for NvKmsKapiDevice */
+ 
+     KmsFreeDevice(device);
+@@ -928,14 +932,14 @@
+         nvKmsKapiLogDebug(
+             "Failed to allocate semaphore for NvKmsKapiDevice of GPU ID 0x%08x",
+             params->gpuId);
+-        goto failed;
++        goto failed_before_gpu_open;
+     }
+ 
+     /* Raise the reference count of gpu. */
+ 
+     if (!nvkms_open_gpu(params->gpuId, NV_TRUE /* reset_aware */)) {
+         nvKmsKapiLogDebug("Failed to open GPU ID 0x%08x", params->gpuId);
+-        goto failed;
++        goto failed_before_gpu_open;
+     }
+ 
+     device->gpuId = params->gpuId;
+@@ -972,6 +976,16 @@
+ failed:
+ 
+     FreeDevice(device);
++
++    return NULL;
++
++failed_before_gpu_open:
++
++    /* No GPU reference or RM/NVKMS objects have been acquired yet. */
++    if (device->pSema != NULL) {
++        nvkms_sema_free(device->pSema);
++    }
++    nvKmsKapiFree(device);
+ 
+     return NULL;
+ }
+diff --git a/tests/kapi-device/README.md b/tests/kapi-device/README.md
+new file mode 100644
+--- /dev/null
++++ b/tests/kapi-device/README.md
+@@ -0,0 +1,38 @@
++# KAPI device allocation failure reproducer
++
++Run from this repository's root:
++
++```
++python3 tests/kapi-device/run.py --baseline e6a2e01579fbbd1ca2ed43fef2ee2589e9bd8bd9
++```
++
++Requires Python 3, Git and a C compiler supporting ASan/UBSan. The baseline
++revision must be present locally. No GPU, root access or loaded driver is needed.
++
++The script extracts the actual AllocateDevice and FreeDevice function bodies
++from the working tree and, with --baseline, from that Git revision. It compiles
++them with ASan/UBSan against a small C boundary double. Only external allocation,
++semaphore, GPU-open/close and RM/KMS operations are mocked. Minimal C types model
++the fields accessed by those two bodies; this is not a production ABI/layout
++or full kernel integration test. No copy of either implementation is embedded
++in the harness.
++
++The original baseline must reproduce:
++
++- device-allocation failure: NULL member access in FreeDevice;
++- semaphore-allocation failure: GPU close without successful GPU open;
++- GPU-open failure: GPU close without successful GPU open;
++- FreeDevice(NULL): NULL member access instead of the documented no-op.
++
++The working tree must handle all four cases and preserve successful teardown
++and cleanup after RM/KMS allocation failures. Device, semaphore and GPU references
++are checked for balance. Each case runs in its own userspace process. The
++baseline's expected failures are negative controls, not failures of the fixed
++regression suite. The script fails if an expected diagnostic is missing or an
++unexpected failure occurs.
++
++The RM/KMS teardown doubles deliberately accept NULL so that the sanitizer's
++NULL diagnostic comes from FreeDevice's own device->gpuId access. The actual
++KmsFreeDevice can dereference NULL earlier. A passing host test does not prove
++behavior of real GPU firmware, proprietary binaries or a running kernel. No
++live-driver panic is claimed or needed for this deterministic control-flow test.
+diff --git a/tests/kapi-device/allocation.c b/tests/kapi-device/allocation.c
+new file mode 100644
+--- /dev/null
++++ b/tests/kapi-device/allocation.c
+@@ -0,0 +1,130 @@
++/* SPDX-License-Identifier: MIT */
++/* Boundary double for the real AllocateDevice/FreeDevice function bodies.
++ * Minimal types model only their accessed fields. No driver or GPU is loaded.
++ */
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <stdint.h>
++
++typedef uint32_t NvU32;
++typedef int NvBool;
++#define NV_TRUE 1
++#define NV_FALSE 0
++#define nvKmsKapiLogDebug(...) ((void)0)
++#define CHECK(x) do { if (!(x)) { fprintf(stderr, "CHECK failed at line %d: %s\n", __LINE__, #x); exit(1); } } while (0)
++struct sema { int unused; };
++struct NvKmsKapiDevice {
++    struct sema *pSema;
++    NvU32 gpuId, migDevice;
++    void *privateData;
++    void (*eventCallback)(void);
++};
++struct NvKmsKapiAllocateDeviceParams {
++    NvU32 gpuId, migDevice;
++    void *privateData;
++    void (*eventCallback)(void);
++};
++enum fault { NONE, DEVICE_ALLOC, SEMA_ALLOC, GPU_OPEN, RM_ALLOC, KMS_ALLOC };
++static enum fault fault;
++static unsigned allocations, frees, semas, sema_frees;
++static unsigned opens, closes, rm_frees, kms_frees;
++static int gpu_live;
++static void *nvKmsKapiCalloc(size_t n, size_t size)
++{
++    void *p;
++    if (fault == DEVICE_ALLOC)
++        return NULL;
++    p = calloc(n, size);
++    CHECK(p);
++    allocations++;
++    return p;
++}
++static void nvKmsKapiFree(void *p) { if (p) { frees++; free(p); } }
++static struct sema *nvkms_sema_alloc(void)
++{
++    struct sema *s;
++    if (fault == SEMA_ALLOC)
++        return NULL;
++    s = calloc(1, sizeof(*s));
++    CHECK(s);
++    semas++;
++    return s;
++}
++static void nvkms_sema_free(struct sema *s)
++{
++    CHECK(s);
++    sema_frees++;
++    free(s);
++}
++static NvBool nvkms_open_gpu(NvU32 gpu, NvBool reset_aware)
++{
++    CHECK(gpu == 77 && reset_aware);
++    opens++;
++    if (fault == GPU_OPEN)
++        return NV_FALSE;
++    CHECK(!gpu_live);
++    gpu_live = 1;
++    return NV_TRUE;
++}
++static void nvkms_close_gpu(NvU32 gpu, NvBool reset_aware)
++{
++    if (!gpu_live) {
++        fprintf(stderr, "CLOSE_WITHOUT_OPEN: gpu=%u, successful_opens=0\n", gpu);
++        exit(1);
++    }
++    CHECK(gpu == 77 && reset_aware);
++    gpu_live = 0;
++    closes++;
++}
++static NvBool RmAllocateDevice(struct NvKmsKapiDevice *d)
++{
++    CHECK(d && gpu_live);
++    return fault != RM_ALLOC;
++}
++static NvBool KmsAllocateDevice(struct NvKmsKapiDevice *d)
++{
++    CHECK(d && gpu_live);
++    return fault != KMS_ALLOC;
++}
++/* Teardown boundaries intentionally tolerate NULL, so the NULL diagnostic
++ * comes from upstream FreeDevice's own device->gpuId access, not our double.
++ * Actual upstream KmsFreeDevice can dereference the NULL pointer even earlier.
++ */
++static void KmsFreeDevice(struct NvKmsKapiDevice *d) { (void)d; kms_frees++; }
++static void RmFreeDevice(struct NvKmsKapiDevice *d) { (void)d; rm_frees++; }
++/* ACTUAL_FREE_DEVICE */
++/* ACTUAL_ALLOCATE_DEVICE */
++int main(int argc, char **argv)
++{
++    struct NvKmsKapiAllocateDeviceParams params = { .gpuId = 77, .migDevice = 3 };
++    struct NvKmsKapiDevice *d;
++    const char *names[] = {"success", "device-alloc", "sema-alloc", "gpu-open", "rm-alloc", "kms-alloc"};
++    unsigned i;
++    CHECK(argc == 2);
++    if (!strcmp(argv[1], "free-null")) {
++        FreeDevice(NULL);
++        CHECK(!closes && !rm_frees && !kms_frees && !frees && !sema_frees);
++        puts("PASS: free-null");
++        return 0;
++    }
++    for (i = 0; i < sizeof(names)/sizeof(names[0]); i++)
++        if (!strcmp(argv[1], names[i]))
++            break;
++    CHECK(i < sizeof(names)/sizeof(names[0]));
++    fault = i;
++    d = AllocateDevice(&params);
++    if (fault == NONE) {
++        CHECK(d && d->gpuId == 77 && d->migDevice == 3 && gpu_live);
++        FreeDevice(d);
++    } else {
++        CHECK(!d);
++    }
++    CHECK(allocations == frees && semas == sema_frees && !gpu_live);
++    CHECK(opens == (fault != DEVICE_ALLOC && fault != SEMA_ALLOC));
++    CHECK(closes == (fault == NONE || fault == RM_ALLOC || fault == KMS_ALLOC));
++    CHECK(rm_frees == closes && kms_frees == closes);
++    printf("PASS: %s; device=%u/%u semaphore=%u/%u GPU-close=%u\n",
++           argv[1], allocations, frees, semas, sema_frees, closes);
++    return 0;
++}
+diff --git a/tests/kapi-device/run.py b/tests/kapi-device/run.py
+new file mode 100644
+--- /dev/null
++++ b/tests/kapi-device/run.py
+@@ -0,0 +1,51 @@
++#!/usr/bin/env python3
++"""Fault-test actual upstream AllocateDevice/FreeDevice bodies without a GPU."""
++import argparse
++from pathlib import Path
++import subprocess
++import tempfile
++
++root = Path(__file__).resolve().parents[2]
++parser = argparse.ArgumentParser(description=__doc__)
++parser.add_argument('--baseline', help='Git revision for the expected failing original code')
++args = parser.parse_args()
++path = 'src/nvidia-modeset/kapi/src/nvkms-kapi.c'
++harness = (root/'tests/kapi-device/allocation.c').read_text()
++cases = ('device-alloc', 'sema-alloc', 'gpu-open', 'rm-alloc', 'kms-alloc', 'success', 'free-null')
++
++def generate(source):
++    start = source.index('static void FreeDevice(')
++    end = source.index('\nNvBool nvKmsKapiAllocateSystemMemory', start)
++    free_device = source[start:end]
++    start = source.index('static struct NvKmsKapiDevice* AllocateDevice')
++    end = source.index('\nstatic NvBool GrabOwnership', start)
++    allocate_device = source[start:end]
++    return harness.replace('/* ACTUAL_FREE_DEVICE */', free_device).replace(
++        '/* ACTUAL_ALLOCATE_DEVICE */', allocate_device)
++
++variants = [('working-tree', (root/path).read_text())]
++if args.baseline:
++    variants.append(('baseline', subprocess.check_output(
++        ['git', 'show', args.baseline+':'+path], cwd=root, text=True)))
++with tempfile.TemporaryDirectory(prefix='nvkms-allocation-') as tmp:
++    tmp = Path(tmp)
++    for variant, source in variants:
++        program, binary = tmp/(variant+'.c'), tmp/variant
++        program.write_text(generate(source))
++        subprocess.run(['cc', '-std=c11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
++                        '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
++                        '-fno-omit-frame-pointer', str(program), '-o', str(binary)], check=True)
++        for case in cases:
++            result = subprocess.run([str(binary), case], capture_output=True, text=True)
++            expected_bug = variant == 'baseline' and case in ('device-alloc', 'free-null', 'sema-alloc', 'gpu-open')
++            if expected_bug:
++                diagnostic = ('member access within null pointer' if case in ('device-alloc', 'free-null')
++                              else 'CLOSE_WITHOUT_OPEN')
++                if result.returncode == 0 or diagnostic not in result.stderr:
++                    raise RuntimeError(f'{variant}/{case}: expected {diagnostic}: {result.stderr}')
++                line = next(line for line in result.stderr.splitlines() if diagnostic in line)
++                print(f'REPRODUCED {variant}/{case}: {line}', flush=True)
++            else:
++                if result.returncode:
++                    raise RuntimeError(f'{variant}/{case}: {result.stderr}')
++                print(f'{variant}: {result.stdout.strip()}', flush=True)

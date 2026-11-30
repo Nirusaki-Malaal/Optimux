@@ -1,0 +1,69 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2500,6 +2500,31 @@
+ }
+ #endif
+ 
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++static int nv_drm_run_pinned_phase(struct nv_drm_handoff_pin *pin,
++    struct drm_connector *panel, u32 display, bool discrete, bool post, u32 *rm_status)
++{
++    struct NvKmsKapiMuxSwitchResult result;
++    enum NvKmsKapiDisplayMuxState target = discrete ?
++        NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE : NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED;
++    int ret = nv_drm_check_pinned_panel(pin, panel, display);
++
++    if (ret != 0) {
++        return ret;
++    }
++    result = nvKms->runDisplayMuxPhase(pin->device, display, target, post);
++    *rm_status = result.rmStatus;
++    switch (result.submission) {
++        case NVKMS_KAPI_MUX_NOT_SUBMITTED:
++            return -EAGAIN;
++        case NVKMS_KAPI_MUX_ACCEPTED:
++            return 0;
++        default:
++            return -ENOTRECOVERABLE;
++    }
++}
++#endif
++
+ /* ENDPOINT PUBLICATION BEGIN: compiled verbatim in boundary KUnit tests. */
+ #if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+ static int nv_drm_registered_pin(struct drm_device *dev, struct file *file,
+@@ -2640,6 +2665,19 @@
+     return ret;
+ }
+ 
++static int nv_drm_registered_run_phase(void *opaque, struct drm_connector *panel,
++    u32 display, bool discrete, bool post, u32 *rm_status)
++{
++    struct nv_drm_handoff_pin *pin = opaque;
++    int ret = nv_drm_mux_enter(pin, panel);
++
++    if (ret == 0) {
++        ret = nv_drm_run_pinned_phase(pin, panel, display, discrete, post, rm_status);
++        mutex_unlock(&pin->nv_dev->lock);
++    }
++    return ret;
++}
++
+ static int nv_drm_registered_read_route(void *opaque, struct drm_connector *panel,
+     u32 display, struct drm_handoff_panel_state *out)
+ {
+@@ -2677,10 +2715,11 @@
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+         return -ESHUTDOWN;
+     }
+-    endpoint = drm_handoff_endpoint_register_panel(nv_dev->dev, &ops,
++    endpoint = drm_handoff_endpoint_register_phases(nv_dev->dev, &ops,
+                                                  nv_drm_registered_commit,
+                                                  nv_drm_registered_switch, NULL,
+-                                                 nv_drm_registered_read_route);
++                                                 nv_drm_registered_read_route,
++                                                 nv_drm_registered_run_phase);
+     if (IS_ERR(endpoint)) {
+         return PTR_ERR(endpoint);
+     }

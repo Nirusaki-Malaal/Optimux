@@ -1,0 +1,170 @@
+diff --git a/src/nvidia-modeset/include/nvkms-rm.h b/src/nvidia-modeset/include/nvkms-rm.h
+--- a/src/nvidia-modeset/include/nvkms-rm.h
++++ b/src/nvidia-modeset/include/nvkms-rm.h
+@@ -139,6 +139,22 @@
+ 
+ void nvRmMuxInit(NVDevEvoPtr pDevEvo);
+ NvBool nvRmMuxPre(const NVDpyEvoRec *pDpyEvo, NvMuxState state);
++enum NvRmMuxSubmission {
++    /* Rejected before entering RM. No switch was submitted. */
++    NV_RM_MUX_NOT_SUBMITTED,
++    /* RM returned success. Route and first presentation still need proof. */
++    NV_RM_MUX_ACCEPTED,
++    /* RM was called but returned an error. Firmware quiescence is unknown. */
++    NV_RM_MUX_UNRESOLVED,
++};
++
++struct NvRmMuxSwitchResult {
++    enum NvRmMuxSubmission submission;
++    NvU32 status;
++};
++
++struct NvRmMuxSwitchResult nvRmMuxSwitchResult(
++    const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ NvBool nvRmMuxSwitch(const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ NvBool nvRmMuxPost(const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ NvMuxState nvRmMuxState(const NVDpyEvoRec *pDpyEvo);
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5836,9 +5836,10 @@
+  * \param[in] pDpyEvo    The Dpy of the target mux
+  * \param[in] state      The target mux state
+  *
+- * \return TRUE on success; FALSE on failure
++ * \return Submission disposition and raw RM status.
+  */
+-NvBool nvRmMuxSwitch(const NVDpyEvoRec *pDpyEvo, NvMuxState state)
++struct NvRmMuxSwitchResult nvRmMuxSwitchResult(
++    const NVDpyEvoRec *pDpyEvo, NvMuxState state)
+ {
+     NV0073_CTRL_CMD_DFP_SWITCH_DISP_MUX_PARAMS params = { 0 };
+     NVDispEvoPtr pDispEvo;
+@@ -5849,7 +5850,10 @@
+     pDevEvo = pDispEvo->pDevEvo;
+ 
+     if (!nvDpyIdIsInDpyIdList(pDpyEvo->id, pDispEvo->muxDisplays)) {
+-        return FALSE;
++        return (struct NvRmMuxSwitchResult) {
++            .submission = NV_RM_MUX_NOT_SUBMITTED,
++            .status = NV_ERR_NOT_SUPPORTED,
++        };
+     }
+ 
+     params.displayId = nvDpyIdToNvU32(pDpyEvo->pConnectorEvo->displayId);
+@@ -5859,7 +5863,10 @@
+     } else if (state == MUX_STATE_INTEGRATED) {
+         params.flags = NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_DGPU_TO_IGPU;
+     } else {
+-        return FALSE;
++        return (struct NvRmMuxSwitchResult) {
++            .submission = NV_RM_MUX_NOT_SUBMITTED,
++            .status = NV_ERR_INVALID_ARGUMENT,
++        };
+     }
+ 
+     ret = nvRmApiControl(nvEvoGlobal.clientHandle,
+@@ -5874,7 +5881,10 @@
+      * link processing to the caller's reconciliation/recovery path.
+      */
+     if (ret != NVOS_STATUS_SUCCESS) {
+-        return FALSE;
++        return (struct NvRmMuxSwitchResult) {
++            .submission = NV_RM_MUX_UNRESOLVED,
++            .status = ret,
++        };
+     }
+ 
+     /*
+@@ -5890,8 +5900,16 @@
+         nvDPFireExpiredTimers(pDevEvo);
+     }
+ 
+-    return TRUE;
+-}
++    return (struct NvRmMuxSwitchResult) {
++        .submission = NV_RM_MUX_ACCEPTED,
++        .status = ret,
++    };
++}
++NvBool nvRmMuxSwitch(const NVDpyEvoRec *pDpyEvo, NvMuxState state)
++{
++    return nvRmMuxSwitchResult(pDpyEvo, state).submission == NV_RM_MUX_ACCEPTED;
++}
++
+ 
+ /*!
+  * Perform mux post-switch operations
+diff --git a/tests/mux-discovery/switch-failure.c b/tests/mux-discovery/switch-failure.c
+--- a/tests/mux-discovery/switch-failure.c
++++ b/tests/mux-discovery/switch-failure.c
+@@ -52,6 +52,12 @@
+                     NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_IGPU_TO_DGPU :
+                     NV0073_CTRL_DFP_DISP_MUX_FLAGS_SWITCH_TYPE_DGPU_TO_IGPU;
+                 calls = sleeps = pulses = timers = order = 0;
++                struct NvRmMuxSwitchResult result = nvRmMuxSwitchResult(&dpy, target);
++                CHECK(result.status == status);
++                CHECK(result.submission == (status == NV_OK ? NV_RM_MUX_ACCEPTED : NV_RM_MUX_UNRESOLVED));
++                CHECK(calls == 1);
++                CHECK(sleeps == (status == NV_OK));
++                calls = sleeps = pulses = timers = order = 0;
+                 CHECK(nvRmMuxSwitch(&dpy, target) == (status == NV_OK));
+                 CHECK(calls == 1);
+                 CHECK(sleeps == (status == NV_OK));
+@@ -61,10 +67,12 @@
+         }
+     }
+     calls = sleeps = pulses = timers = order = 0;
+-    CHECK(!nvRmMuxSwitch(&dpy, MUX_STATE_UNKNOWN));
++    struct NvRmMuxSwitchResult invalid = nvRmMuxSwitchResult(&dpy, MUX_STATE_UNKNOWN);
++    CHECK(invalid.submission == NV_RM_MUX_NOT_SUBMITTED && invalid.status == NV_ERR_INVALID_ARGUMENT);
+     CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
+     display.muxDisplays = nvNvU32ToDpyIdList(0);
+-    CHECK(!nvRmMuxSwitch(&dpy, MUX_STATE_DISCRETE));
++    struct NvRmMuxSwitchResult unsupported = nvRmMuxSwitchResult(&dpy, MUX_STATE_DISCRETE);
++    CHECK(unsupported.submission == NV_RM_MUX_NOT_SUBMITTED && unsupported.status == NV_ERR_NOT_SUPPORTED);
+     CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
+     puts("PASS: actual switch function suppresses AUX/link work on every RM failure, preserves success ordering and rejects invalid requests");
+ }
+diff --git a/tests/mux-discovery/switch-failure.py b/tests/mux-discovery/switch-failure.py
+--- a/tests/mux-discovery/switch-failure.py
++++ b/tests/mux-discovery/switch-failure.py
+@@ -5,21 +5,27 @@
+ import tempfile
+ root = Path(__file__).resolve().parents[2]
+ source = (root/'src/nvidia-modeset/src/nvkms-rm.c').read_text()
+-start = source.index('NvBool nvRmMuxSwitch(')
++start = source.index('struct NvRmMuxSwitchResult nvRmMuxSwitchResult(')
+ end = source.index('\n/*!', start)
+ body = source[start:end]
+ harness = (root/'tests/mux-discovery/switch-failure.c').read_text()
+-guard = '    if (ret != NVOS_STATUS_SUCCESS) {\n        return FALSE;\n    }\n'
+-assert body.count(guard) == 1
++header = (root/'src/nvidia-modeset/include/nvkms-rm.h').read_text()
++types = header[header.index('enum NvRmMuxSubmission {'):header.index('struct NvRmMuxSwitchResult nvRmMuxSwitchResult(')]
++guard_start = body.index('    if (ret != NVOS_STATUS_SUCCESS)')
++guard_end = body.index('\n    /*', guard_start)
++unguarded = body[:guard_start] + body[guard_end:]
++misclassified = body.replace('.submission = NV_RM_MUX_UNRESOLVED', '.submission = NV_RM_MUX_NOT_SUBMITTED')
++assert misclassified != body
+ flags = ['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
+          '-fno-omit-frame-pointer', '-fsanitize=address,undefined',
+          '-fno-sanitize-recover=all', '-I'+str(root/'src/common/sdk/nvidia/inc'),
+          '-I'+str(root/'src/common/unix/common/inc')]
+ with tempfile.TemporaryDirectory(prefix='mux-switch-failure-') as directory:
+     directory = Path(directory)
+-    for name, implementation in [('actual', body), ('unguarded', body.replace(guard, '').replace('    return TRUE;', '    return ret == NVOS_STATUS_SUCCESS;'))]:
++    for name, implementation in [('actual', body), ('unguarded', unguarded),
++                                 ('misclassified', misclassified)]:
+         program, binary = directory/(name+'.c'), directory/name
+-        program.write_text(harness.replace('/* IMPLEMENTATION */', implementation))
++        program.write_text(harness.replace('/* IMPLEMENTATION */', types + implementation))
+         subprocess.run([*flags, str(program), '-o', str(binary)], check=True)
+         result = subprocess.run([str(binary)], capture_output=True, text=True)
+         if name == 'actual':
+@@ -29,4 +35,4 @@
+         else:
+             if result.returncode == 0 or 'line ' not in result.stderr:
+                 raise RuntimeError('Negative control did not fail at its assertion: '+result.stderr)
+-            print('PASS: negative control detects post-failure AUX/link processing')
++            print(f'PASS: negative control detected {name}')

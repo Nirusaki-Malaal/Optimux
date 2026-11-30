@@ -1,0 +1,244 @@
+diff --git a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+--- a/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
++++ b/src/nvidia-modeset/kapi/interface/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc3"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc4"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -686,6 +686,7 @@
+     void (*remove)(NvU32 gpuId);
+     void (*probe)(const struct NvKmsKapiGpuInfo *gpu_info);
+     NvBool (*prepareSuspend)(void);
++    void (*resumeComplete)(NvBool restored);
+ };
+ 
+ struct NvKmsKapiFunctionsTable {
+diff --git a/kernel-open/common/inc/nvkms-kapi.h b/kernel-open/common/inc/nvkms-kapi.h
+--- a/kernel-open/common/inc/nvkms-kapi.h
++++ b/kernel-open/common/inc/nvkms-kapi.h
+@@ -34,7 +34,7 @@
+ #define __NVKMS_KAPI_H__
+ 
+ /* Local RFC ABI: reject mixed stock/patched modules before writing this table. */
+-#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc3"
++#define NVKMS_KAPI_VERSION_STRING NV_VERSION_STRING "-display-mux-rfc4"
+ 
+ #define NVKMS_KAPI_MAX_HEADS           4
+ 
+@@ -686,6 +686,7 @@
+     void (*remove)(NvU32 gpuId);
+     void (*probe)(const struct NvKmsKapiGpuInfo *gpu_info);
+     NvBool (*prepareSuspend)(void);
++    void (*resumeComplete)(NvBool restored);
+ };
+ 
+ struct NvKmsKapiFunctionsTable {
+diff --git a/src/nvidia-modeset/kapi/src/nvkms-kapi.c b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+--- a/src/nvidia-modeset/kapi/src/nvkms-kapi.c
++++ b/src/nvidia-modeset/kapi/src/nvkms-kapi.c
+@@ -4121,6 +4121,17 @@
+ 
+ static const struct NvKmsKapiCallbacks *pCallbacks;
+ 
++/* The OS interface captures restoration status under nvkms_lock. This
++ * callback executes after the existing DRM resume notification has balanced
++ * its nesting counter; failed restoration must not reopen handoff admission.
++ */
++void nvKmsKapiResumeComplete(NvBool restored)
++{
++    if (pCallbacks != NULL && pCallbacks->resumeComplete != NULL) {
++        pCallbacks->resumeComplete(restored);
++    }
++}
++
+ NvBool nvKmsKapiPrepareSuspend(void)
+ {
+     return pCallbacks == NULL ||
+diff --git a/kernel-open/nvidia-drm/nvidia-drm.c b/kernel-open/nvidia-drm/nvidia-drm.c
+--- a/kernel-open/nvidia-drm/nvidia-drm.c
++++ b/kernel-open/nvidia-drm/nvidia-drm.c
+@@ -36,6 +36,7 @@
+ const struct NvKmsKapiCallbacks nv_drm_kapi_callbacks = {
+     .suspendResume = nv_drm_suspend_resume,
+     .prepareSuspend = nv_drm_handoff_prepare_suspend,
++    .resumeComplete = nv_drm_handoff_resume_complete,
+     .remove = nv_drm_remove,
+     .probe = nv_drm_register_drm_device,
+ };
+diff --git a/tests/display-mux/query.c b/tests/display-mux/query.c
+--- a/tests/display-mux/query.c
++++ b/tests/display-mux/query.c
+@@ -80,8 +80,8 @@
+ 
+ static void check_abi_gate(void)
+ {
+-    const char *expected = "620.70.06-display-mux-rfc3";
+-    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "old-display-mux-rfc0"};
++    const char *expected = "620.70.06-display-mux-rfc4";
++    const char *versions[] = {NULL, "620.70.06", "620.70.06-display-mux-rfc1", "620.70.06-display-mux-rfc2", "620.70.06-display-mux-rfc3", "old-display-mux-rfc0"};
+     struct NvKmsKapiFunctionsTable table = {0};
+     unsigned i;
+     CHECK(!nvKmsKapiValidateFunctionsTableVersion(NULL, expected));
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -110,6 +110,8 @@
+ 
+ static DEFINE_MUTEX(dev_list_mutex);
+ static struct nv_drm_device *dev_list = NULL;
++/* Protected by dev_list_mutex, shared with handoff resume completion. */
++static NvU32 nv_drm_suspend_count;
+ 
+ #if defined(NV_DRM_OUTPUT_POLL_CHANGED_PRESENT)
+ static void nv_drm_output_poll_changed(struct drm_device *dev)
+@@ -2504,6 +2506,19 @@
+     }
+     return ready;
+ }
++void nv_drm_handoff_resume_complete(NvBool restored)
++{
++    mutex_lock(&dev_list_mutex);
++    /* Intermediate resumes leave the outer suspension in place. A failed
++     * final NVKMS restoration also leaves all admission gates closed.
++     */
++    if (restored && nv_drm_suspend_count == 0) {
++        if (!nv_drm_handoff_resume_endpoints()) {
++            NV_DRM_LOG_ERR("Failed to republish handoff endpoints after resume");
++        }
++    }
++    mutex_unlock(&dev_list_mutex);
++}
+ /* ENDPOINT PUBLICATION END */
+ 
+ /*
+@@ -2833,7 +2848,6 @@
+  */
+ void nv_drm_suspend_resume(NvBool suspend)
+ {
+-    static NvU32 nv_drm_suspend_count = 0;
+     struct nv_drm_device *nv_dev;
+ 
+     mutex_lock(&dev_list_mutex);
+@@ -2906,10 +2920,6 @@
+         }
+     }
+ 
+-    if (!suspend && !nv_drm_handoff_resume_endpoints()) {
+-        NV_DRM_LOG_ERR("Failed to republish one or more handoff endpoints after resume");
+-    }
+-
+ done:
+     mutex_unlock(&dev_list_mutex);
+ }
+diff --git a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+--- a/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
++++ b/kernel-open/nvidia-modeset/nvidia-modeset-linux.c
+@@ -882,8 +882,9 @@
+ 
+ static void nvkms_resume(NvU32 gpuId)
+ {
++    NvBool restored;
+     down(&nvkms_lock);
+-    nvKmsResume(gpuId);
++    restored = nvKmsResume(gpuId);
+     up(&nvkms_lock);
+ 
+     if (gpuId == 0) {
+@@ -891,6 +892,7 @@
+     }
+ 
+     nvKmsKapiSuspendResume(NV_FALSE /* suspend */);
++    nvKmsKapiResumeComplete(restored);
+ }
+ 
+ static void nvkms_remove(NvU32 gpuId)
+diff --git a/kernel-open/nvidia-modeset/nvkms.h b/kernel-open/nvidia-modeset/nvkms.h
+--- a/kernel-open/nvidia-modeset/nvkms.h
++++ b/kernel-open/nvidia-modeset/nvkms.h
+@@ -86,7 +86,7 @@
+ void nvKmsModuleUnload(void);
+ 
+ void nvKmsSuspend(NvU32 gpuId);
+-void nvKmsResume(NvU32 gpuId);
++NvBool nvKmsResume(NvU32 gpuId);
+ 
+ void nvKmsGetProcFiles(const nvkms_procfs_file_t **ppProcFiles);
+ 
+@@ -104,6 +104,7 @@
+ );
+ 
+ NvBool nvKmsKapiPrepareSuspend(void);
++void nvKmsKapiResumeComplete(NvBool restored);
+ void nvKmsKapiSuspendResume(NvBool suspend);
+ void nvKmsKapiRemove(NvU32 gpuId);
+ void nvKmsKapiProbe(const nv_gpu_info_t *gpu_info);
+diff --git a/src/nvidia-modeset/os-interface/include/nvkms.h b/src/nvidia-modeset/os-interface/include/nvkms.h
+--- a/src/nvidia-modeset/os-interface/include/nvkms.h
++++ b/src/nvidia-modeset/os-interface/include/nvkms.h
+@@ -86,7 +86,7 @@
+ void nvKmsModuleUnload(void);
+ 
+ void nvKmsSuspend(NvU32 gpuId);
+-void nvKmsResume(NvU32 gpuId);
++NvBool nvKmsResume(NvU32 gpuId);
+ 
+ void nvKmsGetProcFiles(const nvkms_procfs_file_t **ppProcFiles);
+ 
+@@ -104,6 +104,7 @@
+ );
+ 
+ NvBool nvKmsKapiPrepareSuspend(void);
++void nvKmsKapiResumeComplete(NvBool restored);
+ void nvKmsKapiSuspendResume(NvBool suspend);
+ void nvKmsKapiRemove(NvU32 gpuId);
+ void nvKmsKapiProbe(const nv_gpu_info_t *gpu_info);
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.h b/kernel-open/nvidia-drm/nvidia-drm-drv.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.h
+@@ -35,6 +35,7 @@
+ void nv_drm_remove_devices(void);
+ 
+ NvBool nv_drm_handoff_prepare_suspend(void);
++void nv_drm_handoff_resume_complete(NvBool restored);
+ void nv_drm_suspend_resume(NvBool suspend);
+ 
+ void nv_drm_register_drm_device(const struct NvKmsKapiGpuInfo *);
+diff --git a/src/nvidia-modeset/exports_link_command.txt b/src/nvidia-modeset/exports_link_command.txt
+--- a/src/nvidia-modeset/exports_link_command.txt
++++ b/src/nvidia-modeset/exports_link_command.txt
+@@ -1 +1 @@
+- --undefined=nvKmsIoctl --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiPrepareSuspend --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal
++ --undefined=nvKmsIoctl --undefined=nvKmsClose --undefined=nvKmsOpen --undefined=nvKmsModuleLoad --undefined=nvKmsModuleUnload --undefined=nvKmsSuspend --undefined=nvKmsResume --undefined=nvKmsGetProcFiles --undefined=nvKmsReadConf --undefined=nvKmsKapiHandleEventQueueChange --undefined=nvKmsKapiGetFunctionsTableInternal --undefined=nvKmsKapiProbe --undefined=nvKmsKapiRemove --undefined=nvKmsKapiResumeComplete --undefined=nvKmsKapiPrepareSuspend --undefined=nvKmsKapiSuspendResume --undefined=nvKmsSetBacklight --undefined=nvKmsGetBacklight --undefined=nvKmsKapiF16ToF32Internal --undefined=nvKmsKapiF32ToF16Internal --undefined=nvKmsKapiF32MulInternal --undefined=nvKmsKapiF32DivInternal --undefined=nvKmsKapiF32AddInternal --undefined=nvKmsKapiF32ToUI32RMinMagInternal --undefined=nvKmsKapiUI32ToF32Internal
+diff --git a/src/nvidia-modeset/src/nvkms.c b/src/nvidia-modeset/src/nvkms.c
+--- a/src/nvidia-modeset/src/nvkms.c
++++ b/src/nvidia-modeset/src/nvkms.c
+@@ -6853,8 +6853,9 @@
+     suspendCounter++;
+ }
+ 
+-void nvKmsResume(NvU32 gpuId)
+-{
++NvBool nvKmsResume(NvU32 gpuId)
++{
++    NvBool restored = TRUE;
+     suspendCounter--;
+ 
+     if (suspendCounter == 0) {
+@@ -6873,9 +6874,12 @@
+                     pDevEvo->skipConsoleRestore = FALSE;
+                     RestoreConsole(pDevEvo);
+                 }
++            } else {
++                restored = FALSE;
+             }
+         }
+     }
++    return restored;
+ }
+ 
+ static void ServiceOneDeferredRequestFifo(

@@ -1,0 +1,147 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -27,6 +27,9 @@
+ #include "nvidia-drm-fb.h"
+ #include "nvidia-drm-modeset.h"
+ #include "nvidia-drm-handoff.h"
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++#include <drm/drm_display_handoff.h>
++#endif
+ #include "nvidia-drm-encoder.h"
+ #include "nvidia-drm-connector.h"
+ #include "nvidia-drm-gem.h"
+@@ -1041,6 +1044,8 @@
+     struct nv_drm_device *nv_dev = to_nv_device(dev);
+ 
+     NV_DRM_DEV_LOG_INFO(nv_dev, "Unloading driver");
++
++    nv_drm_handoff_unpublish(nv_dev);
+ 
+     if (!drm_core_check_feature(dev, DRIVER_MODESET)) {
+         return;
+@@ -2313,6 +2318,65 @@
+ }
+ /* HANDOFF RESERVATIONS END */
+ 
++/* ENDPOINT PUBLICATION BEGIN: compiled verbatim in boundary KUnit tests. */
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++static int nv_drm_registered_pin(struct drm_device *dev, struct file *file,
++                                 u64 epoch, struct drm_framebuffer *fb, void **out)
++{
++    struct nv_drm_handoff_pin *pin = NULL;
++    int ret = nv_drm_handoff_pin_get(dev, file, epoch, fb, &pin);
++
++    *out = pin;
++    return ret;
++}
++
++static void nv_drm_registered_unpin(void *pin)
++{
++    nv_drm_handoff_pin_put(pin);
++}
++#endif
++
++int nv_drm_handoff_publish(struct nv_drm_device *nv_dev)
++{
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++    static const struct drm_handoff_endpoint_ops ops = {
++        .owner = THIS_MODULE,
++        .pin = nv_drm_registered_pin, .unpin = nv_drm_registered_unpin,
++    };
++    struct drm_handoff_endpoint *endpoint;
++
++    if (!drm_core_check_feature(nv_dev->dev, DRIVER_MODESET) ||
++        nv_dev->pDevice == NULL) {
++        return -EOPNOTSUPP;
++    }
++    if (nv_dev->handoff_endpoint != NULL) {
++        return -EALREADY;
++    }
++    if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
++        return -ESHUTDOWN;
++    }
++    endpoint = drm_handoff_endpoint_register(nv_dev->dev, &ops);
++    if (IS_ERR(endpoint)) {
++        return PTR_ERR(endpoint);
++    }
++    nv_dev->handoff_endpoint = endpoint;
++    return 0;
++#else
++    return -EOPNOTSUPP;
++#endif
++}
++
++void nv_drm_handoff_unpublish(struct nv_drm_device *nv_dev)
++{
++#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
++    struct drm_handoff_endpoint *endpoint = nv_dev->handoff_endpoint;
++
++    nv_dev->handoff_endpoint = NULL;
++    drm_handoff_endpoint_unregister(endpoint);
++#endif
++}
++/* ENDPOINT PUBLICATION END */
++
+ /*
+  * Update the global nv_drm_driver for the intended features.
+  *
+@@ -2349,6 +2413,7 @@
+     struct drm_device *dev = NULL;
+     struct device *device = gpu_info->gpuInfo.os_device_ptr;
+     bool bus_is_pci;
++    int handoff_status;
+ 
+     DRM_DEBUG(
+         "Registering device for NVIDIA GPU ID 0x08%x",
+@@ -2467,6 +2532,12 @@
+ 
+     /* Add NVIDIA-DRM device into list */
+ 
++    handoff_status = nv_drm_handoff_publish(nv_dev);
++    if (handoff_status != 0 && handoff_status != -EOPNOTSUPP) {
++        NV_DRM_DEV_LOG_ERR(nv_dev,
++            "Failed to publish handoff resource endpoint: %d", handoff_status);
++    }
++
+     mutex_lock(&dev_list_mutex);
+     nv_dev->next = dev_list;
+     dev_list = nv_dev;
+@@ -2581,7 +2652,7 @@
+     struct nv_drm_device *nv_dev;
+ 
+     while ((nv_dev = nv_drm_pop_device())) {
+-        drm_dev_unregister(nv_dev->dev);
++        drm_dev_unplug(nv_dev->dev);
+         nv_drm_dev_destroy(nv_dev);
+     }
+ }
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-priv.h b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-priv.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-priv.h
+@@ -118,6 +118,7 @@
+     MIGDeviceId gpu_mig_device;
+ 
+     struct drm_device *dev;
++    struct drm_handoff_endpoint *handoff_endpoint;
+ 
+     struct NvKmsKapiDevice *pDevice;
+ 
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-handoff.h b/kernel-open/nvidia-drm/nvidia-drm-handoff.h
+--- a/kernel-open/nvidia-drm/nvidia-drm-handoff.h
++++ b/kernel-open/nvidia-drm/nvidia-drm-handoff.h
+@@ -6,6 +6,7 @@
+ struct drm_framebuffer;
+ struct file;
+ struct nv_drm_handoff_pin;
++struct nv_drm_device;
+ /* Internal resource reservation, not a userspace ABI or authority to switch.
+  * Process context. Input file/device/framebuffer references are live and owned
+  * by the request. The request owner pins the supplying module and keeps its
+@@ -19,4 +20,6 @@
+                           struct nv_drm_handoff_pin **out);
+ void nv_drm_handoff_pin_put(struct nv_drm_handoff_pin *pin);
+ bool nv_drm_handoff_pin_retiring(struct nv_drm_handoff_pin *pin);
++int nv_drm_handoff_publish(struct nv_drm_device *nv_dev);
++void nv_drm_handoff_unpublish(struct nv_drm_device *nv_dev);
+ #endif

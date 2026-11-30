@@ -1,0 +1,168 @@
+diff --git a/src/nvidia-modeset/src/nvkms-rm.c b/src/nvidia-modeset/src/nvkms-rm.c
+--- a/src/nvidia-modeset/src/nvkms-rm.c
++++ b/src/nvidia-modeset/src/nvkms-rm.c
+@@ -5887,27 +5887,48 @@
+         };
+     }
+ 
+-    /*
+-     * Force link training after waiting for the DP AUX link to settle.
+-     * The delay duration comes from DFP_MUX_AUX_SETTLE_DELAY_MS_DEFAULT
+-     * in drivers/resman/kernel/inc/dfpmux.h.
++    /* Wait for DP AUX to settle without using it. A paired provider must
++     * read back the route before enabling or training the destination link.
+      */
+     nvkms_usleep(100000);
+-
+-    if (pDpyEvo->internal && state == MUX_STATE_DISCRETE) {
+-        nvAssert(nvConnectorUsesDPLib(pDpyEvo->pConnectorEvo));
+-        nvDPNotifyShortPulse(pDpyEvo->pConnectorEvo->pDpLibConnector);
+-        nvDPFireExpiredTimers(pDevEvo);
+-    }
+ 
+     return (struct NvRmMuxSwitchResult) {
+         .submission = NV_RM_MUX_ACCEPTED,
+         .status = ret,
+     };
+ }
++static void MuxTrainDiscreteLink(const NVDpyEvoRec *pDpyEvo)
++{
++    nvDPNotifyShortPulse(pDpyEvo->pConnectorEvo->pDpLibConnector);
++    nvDPFireExpiredTimers(pDpyEvo->pDispEvo->pDevEvo);
++}
++
++NvBool nvRmMuxEnableDiscreteLink(const NVDpyEvoRec *pDpyEvo)
++{
++    /* Check again at the point of use. An observed route is not a firmware
++     * quiescence proof and this helper requires paired ownership.
++     */
++    if (!pDpyEvo->internal ||
++        !nvConnectorUsesDPLib(pDpyEvo->pConnectorEvo) ||
++        nvRmMuxState(pDpyEvo) != MUX_STATE_DISCRETE) {
++        return FALSE;
++    }
++    MuxTrainDiscreteLink(pDpyEvo);
++    return TRUE;
++}
++
+ NvBool nvRmMuxSwitch(const NVDpyEvoRec *pDpyEvo, NvMuxState state)
+ {
+-    return nvRmMuxSwitchResult(pDpyEvo, state).submission == NV_RM_MUX_ACCEPTED;
++    if (nvRmMuxSwitchResult(pDpyEvo, state).submission != NV_RM_MUX_ACCEPTED) {
++        return FALSE;
++    }
++
++    /* The legacy NVKMS ioctl retains its original link-work ordering. */
++    if (pDpyEvo->internal && state == MUX_STATE_DISCRETE) {
++        nvAssert(nvConnectorUsesDPLib(pDpyEvo->pConnectorEvo));
++        MuxTrainDiscreteLink(pDpyEvo);
++    }
++    return TRUE;
+ }
+ 
+ 
+diff --git a/src/nvidia-modeset/include/nvkms-rm.h b/src/nvidia-modeset/include/nvkms-rm.h
+--- a/src/nvidia-modeset/include/nvkms-rm.h
++++ b/src/nvidia-modeset/include/nvkms-rm.h
+@@ -155,6 +155,8 @@
+ 
+ struct NvRmMuxSwitchResult nvRmMuxSwitchResult(
+     const NVDpyEvoRec *pDpyEvo, NvMuxState state);
++/* Paired provider only, following a successful switch and route observation. */
++NvBool nvRmMuxEnableDiscreteLink(const NVDpyEvoRec *pDpyEvo);
+ NvBool nvRmMuxSwitch(const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ NvBool nvRmMuxPost(const NVDpyEvoRec *pDpyEvo, NvMuxState state);
+ NvMuxState nvRmMuxState(const NVDpyEvoRec *pDpyEvo);
+diff --git a/tests/mux-discovery/switch-failure.c b/tests/mux-discovery/switch-failure.c
+--- a/tests/mux-discovery/switch-failure.c
++++ b/tests/mux-discovery/switch-failure.c
+@@ -16,13 +16,21 @@
+ typedef struct { NVDispEvoPtr pDispEvo; NVDpyId id; NvBool internal;
+                  struct connector *pConnectorEvo; } NVDpyEvoRec;
+ static struct { NvU32 clientHandle; } nvEvoGlobal = {19};
+-static NvU32 status, expected_flags;
++static NvU32 status, expected_flags, query_status, query_route;
++static unsigned queries;
+ static unsigned calls, sleeps, pulses, timers, order;
+ static NvBool dp = TRUE;
+ static NvU32 nvRmApiControl(NvU32 client, NvU32 object, NvU32 cmd, void *ptr, NvU32 size)
+ {
+     NV0073_CTRL_CMD_DFP_SWITCH_DISP_MUX_PARAMS *p = ptr;
+     CHECK(client == 19 && object == 23);
++    if (cmd == NV0073_CTRL_CMD_DFP_GET_DISP_MUX_STATUS) {
++        NV0073_CTRL_CMD_DFP_GET_DISP_MUX_STATUS_PARAMS *query = ptr;
++        CHECK(size == sizeof(*query) && query->displayId == 0x2000);
++        queries++;
++        query->muxStatus = query_route;
++        return query_status;
++    }
+     CHECK(cmd == NV0073_CTRL_CMD_DFP_SWITCH_DISP_MUX && size == sizeof(*p));
+     CHECK(p->displayId == 0x2000 && p->flags == expected_flags);
+     CHECK(order++ == 0);
+@@ -57,6 +65,7 @@
+                 CHECK(result.submission == (status == NV_OK ? NV_RM_MUX_ACCEPTED : NV_RM_MUX_UNRESOLVED));
+                 CHECK(calls == 1);
+                 CHECK(sleeps == (status == NV_OK));
++                CHECK(pulses == 0 && timers == 0);
+                 calls = sleeps = pulses = timers = order = 0;
+                 CHECK(nvRmMuxSwitch(&dpy, target) == (status == NV_OK));
+                 CHECK(calls == 1);
+@@ -70,9 +79,26 @@
+     struct NvRmMuxSwitchResult invalid = nvRmMuxSwitchResult(&dpy, MUX_STATE_UNKNOWN);
+     CHECK(invalid.submission == NV_RM_MUX_NOT_SUBMITTED && invalid.status == NV_ERR_INVALID_ARGUMENT);
+     CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
++    dpy.internal = TRUE;
++    query_route = NV0073_CTRL_DFP_DISP_MUX_STATE_INTEGRATED_GPU;
++    CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
++    CHECK(queries == 1 && pulses == 0 && timers == 0);
++    query_route = NV0073_CTRL_DFP_DISP_MUX_STATE_DISCRETE_GPU;
++    query_status = NV_ERR_TIMEOUT;
++    CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
++    CHECK(queries == 2 && pulses == 0 && timers == 0);
++    query_status = NV_OK;
++    query_route = NV0073_CTRL_DFP_DISP_MUX_STATE_INVALID;
++    CHECK(!nvRmMuxEnableDiscreteLink(&dpy));
++    CHECK(queries == 3 && pulses == 0 && timers == 0);
++    query_route = NV0073_CTRL_DFP_DISP_MUX_STATE_DISCRETE_GPU;
++    order = 2;
++    CHECK(nvRmMuxEnableDiscreteLink(&dpy));
++    CHECK(queries == 4 && pulses == 1 && timers == 1);
++    calls = sleeps = pulses = timers = order = 0;
+     display.muxDisplays = nvNvU32ToDpyIdList(0);
+     struct NvRmMuxSwitchResult unsupported = nvRmMuxSwitchResult(&dpy, MUX_STATE_DISCRETE);
+     CHECK(unsupported.submission == NV_RM_MUX_NOT_SUBMITTED && unsupported.status == NV_ERR_NOT_SUPPORTED);
+     CHECK(calls == 0 && sleeps == 0 && pulses == 0 && timers == 0);
+-    puts("PASS: actual switch function suppresses AUX/link work on every RM failure, preserves success ordering and rejects invalid requests");
++    puts("PASS: separate submission and route-gated link work, legacy ordering, and unresolved failure classification");
+ }
+diff --git a/tests/mux-discovery/switch-failure.py b/tests/mux-discovery/switch-failure.py
+--- a/tests/mux-discovery/switch-failure.py
++++ b/tests/mux-discovery/switch-failure.py
+@@ -8,6 +8,9 @@
+ start = source.index('struct NvRmMuxSwitchResult nvRmMuxSwitchResult(')
+ end = source.index('\n/*!', start)
+ body = source[start:end]
++a = source.index('NvMuxState nvRmMuxState(')
++b = source.index('void nvRmRegisterBacklight(', a)
++body = 'NvMuxState nvRmMuxState(const NVDpyEvoRec *pDpyEvo);\n' + body + source[a:b]
+ harness = (root/'tests/mux-discovery/switch-failure.c').read_text()
+ header = (root/'src/nvidia-modeset/include/nvkms-rm.h').read_text()
+ types = header[header.index('enum NvRmMuxSubmission {'):header.index('struct NvRmMuxSwitchResult nvRmMuxSwitchResult(')]
+@@ -16,6 +19,8 @@
+ unguarded = body[:guard_start] + body[guard_end:]
+ misclassified = body.replace('.submission = NV_RM_MUX_UNRESOLVED', '.submission = NV_RM_MUX_NOT_SUBMITTED')
+ assert misclassified != body
++no_route_check = body.replace('nvRmMuxState(pDpyEvo) != MUX_STATE_DISCRETE', 'FALSE')
++assert no_route_check != body
+ flags = ['cc', '-std=gnu11', '-Wall', '-Wextra', '-Werror', '-O1', '-g',
+          '-fno-omit-frame-pointer', '-fsanitize=address,undefined',
+          '-fno-sanitize-recover=all', '-I'+str(root/'src/common/sdk/nvidia/inc'),
+@@ -23,7 +28,7 @@
+ with tempfile.TemporaryDirectory(prefix='mux-switch-failure-') as directory:
+     directory = Path(directory)
+     for name, implementation in [('actual', body), ('unguarded', unguarded),
+-                                 ('misclassified', misclassified)]:
++                                 ('misclassified', misclassified), ('no-route-check', no_route_check)]:
+         program, binary = directory/(name+'.c'), directory/name
+         program.write_text(harness.replace('/* IMPLEMENTATION */', types + implementation))
+         subprocess.run([*flags, str(program), '-o', str(binary)], check=True)

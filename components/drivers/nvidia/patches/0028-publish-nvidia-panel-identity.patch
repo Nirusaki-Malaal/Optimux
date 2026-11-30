@@ -1,0 +1,56 @@
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-drv.c b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-drv.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-drv.c
+@@ -2472,7 +2472,7 @@
+ }
+ 
+ static int nv_drm_read_pinned_route(struct nv_drm_handoff_pin *pin,
+-    struct drm_connector *panel, u32 display, bool *discrete)
++    struct drm_connector *panel, u32 display, struct drm_handoff_panel_state *out)
+ {
+     struct NvKmsKapiDisplayMuxInfo info;
+     int ret = nv_drm_check_pinned_panel(pin, panel, display);
+@@ -2486,12 +2486,13 @@
+     if (!info.initialized) {
+         return -ENODEV;
+     }
++    out->acpi_id = info.acpiId;
+     switch (info.state) {
+         case NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE:
+-            *discrete = true;
++            out->discrete = true;
+             return 0;
+         case NVKMS_KAPI_DISPLAY_MUX_STATE_INTEGRATED:
+-            *discrete = false;
++            out->discrete = false;
+             return 0;
+         default:
+             return -EAGAIN;
+@@ -2640,13 +2641,13 @@
+ }
+ 
+ static int nv_drm_registered_read_route(void *opaque, struct drm_connector *panel,
+-    u32 display, bool *discrete)
++    u32 display, struct drm_handoff_panel_state *out)
+ {
+     struct nv_drm_handoff_pin *pin = opaque;
+     int ret = nv_drm_mux_enter(pin, panel);
+ 
+     if (ret == 0) {
+-        ret = nv_drm_read_pinned_route(pin, panel, display, discrete);
++        ret = nv_drm_read_pinned_route(pin, panel, display, out);
+         mutex_unlock(&pin->nv_dev->lock);
+     }
+     return ret;
+@@ -2676,9 +2677,9 @@
+     if (nvKms->deviceIsRetiring(nv_dev->pDevice)) {
+         return -ESHUTDOWN;
+     }
+-    endpoint = drm_handoff_endpoint_register_mux(nv_dev->dev, &ops,
++    endpoint = drm_handoff_endpoint_register_panel(nv_dev->dev, &ops,
+                                                  nv_drm_registered_commit,
+-                                                 nv_drm_registered_switch,
++                                                 nv_drm_registered_switch, NULL,
+                                                  nv_drm_registered_read_route);
+     if (IS_ERR(endpoint)) {
+         return PTR_ERR(endpoint);
