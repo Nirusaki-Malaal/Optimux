@@ -1,0 +1,16 @@
+[Unit]
+Description=Build matching Optimus components
+ConditionPathExists=/var/lib/optimus-control-updates/request.json
+
+[Service]
+Type=oneshot
+User=optimus-build
+Group=optimus-build
+StateDirectory=optimus-control-build
+ExecStart=/opt/optimus-control/current/libexec/update-queue worker
+Nice=10
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+TimeoutStartSec=1h

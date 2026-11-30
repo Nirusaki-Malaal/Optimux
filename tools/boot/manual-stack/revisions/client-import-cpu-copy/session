@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Start only the versioned manual-test compositor and matching GPU runtime."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import struct
+import sys
+
+ROOT = Path(__file__).resolve().parent
+
+def build_id(path):
+    data = path.read_bytes()
+    cursor = 0
+    while cursor + 12 <= len(data):
+        namesz, descsz, kind = struct.unpack_from('<III', data, cursor)
+        cursor += 12
+        name = data[cursor:cursor + namesz].rstrip(b'\0')
+        cursor += (namesz + 3) & ~3
+        value = data[cursor:cursor + descsz]
+        cursor += (descsz + 3) & ~3
+        if name == b'GNU' and kind == 3:
+            return value.hex()
+    raise RuntimeError('Missing ELF build ID: ' + str(path))
+
+def verify():
+    manifest = json.loads((ROOT / 'manifest.json').read_text())
+    stack = json.loads((ROOT / 'stack-manifest.json').read_text())
+    if os.uname().release != manifest['kernel']:
+        raise RuntimeError('Select the Optimus manual test kernel before using this session.')
+    if Path('/sys/module/nvidia/version').read_text().strip() != manifest['nvidia_version']:
+        raise RuntimeError('The loaded NVIDIA driver is not the matching test version.')
+    for name, record in {**stack['modules'], **manifest.get('kernel_modules', {})}.items():
+        path = Path('/sys/module') / name.replace('-', '_') / 'notes/.note.gnu.build-id'
+        if build_id(path) != record['elf_build_id']:
+            raise RuntimeError('Loaded module differs from the staged test build: ' + name)
+    if Path('/sys/module/nvidia_drm/parameters/vblank').read_text().strip() not in ('Y', '1'):
+        raise RuntimeError('The test requires nvidia_drm.vblank=1.')
+    if not Path('/dev/dmux-manual').exists():
+        raise RuntimeError('Manual coordinator is not loaded.')
+    with (ROOT / 'bin/niri').open('rb') as binary:
+        if hashlib.file_digest(binary, 'sha256').hexdigest() != manifest['niri_sha256']:
+            raise RuntimeError('Test compositor binary changed.')
+    return manifest
+
+def main():
+    verify()
+    library = ROOT / 'package-root/usr/lib'
+    os.environ['LD_LIBRARY_PATH'] = str(library) + (':' + os.environ['LD_LIBRARY_PATH'] if os.environ.get('LD_LIBRARY_PATH') else '')
+    os.environ['GBM_BACKENDS_PATH'] = str(ROOT / 'gbm')
+    os.environ['__EGL_VENDOR_LIBRARY_FILENAMES'] = str(ROOT / 'package-root/usr/share/glvnd/egl_vendor.d/10_nvidia.json') + ':/usr/share/glvnd/egl_vendor.d/50_mesa.json'
+    os.environ['XDG_CURRENT_DESKTOP'] = 'niri'
+    os.environ['XDG_SESSION_TYPE'] = 'wayland'
+    os.environ['OPTIMUS_MANUAL_RUNTIME'] = str(ROOT)
+    os.execv(ROOT / 'bin/niri', [str(ROOT / 'bin/niri'), '--session'])
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, RuntimeError, KeyError) as error:
+        print('Optimus manual session: ' + str(error), file=sys.stderr)
+        raise SystemExit(1)

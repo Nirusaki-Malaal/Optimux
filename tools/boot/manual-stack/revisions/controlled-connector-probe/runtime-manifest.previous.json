@@ -1,0 +1,21 @@
+{
+  "kernel": "7.3.4-optimus-manual",
+  "nvidia_version": "620.70.06",
+  "package_sha256": "069ed87a6b3548b2903765208e68290db0b2af04f81a256c63eb3f46d91ff04a",
+  "niri_sha256": "8ed2c1dda3ea2c826a8dccee6dfabd9d9657f9339e067993ba0649dbae79bb77",
+  "firmware": {
+    "gsp_ga10x.bin": "26a32926507e19e8c92911ed6a9b7981c9699c7a10bb78cc76b4f4abcbff84b6",
+    "gsp_tu10x.bin": "92af243e48c22325568ce24ef2edf5fa257b9bacc10a18fd38342cddeaf83fd8",
+    "ucodes_ga10x.bin": "b8f3d94d33cc284da4e0b758f069271818694b2ce8b50769d6a14b46df5d3cbf",
+    "ucodes_tu10x.bin": "db482009e834e26e901bfdf1f3428d1ab54b59b645ea9b987d0f6f14f4567a4f"
+  },
+  "system_graphics_libraries_replaced": false,
+  "runtime": "/mnt/files/optimus-research/boot-test/manual-stack/runtime",
+  "kernel_modules": {
+    "i915": {
+      "elf_build_id": "b884f9335a48d7dae917e54bcf3b401ef28187cf"
+    }
+  },
+  "candidate_revision": "fbdev-publication-and-visible-recovery",
+  "helper_sha256": "df912a671f79b3dbd240a49f2938979b1e8e82f0da7fda3c1728420c09f954de"
+}

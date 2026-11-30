@@ -1,0 +1,44 @@
+{
+  "kernel": "7.3.4-optimus-manual",
+  "kernel_sha256": "f96b2fa811ee88cc405203e077434f49a173c8a55da6ac443ed45bf8dfd22eac",
+  "config_sha256": "76db55731cddbdf18d531a4a4f332aa42c1059b96bd8e854ba7fe72f80e3c19c",
+  "module_root": "/mnt/files/optimus-research/boot-test/manual-stack/module-root",
+  "modules": {
+    "nvidia": {
+      "sha256": "9e1b5c43ae456ec51ccc4d4cb1efb27081de493f11a445f1c363635e92b04841",
+      "elf_build_id": "ee7fcdeba657dd5bb6bfeea8b81225f3cfb70366",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/nvidia.ko"
+    },
+    "nvidia-modeset": {
+      "sha256": "8abbecbacb94187043e88a4ab7441c450e99d10627b0108d7568ddeaad1af8da",
+      "elf_build_id": "1a7860a1e2881f8b579ec9c43beb5bab2194291b",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/nvidia-modeset.ko"
+    },
+    "nvidia-drm": {
+      "sha256": "c80fdf92826b0a7f3af7f94a0ca7abd8caaf8835349b132b76441fa524a9bc67",
+      "elf_build_id": "851a29cec4c58bb51110f40833e31685a297e4aa",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/nvidia-drm.ko"
+    },
+    "nvidia-uvm": {
+      "sha256": "5d5f5b232e41593ec04f8cbbde7ee04c37f4f3919574a528b6b00dda75b96a5b",
+      "elf_build_id": "02b20a29ab0f0e5d497087fb3e90869f5f9e972a",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/nvidia-uvm.ko"
+    },
+    "drm_handoff": {
+      "sha256": "67897aa661911f2ac61ac6d60701a638be9d6f88fc8a2a9a491c1dff90767440",
+      "elf_build_id": "49632ec36e911a6cb2b5a5a60d19c1466c5af15f",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/drm_handoff.ko"
+    },
+    "drm_handoff_control": {
+      "sha256": "fd7866adbaeec1597d7d3783bf3938e4ed2056d09b4fc64263e92d8f0fa00b91",
+      "elf_build_id": "eb50a1ba624632ff49edd0f8b4ea3decaf02bd75",
+      "path": "/mnt/files/optimus-research/boot-test/manual-stack/module-root/lib/modules/7.3.4-optimus-manual/updates/optimus-manual/drm_handoff_control.ko"
+    }
+  },
+  "installed": false,
+  "physical_handoffs": 0,
+  "requires_nvidia_vblank": true,
+  "candidate_revision": "bounded-scanout-read",
+  "fbdev_disabled": true,
+  "requires_visible_recovery": true
+}
