@@ -1,0 +1,71 @@
+--- a/include/drm/display/drm_dp_helper.h
++++ b/include/drm/display/drm_dp_helper.h
+@@ -557,6 +557,7 @@
+ int drm_dp_dpcd_probe(struct drm_dp_aux *aux, unsigned int offset);
+ int drm_dp_aux_handoff_hold(struct drm_connector *panel, const void *owner);
+ int drm_dp_aux_handoff_release(struct drm_connector *panel, const void *owner);
++int drm_dp_aux_handoff_try_release(struct drm_connector *panel, const void *owner);
+ void drm_dp_dpcd_set_powered(struct drm_dp_aux *aux, bool powered);
+ void drm_dp_dpcd_set_probe(struct drm_dp_aux *aux, bool enable);
+ ssize_t drm_dp_dpcd_read(struct drm_dp_aux *aux, unsigned int offset,
+--- a/drivers/gpu/drm/display/drm_dp_helper.c
++++ b/drivers/gpu/drm/display/drm_dp_helper.c
+@@ -2300,22 +2300,20 @@
+ }
+ EXPORT_SYMBOL_GPL(drm_dp_aux_handoff_hold);
+ 
+-/**
+- * drm_dp_aux_handoff_release() - reopen local AUX for this reservation
+- * @panel: the same live, registered eDP connector
+- * @owner: the same live reservation supplied to drm_dp_aux_handoff_hold()
+- *
+- * Caller holds no modeset or authority locks. Release leaves the endpoint
+- * power state intact, including changes made while the bus was held.
+- */
+-int drm_dp_aux_handoff_release(struct drm_connector *panel, const void *owner)
++static int drm_dp_aux_release_owner(struct drm_connector *panel, const void *owner,
++				    bool nonblock)
+ {
+ 	struct drm_dp_aux *aux = drm_dp_handoff_panel_aux(panel);
+ 	int ret = 0;
+ 
+ 	if (!aux || !owner)
+ 		return -EINVAL;
+-	mutex_lock(&aux->hw_mutex);
++	if (nonblock) {
++		if (!mutex_trylock(&aux->hw_mutex))
++			return -EAGAIN;
++	} else {
++		mutex_lock(&aux->hw_mutex);
++	}
+ 	if (aux->handoff_owner != owner)
+ 		ret = -ESTALE;
+ 	else
+@@ -2323,7 +2321,27 @@
+ 	mutex_unlock(&aux->hw_mutex);
+ 	return ret;
+ }
++
++/**
++ * drm_dp_aux_handoff_release() - reopen local AUX for this reservation
++ * @panel: the same live, registered eDP connector
++ * @owner: the same live reservation supplied to drm_dp_aux_handoff_hold()
++ *
++ * Caller holds no modeset or authority locks. Release leaves the endpoint
++ * power state intact, including changes made while the bus was held.
++ */
++int drm_dp_aux_handoff_release(struct drm_connector *panel, const void *owner)
++{
++	return drm_dp_aux_release_owner(panel, owner, false);
++}
+ EXPORT_SYMBOL_GPL(drm_dp_aux_handoff_release);
++
++/* Nonblocking variant for a provider holding route and authority locks. */
++int drm_dp_aux_handoff_try_release(struct drm_connector *panel, const void *owner)
++{
++	return drm_dp_aux_release_owner(panel, owner, true);
++}
++EXPORT_SYMBOL_GPL(drm_dp_aux_handoff_try_release);
+ 
+ static int drm_dp_aux_get_crc(struct drm_dp_aux *aux, u8 *crc)
+ {

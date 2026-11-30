@@ -1,0 +1,185 @@
+--- a/drivers/gpu/drm/i915/display/intel_psr.c
++++ b/drivers/gpu/drm/i915/display/intel_psr.c
+@@ -2212,6 +2212,7 @@
+ 		intel_snps_phy_update_psr_power_state(&dig_port->base, true);
+ 
+ 	intel_psr_enable_source(intel_dp, crtc_state);
++	intel_dp->psr.handoff_exit_status = 0;
+ 	intel_dp->psr.enabled = true;
+ 	intel_dp->psr.pause_counter = 0;
+ 
+@@ -2294,7 +2295,7 @@
+ 	return in_deep_sleep;
+ }
+ 
+-static void intel_psr_wait_exit_locked(struct intel_dp *intel_dp)
++static int intel_psr_wait_exit_locked(struct intel_dp *intel_dp)
+ {
+ 	struct intel_display *display = to_intel_display(intel_dp);
+ 	enum transcoder cpu_transcoder = intel_dp->psr.transcoder;
+@@ -2312,14 +2313,19 @@
+ 
+ 	/* Wait till PSR is idle */
+ 	if (intel_de_wait_for_clear_ms(display, psr_status,
+-				       psr_status_mask, 2000))
++				       psr_status_mask, 2000)) {
+ 		drm_err(display->drm, "Timed out waiting PSR idle state\n");
++		return -ETIMEDOUT;
++	}
++	return 0;
+ }
+ 
+ static void intel_psr_disable_locked(struct intel_dp *intel_dp)
+ {
+ 	struct intel_display *display = to_intel_display(intel_dp);
+ 	enum transcoder cpu_transcoder = intel_dp->psr.transcoder;
++
++	int status, ret;
+ 
+ 	lockdep_assert_held(&intel_dp->psr.lock);
+ 
+@@ -2333,7 +2339,7 @@
+ 			    intel_dp->psr.sel_update_enabled ? "2" : "1");
+ 
+ 	intel_psr_exit(intel_dp);
+-	intel_psr_wait_exit_locked(intel_dp);
++	status = intel_psr_wait_exit_locked(intel_dp);
+ 
+ 	/*
+ 	 * Wa_16013835468
+@@ -2367,11 +2373,18 @@
+ 
+ 	/* Disable PSR on Sink */
+ 	if (!intel_dp->psr.panel_replay_enabled) {
+-		drm_dp_dpcd_writeb(&intel_dp->aux, DP_PSR_EN_CFG, 0);
+-
+-		if (intel_dp->psr.sel_update_enabled)
+-			drm_dp_dpcd_writeb(&intel_dp->aux,
+-					   DP_RECEIVER_ALPM_CONFIG, 0);
++		ret = drm_dp_dpcd_write_byte(&intel_dp->aux, DP_PSR_EN_CFG, 0);
++		if (!status)
++			status = ret;
++
++		if (intel_dp->psr.sel_update_enabled) {
++			ret = drm_dp_dpcd_write_byte(&intel_dp->aux, DP_RECEIVER_ALPM_CONFIG, 0);
++			if (!status)
++				status = ret;
++		}
++	} else if (!status) {
++		/* Panel Replay has a separate sink shutdown sequence. */
++		status = -EOPNOTSUPP;
+ 	}
+ 
+ 	/* Wa_16025596647 */
+@@ -2380,6 +2393,7 @@
+ 	    !intel_dp->psr.panel_replay_enabled)
+ 		intel_dmc_block_pkgc(display, intel_dp->psr.pipe, false);
+ 
++	intel_dp->psr.handoff_exit_status = status ? status : 1;
+ 	intel_dp->psr.enabled = false;
+ 	intel_dp->psr.panel_replay_enabled = false;
+ 	intel_dp->psr.sel_update_enabled = false;
+@@ -2399,27 +2413,37 @@
+  *
+  * This function needs to be called before disabling pipe.
+  */
+-void intel_psr_disable(struct intel_dp *intel_dp,
++int intel_psr_disable(struct intel_dp *intel_dp,
+ 		       const struct intel_crtc_state *old_crtc_state)
+ {
+ 	struct intel_display *display = to_intel_display(intel_dp);
+ 
+-	if (!old_crtc_state->has_psr)
+-		return;
++	int status;
++
++	if (!old_crtc_state->has_psr) {
++		if (!intel_dp->psr.source_support && !intel_dp->psr.source_panel_replay_support)
++			return 0;
++		mutex_lock(&intel_dp->psr.lock);
++		status = intel_dp->psr.enabled ? -EBUSY : min(intel_dp->psr.handoff_exit_status, 0);
++		mutex_unlock(&intel_dp->psr.lock);
++		return status;
++	}
+ 
+ 	if (drm_WARN_ON(display->drm, !CAN_PSR(intel_dp) &&
+ 			!CAN_PANEL_REPLAY(intel_dp)))
+-		return;
++		return -EIO;
+ 
+ 	mutex_lock(&intel_dp->psr.lock);
+ 
+ 	intel_psr_disable_locked(intel_dp);
+ 
++	status = intel_dp->psr.handoff_exit_status;
+ 	intel_dp->psr.link_ok = false;
+ 
+ 	mutex_unlock(&intel_dp->psr.lock);
+ 	cancel_work_sync(&intel_dp->psr.work);
+ 	cancel_delayed_work_sync(&intel_dp->psr.dc3co_work);
++	return status == 1 ? 0 : (status ?: -ENODATA);
+ }
+ 
+ /**
+--- a/drivers/gpu/drm/i915/display/intel_psr.h
++++ b/drivers/gpu/drm/i915/display/intel_psr.h
+@@ -34,7 +34,7 @@
+ 				struct intel_crtc *crtc);
+ void intel_psr_post_plane_update(struct intel_atomic_state *state,
+ 				 struct intel_crtc *crtc);
+-void intel_psr_disable(struct intel_dp *intel_dp,
++int intel_psr_disable(struct intel_dp *intel_dp,
+ 		       const struct intel_crtc_state *old_crtc_state);
+ int intel_psr_debug_set(struct intel_dp *intel_dp, u64 value);
+ void intel_psr_invalidate(struct intel_display *display,
+--- a/drivers/gpu/drm/i915/display/intel_display_types.h
++++ b/drivers/gpu/drm/i915/display/intel_display_types.h
+@@ -1754,6 +1754,8 @@
+ };
+ 
+ struct intel_psr {
++	/* Protected by lock. Zero until an enabled cycle has exited. */
++	int handoff_exit_status;
+ 	/* Mutex for PSR state of the transcoder */
+ 	struct mutex lock;
+ 
+--- a/drivers/gpu/drm/i915/display/intel_ddi.c
++++ b/drivers/gpu/drm/i915/display/intel_ddi.c
+@@ -3585,10 +3585,19 @@
+ 	struct intel_connector *connector =
+ 		to_intel_connector(old_conn_state->connector);
+ 
++	int psr_status;
++
+ 	intel_dp->link.active = false;
+ 
+ 	intel_panel_unprepare(old_conn_state);
+-	intel_psr_disable(intel_dp, old_crtc_state);
++	psr_status = intel_psr_disable(intel_dp, old_crtc_state);
++	if (old_conn_state->connector->connector_type == DRM_MODE_CONNECTOR_eDP) {
++		struct drm_crtc_state *next = drm_atomic_get_new_crtc_state(&state->base,
++									 old_conn_state->crtc);
++
++		if (next && !next->enable && next->commit)
++			next->commit->handoff_psr_exit = psr_status ? psr_status : 1;
++	}
+ 	intel_alpm_disable(intel_dp);
+ 	intel_edp_backlight_off(old_conn_state);
+ 	/* Disable the decompression in DP Sink */
+--- a/include/drm/drm_atomic.h
++++ b/include/drm/drm_atomic.h
+@@ -131,6 +131,14 @@
+ 	 * completion of this stage.
+ 	 */
+ 	struct completion cleanup_done;
++
++	/**
++	 * @handoff_psr_exit: eDP source shutdown result from the i915 DDI
++	 * disable of this CRTC. Zero means unreported, one means checked,
++	 * and a negative errno records a failed or unsupported exit.
++	 * Read after this commit's cleanup_done.
++	 */
++	int handoff_psr_exit;
+ 
+ 	/**
+ 	 * @commit_entry:

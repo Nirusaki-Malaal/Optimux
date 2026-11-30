@@ -1,0 +1,65 @@
+--- a/drivers/gpu/drm/drm_display_handoff.c
++++ b/drivers/gpu/drm/drm_display_handoff.c
+@@ -9,6 +9,7 @@
+ #include <drm/drm_display_handoff.h>
+ #include <drm/drm_drv.h>
+ #include <drm/drm_framebuffer.h>
++#include <drm/drm_file.h>
+ 
+ struct drm_handoff_endpoint {
+ 	struct kref ref;
+@@ -313,3 +314,39 @@
+ 	return ep->run_phase(pin, panel, display, discrete, post, rm_status);
+ }
+ EXPORT_SYMBOL_GPL(drm_handoff_endpoint_run_phase);
++
++/* Match an existing publication's fops before reading file-private DRM
++ * data. This prevents arbitrary descriptors from supplying a fake drm_file.
++ */
++struct drm_handoff_endpoint *drm_handoff_endpoint_from_file(struct file *file,
++	struct drm_device **device)
++{
++	struct drm_handoff_endpoint *ep, *result = ERR_PTR(-ENODEV);
++	struct drm_file *priv;
++
++	if (!file || !device)
++		return ERR_PTR(-EINVAL);
++	*device = NULL;
++	mutex_lock(&handoff_endpoints_lock);
++	list_for_each_entry(ep, &handoff_endpoints, link) {
++		if (file->f_op != ep->dev->driver->fops)
++			continue;
++		priv = file->private_data;
++		if (!priv || priv->filp != file || !priv->minor ||
++		    priv->minor->dev != ep->dev)
++			continue;
++		if (!drm_is_primary_client(priv)) {
++			result = ERR_PTR(-EACCES);
++			break;
++		}
++		if (!try_module_get(ep->ops.owner))
++			break;
++		kref_get(&ep->ref);
++		result = ep;
++		*device = ep->dev;
++		break;
++	}
++	mutex_unlock(&handoff_endpoints_lock);
++	return result;
++}
++EXPORT_SYMBOL_GPL(drm_handoff_endpoint_from_file);
+--- a/include/drm/drm_display_handoff.h
++++ b/include/drm/drm_display_handoff.h
+@@ -106,6 +106,12 @@
+  * endpoint never becomes available when the same device is registered again.
+  */
+ struct drm_handoff_endpoint *drm_handoff_endpoint_lookup(struct drm_device *dev);
++/* Caller holds a file reference. Success owns an endpoint/module ref and
++ * returns its borrowed DRM device. Device is valid until endpoint_put.
++ * Master authority still requires dmux_drm_owner_create and per-step checks.
++ */
++struct drm_handoff_endpoint *drm_handoff_endpoint_from_file(struct file *,
++	struct drm_device **device);
+ void drm_handoff_endpoint_put(struct drm_handoff_endpoint *endpoint);
+ bool drm_handoff_endpoint_available(struct drm_handoff_endpoint *endpoint);
+ int drm_handoff_endpoint_pin(struct drm_handoff_endpoint *endpoint,

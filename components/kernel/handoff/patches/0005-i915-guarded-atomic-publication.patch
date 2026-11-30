@@ -1,0 +1,131 @@
+diff --git a/drivers/gpu/drm/i915/display/intel_display.c b/drivers/gpu/drm/i915/display/intel_display.c
+--- a/drivers/gpu/drm/i915/display/intel_display.c
++++ b/drivers/gpu/drm/i915/display/intel_display.c
+@@ -7765,11 +7765,52 @@
+ 	return 0;
+ }
+ 
+-static int intel_atomic_swap_state(struct intel_atomic_state *state)
++static bool intel_atomic_predecessors_done(struct drm_atomic_commit *state)
++{
++	struct drm_connector *connector;
++	struct drm_connector_state *old_conn_state;
++	struct drm_crtc *crtc;
++	struct drm_crtc_state *old_crtc_state;
++	struct drm_plane *plane;
++	struct drm_plane_state *old_plane_state;
++	int i;
++
++	for_each_old_crtc_in_state(state, crtc, old_crtc_state, i) {
++		drm_modeset_lock_assert_held(&crtc->mutex);
++		if (old_crtc_state->commit && !completion_done(&old_crtc_state->commit->hw_done))
++			return false;
++	}
++	for_each_old_connector_in_state(state, connector, old_conn_state, i)
++		if (old_conn_state->commit && !completion_done(&old_conn_state->commit->hw_done))
++			return false;
++	for_each_old_plane_in_state(state, plane, old_plane_state, i) {
++		drm_modeset_lock_assert_held(&plane->mutex);
++		if (old_plane_state->commit && !completion_done(&old_plane_state->commit->hw_done))
++			return false;
++	}
++	return true;
++}
++
++static int intel_atomic_swap_state(struct intel_atomic_state *state,
++				   const struct intel_atomic_admission *admission)
+ {
+ 	int ret;
+ 
+-	ret = drm_atomic_helper_swap_state(&state->base, true);
++	if (admission) {
++		/* The ordinary helper stalls for these three dependencies.
++		 * The modeset locks stabilize the old states. Refuse unresolved
++		 * predecessors rather than waiting under paired master locks.
++		 */
++		if (!intel_atomic_predecessors_done(&state->base))
++			return -EBUSY;
++		ret = admission->enter(admission->data);
++		if (ret)
++			return ret;
++		ret = drm_atomic_helper_swap_state(&state->base, false);
++		admission->leave(admission->data);
++	} else {
++		ret = drm_atomic_helper_swap_state(&state->base, true);
++	}
+ 	if (ret)
+ 		return ret;
+ 
+@@ -7782,8 +7823,9 @@
+ 	return 0;
+ }
+ 
+-int intel_atomic_commit(struct drm_device *dev, struct drm_atomic_commit *_state,
+-			bool nonblock)
++static int intel_atomic_commit_impl(struct drm_device *dev,
++				    struct drm_atomic_commit *_state, bool nonblock,
++				    const struct intel_atomic_admission *admission)
+ {
+ 	struct intel_display *display = to_intel_display(dev);
+ 	struct intel_atomic_state *state = to_intel_atomic_state(_state);
+@@ -7828,7 +7870,7 @@
+ 
+ 	ret = intel_atomic_setup_commit(state, nonblock);
+ 	if (!ret)
+-		ret = intel_atomic_swap_state(state);
++		ret = intel_atomic_swap_state(state, admission);
+ 
+ 	if (ret) {
+ 		drm_atomic_helper_unprepare_planes(dev, &state->base);
+@@ -7850,6 +7892,28 @@
+ 	}
+ 
+ 	return 0;
++}
++
++int intel_atomic_commit(struct drm_device *dev, struct drm_atomic_commit *state,
++			bool nonblock)
++{
++	return intel_atomic_commit_impl(dev, state, nonblock, NULL);
++}
++
++int intel_atomic_commit_guarded(struct drm_device *dev,
++			       struct drm_atomic_commit *state,
++			       const struct intel_atomic_admission *admission)
++{
++	int ret;
++
++	if (!dev || !state || state->dev != dev || !state->acquire_ctx ||
++	    !admission || !admission->enter || !admission->leave)
++		return -EINVAL;
++
++	ret = drm_atomic_check_only(state);
++	if (ret)
++		return ret;
++	return intel_atomic_commit_impl(dev, state, true, admission);
+ }
+ 
+ static u32 intel_encoder_possible_clones(struct intel_encoder *encoder)
+diff --git a/drivers/gpu/drm/i915/display/intel_display.h b/drivers/gpu/drm/i915/display/intel_display.h
+--- a/drivers/gpu/drm/i915/display/intel_display.h
++++ b/drivers/gpu/drm/i915/display/intel_display.h
+@@ -496,6 +496,19 @@
+ void intel_panel_sanitize_ssc(struct intel_display *display);
+ enum drm_mode_status intel_mode_valid(struct drm_device *dev,
+ 				      const struct drm_display_mode *mode);
++/* Paired provider admission for the nonblocking state publication only.
++ * enter must try-lock and revalidate both authorities without waiting.
++ * The caller already owns the atomic modeset locks and endpoint pins.
++ */
++struct intel_atomic_admission {
++	int (*enter)(void *data);
++	void (*leave)(void *data);
++	void *data;
++};
++
++int intel_atomic_commit_guarded(struct drm_device *dev,
++			       struct drm_atomic_commit *state,
++			       const struct intel_atomic_admission *admission);
+ int intel_atomic_commit(struct drm_device *dev, struct drm_atomic_commit *_state,
+ 			bool nonblock);
+ 
