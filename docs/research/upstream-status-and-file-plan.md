@@ -100,8 +100,8 @@ Missing capability, unbounded/non-recoverable firmware calls, or failure to esta
 
 For full test requirements see [test-and-error-handling-spec.md](./test-and-error-handling-spec.md); local implementation results are tracked separately from those 44 system-level cases.
 
-Executed first-slice checks and raw evidence are recorded in [validation/README.md](./validation/README.md).
+Executed first-slice checks and raw evidence are recorded in the original workspace validation records.
 
-The local review series and its application verification are in [patches/README.md](./patches/README.md). The source-linked [driver contract draft](./driver-handoff-contract-rfc.md) identifies the actual NVIDIA entry points and unresolved paired-driver requirements.
+The local review series and its application verification are in [niri patch series](../../history/compositors/niri/README.md). The source-linked [driver contract draft](./driver-handoff-contract-rfc.md) identifies the actual NVIDIA entry points and unresolved paired-driver requirements.
 
-A subsequent driver slice is now implemented in an isolated NVIDIA source copy: read-only initialized-MUX/route KAPI query, a nonfatal DRM encoder diagnostic, ABI mismatch protection and a display-ID shift fix. Five modules build against the current kernel; no patched module is installed or loaded. See [patches-nvidia/README.md](./patches-nvidia/README.md). Offline [ACPI findings](./platform-acpi-findings.md) identify a panel-ID mismatch and an EDID selection gap that must be addressed before physical handoff work.
+A subsequent driver slice is now implemented in an isolated NVIDIA source copy: read-only initialized-MUX/route KAPI query, a nonfatal DRM encoder diagnostic, ABI mismatch protection and a display-ID shift fix. Five modules build against the current kernel; no patched module is installed or loaded. See [NVIDIA patch series](../../components/drivers/nvidia/patches/README.md). Offline [ACPI findings](./platform-acpi-findings.md) identify a panel-ID mismatch and an EDID selection gap that must be addressed before physical handoff work.
