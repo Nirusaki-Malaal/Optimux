@@ -3920,6 +3920,37 @@ done:
     return status;
 }
 
+/* A null surface cannot carry a completion notifier. Query the active
+ * primary channel through NVKMS instead; stopped/timed-out channels remain
+ * pending and are never accepted as a completed detach.
+ */
+static NvBool GetFlipPendingStatus(
+    const struct NvKmsKapiDevice *device, const NvU32 head,
+    const NvU32 layer, NvBool *pending)
+{
+    struct NvKmsIdleBaseChannelParams params = { };
+
+    if (pending == NULL) {
+        return NV_FALSE;
+    }
+    *pending = NV_TRUE;
+    if (device == NULL || head >= device->numHeads ||
+        head >= ARRAY_LEN(params.request.subDevicesPerHead) ||
+        layer != NVKMS_KAPI_LAYER_PRIMARY_IDX) {
+        return NV_FALSE;
+    }
+    params.request.deviceHandle = device->hKmsDevice;
+    /* KAPI modesets address display/subdevice zero. */
+    params.request.subDevicesPerHead[head] = 1;
+    if (!nvkms_ioctl_from_kapi(device->pKmsOpen,
+                              NVKMS_IOCTL_IDLE_BASE_CHANNEL,
+                              &params, sizeof(params))) {
+        return NV_FALSE;
+    }
+    *pending = (params.reply.stopSubDevicesPerHead[head] & 1) != 0;
+    return NV_TRUE;
+}
+
 static NvBool ApplyModeSetConfig(
     struct NvKmsKapiDevice *device,
     const struct NvKmsKapiRequestedModeSetConfig *requestedConfig,
@@ -4355,6 +4386,7 @@ NvBool nvKmsKapiGetFunctionsTableInternal
     funcsTable->validateDisplayMode = ValidateDisplayMode;
 
     funcsTable->applyModeSetConfig   = ApplyModeSetConfig;
+    funcsTable->getFlipPendingStatus = GetFlipPendingStatus;
 
     funcsTable->allocateChannelEvent = nvKmsKapiAllocateChannelEvent;
     funcsTable->freeChannelEvent = nvKmsKapiFreeChannelEvent;

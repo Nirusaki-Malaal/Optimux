@@ -252,12 +252,13 @@
     {
       "source": "kernel-handoff/core/dmux_drm.c",
       "destination": "components/kernel/handoff/core/dmux_drm.c",
-      "sha256": "eaeda8963f8def3299dc297bf9223d2a0af063b987387d2b005694e942213f85"
+      "sha256": "54711b39fffe4fdcb026256af90737f9963732d0b9fe7e1a77da812093263205",
+      "original_import_sha256": "eaeda8963f8def3299dc297bf9223d2a0af063b987387d2b005694e942213f85"
     },
     {
       "source": "kernel-handoff/core/dmux_drm.h",
       "destination": "components/kernel/handoff/core/dmux_drm.h",
-      "sha256": "b3ca54023681339ca8e963ad19ff58da451be3292e324e4ea26a33f595644652",
+      "sha256": "dc24231f304e4cde2412797b9087bc12b919d125eb6fb5a1790819807596cf02",
       "original_import_sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
     },
     {
@@ -304,7 +305,7 @@
     {
       "source": "kernel-handoff/core/dmux_phn16_provider.c",
       "destination": "components/kernel/handoff/core/dmux_phn16_provider.c",
-      "sha256": "7090a9c7f1dff0fdc4c292b7e3b40acdbc76b2effe530c385ad928c2326a84d5",
+      "sha256": "8c2e2fc22a204c3222034daadc067e50e5ab1bbbdcf0115c6d4c35c3860e9615",
       "original_import_sha256": "ce877b7e8afb87aeb224a394a002f015eee128a1d1ad3e834af188aa615a7514"
     },
     {
@@ -901,7 +902,8 @@
     {
       "source": "patches-nvidia/source-manifest.json",
       "destination": "components/drivers/nvidia/patches/source-manifest.json",
-      "sha256": "0e2fb715b5f3fad374b27863019e6a841648dddb2c441beb2d4cbd412d32819f"
+      "sha256": "962f48122adb72ab6c1add3f1bd1d350cfc2cec2086e1e7d0a15365e7c5b5dab",
+      "original_import_sha256": "0e2fb715b5f3fad374b27863019e6a841648dddb2c441beb2d4cbd412d32819f"
     },
     {
       "source": "patches-nvidia/vblank-clock-domain-candidate.patch",
@@ -1836,7 +1838,8 @@
     {
       "source": "nvidia-driver-work/src/nvidia-modeset/kapi/src/nvkms-kapi.c",
       "destination": "components/drivers/nvidia/overrides/src/nvidia-modeset/kapi/src/nvkms-kapi.c",
-      "sha256": "6229a7addee1f3ee291c7387c0ac049a6c57aaf5894d8f5edfcb514e1507b257"
+      "sha256": "f62930db765af174772e39023353a08993c823a4111fd0679a091ca56bee45a0",
+      "original_import_sha256": "6229a7addee1f3ee291c7387c0ac049a6c57aaf5894d8f5edfcb514e1507b257"
     },
     {
       "source": "nvidia-driver-work/src/nvidia-modeset/kapi/src/nvkms-kapi-mux.c",
@@ -2017,7 +2020,8 @@
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-drv.c",
       "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-drv.c",
-      "sha256": "b4c088e9c5626511ce5337108cc9fc7a681d636ee8223a1480d2f2e327e366fc"
+      "sha256": "c6cd7ef2aa4cca04863de6108be2774fc1869d15aea0b4e519fe253b278595e6",
+      "original_import_sha256": "b4c088e9c5626511ce5337108cc9fc7a681d636ee8223a1480d2f2e327e366fc"
     },
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-handoff.h",
@@ -2098,7 +2102,8 @@
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
       "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
-      "sha256": "2b28c29bd40dbf93e130d8f8399b062d4a4192379acb64580c9e71ce331f98dd"
+      "sha256": "834a803f9110529635e04192b38fe18ebe074572926d0f4c743ec6222e369888",
+      "original_import_sha256": "2b28c29bd40dbf93e130d8f8399b062d4a4192379acb64580c9e71ce331f98dd"
     },
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-modeset.h",
@@ -2348,6 +2353,17 @@
       "source": "policy/test_manual_busy.py",
       "destination": "components/policy/test_manual_busy.py",
       "sha256": "c65f6d1e4b4ccfa0dca9dcc92e58fc687459f0a18519b72300595237888ac916"
+    },
+    {
+      "source": "patches-nvidia/0036-drain-active-planes-before-source-head-shutdown.patch",
+      "destination": "components/drivers/nvidia/patches/0036-drain-active-planes-before-source-head-shutdown.patch",
+      "sha256": "9d8e610047c68fae290d7d9144cb69a39e4097559ff375aa3e8a6eec5f94774e",
+      "original_import_sha256": "574934f0509a5c3c244f31bd3a45266b46975c82f7529d039ce41ff3b6d49a8b"
+    },
+    {
+      "source": "patches-nvidia/0037-sync-existing-driver-documentation-cleanup.patch",
+      "destination": "components/drivers/nvidia/patches/0037-sync-existing-driver-documentation-cleanup.patch",
+      "sha256": "853e989cc1d8ac8dadca65a71c3c9a1edb74bb0bc361d21c27d4c4a085200b09"
     }
   ],
   "excluded": [

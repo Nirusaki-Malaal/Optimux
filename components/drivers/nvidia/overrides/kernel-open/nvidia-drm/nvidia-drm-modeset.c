@@ -962,6 +962,24 @@ static int nv_drm_atomic_commit_internal(struct drm_device *dev,
             nv_new_crtc_state->nv_flip = NULL;
         }
 
+        if (admission != NULL && crtc_state->active && crtc->state->active &&
+            crtc_state->plane_mask && !crtc->state->plane_mask) {
+            NvBool pending = NV_TRUE;
+
+            /* NVKMS forbids a notifier on a null surface. Admission accepts
+             * this path only for primary/cursor detach, so a successful base
+             * channel idle proves the one outstanding primary detach.
+             */
+            if (nvKms->getFlipPendingStatus == NULL ||
+                !nvKms->getFlipPendingStatus(nv_dev->pDevice, nv_crtc->head,
+                                             NVKMS_KAPI_LAYER_PRIMARY_IDX,
+                                             &pending) || pending) {
+                ret = -ETIMEDOUT;
+                goto done;
+            }
+            __nv_drm_handle_flip_event(nv_crtc);
+        }
+
         if (!nonblock) {
             /*
              * Here you aren't required to hold nv_drm_crtc::flip_list_lock
@@ -1063,7 +1081,8 @@ int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
     struct drm_plane_state *old_plane, *new_plane;
     struct drm_connector *connector;
     struct drm_connector_state *old_connector, *new_connector;
-    bool enabling = false, found_primary = false, found_panel = false;
+    bool enabling = false, draining = false;
+    bool found_primary = false, found_panel = false;
     int i;
 
     for_each_oldnew_crtc_in_state(state, crtc, old_state, new_state, i) {
@@ -1071,8 +1090,18 @@ int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
             return -EINVAL;
         }
         pipe = crtc;
-        enabling = new_state->active;
-        if (enabling) {
+        draining = old_state->active && new_state->active;
+        enabling = new_state->active && !draining;
+        if (draining) {
+            if (!old_state->enable || !new_state->enable || !crtc->primary ||
+                !old_state->mode_blob || new_state->mode_blob != old_state->mode_blob ||
+                new_state->mode_changed || new_state->active_changed ||
+                new_state->connectors_changed || new_state->plane_mask ||
+                new_state->connector_mask != old_state->connector_mask ||
+                !(old_state->plane_mask & drm_plane_mask(crtc->primary))) {
+                return -EINVAL;
+            }
+        } else if (enabling) {
             if (old_state->active || old_state->enable || old_state->plane_mask ||
                 old_state->connector_mask || !new_state->enable || !crtc->primary ||
                 !new_state->mode_blob ||
@@ -1094,8 +1123,22 @@ int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
                 return -EINVAL;
             }
             found_primary = true;
-        } else if (old_plane->crtc != pipe || new_plane->crtc || new_plane->fb) {
-            return -EINVAL;
+        } else {
+            if ((old_plane->crtc && old_plane->crtc != pipe) ||
+                new_plane->crtc || new_plane->fb) {
+                return -EINVAL;
+            }
+            if (draining && old_plane->fb &&
+                plane->type != DRM_PLANE_TYPE_PRIMARY &&
+                plane->type != DRM_PLANE_TYPE_CURSOR) {
+                return -EOPNOTSUPP;
+            }
+            if (draining && plane == pipe->primary) {
+                if (old_plane->crtc != pipe || !reserved || old_plane->fb != reserved) {
+                    return -EINVAL;
+                }
+                found_primary = true;
+            }
         }
     }
     for_each_oldnew_connector_in_state(state, connector, old_connector,
@@ -1103,8 +1146,9 @@ int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
         if (connector->connector_type != DRM_MODE_CONNECTOR_eDP) {
             return -EINVAL;
         }
-        if (enabling) {
-            if (found_panel || old_connector->crtc || new_connector->crtc != pipe ||
+        if (enabling || draining) {
+            if (found_panel || new_connector->crtc != pipe ||
+                (draining ? old_connector->crtc != pipe : old_connector->crtc != NULL) ||
                 drm_atomic_get_new_crtc_state(state, pipe)->connector_mask !=
                     drm_connector_mask(connector)) {
                 return -EINVAL;
@@ -1114,7 +1158,7 @@ int nv_drm_handoff_check_scanout(nv_drm_atomic_state_base_t *state,
             return -EINVAL;
         }
     }
-    return enabling && !(found_panel && found_primary) ? -EINVAL : 0;
+    return (enabling || draining) && !(found_panel && found_primary) ? -EINVAL : 0;
 }
 
 int nv_drm_atomic_commit_guarded(struct drm_device *dev,

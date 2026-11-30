@@ -1,0 +1,211 @@
+diff --git a/tests/display-mux/README.md b/tests/display-mux/README.md
+--- a/tests/display-mux/README.md
++++ b/tests/display-mux/README.md
+@@ -1,11 +1,13 @@
+-# Read-only display MUX query tests
++# Read-only MUX query tests
+ 
+-`python tests/display-mux/run.py --negative-controls` builds the actual query and ABI guard against this source tree's real headers, using AddressSanitizer and UBSan. The only mocked boundary is the NVKMS ioctl transport. No device is opened and no kernel code is loaded.
++Run `python3 tests/display-mux/run.py --negative-controls` in the prepared NVIDIA
++tree. Generated driver headers and a C compiler with ASan/UBSan are required.
+ 
+-The transport double rejects any command other than QUERY_DISP and GET_MUX_STATE. Tests cover null/invalid inputs, missing device state, multi-bit and nonexistent display handles, discovery failure, uninitialized MUX, failed/unknown route observations, and all 32 display bits in both physical-route states. ABI tests use allocations smaller than the new function table to detect writes beyond the existing version pointer before mismatch rejection.
++The runner builds the actual query and ABI guard against driver headers. A
++simulated ioctl transport accepts only `QUERY_DISP` and `GET_MUX_STATE`. Cases
++cover invalid inputs, discovery failures, unknown routes, all 32 display bits
++and writes beyond older function tables. Five negative controls must fail.
+ 
+-Five generated negative controls must fail with the relevant assertion or UBSan diagnostic: treating uninitialized displays as supported, accepting a multi-display handle, inventing a route for unknown state, restoring the signed high-bit shift, and accepting a stock ABI.
+-
+-These are host unit/fault tests of real implementation code. They do not test firmware, actual NVKMS locking, suspend/removal races, physical MUX transitions or kernel-panic recovery.
+-
+-The script uses a dry-run of the existing NVIDIA makefile to obtain include paths and defines; generated NVIDIA headers must be available. It writes only its own `tests/display-mux/build` directory and temporary mutation directories.
++The makefile is dry-run to obtain build flags. Outputs stay in the test build
++directory and temporary mutation directories. No device is opened or module
++loaded. Firmware, locking, suspend and physical switching need separate tests.
+diff --git a/DISPLAY-MUX-RFC.md b/DISPLAY-MUX-RFC.md
+--- a/DISPLAY-MUX-RFC.md
++++ b/DISPLAY-MUX-RFC.md
+@@ -1,37 +1,16 @@
+-# Local read-only display MUX discovery RFC
++# Display MUX interface
+ 
+-Baseline: NVIDIA open GPU kernel modules 620.70.06. All nine modified existing source files were compared with the official tag and matched byte for byte before patching; see `../validation/nvidia-source-baseline.json`.
++The private driver interface exposes panel identity, route reads and guarded
++PRE/SWITCH/POST submission. The paired coordinator owns transaction ordering and
++resource retention across source disable, firmware phases and destination enable.
+ 
+-This source copy is isolated from `/usr/src/nvidia-620.70.06`. It adds an internal KAPI query and a DRM encoder-creation diagnostic, not physical switching, a coordinated DRM UAPI, or automatic policy.
++The display/ACPI mapping must come from firmware observations. Ambiguous mappings,
++unsupported subdevices and failed discovery remain unavailable.
+ 
+-## Behavior
++Submission reports distinguish rejection before hardware work, accepted work and
++an uncertain outcome. An uncertain operation is not retried as a new request.
++Route readback and presentation acceptance complete the handoff protocol.
+ 
+-`getDisplayMuxInfo(device, display, info)` asks existing NVKMS QUERY_DISP for its initialized dynamic-MUX set. It rejects invalid/multi-bit/absent display handles, and never infers capability from connector presence. Once initialized capability is known, GET_MUX_STATE observes the route. A failed/unrecognized route query remains UNKNOWN. A failed capability query returns false with reset output fields; a valid display outside the initialized set returns true with initialized=false. Callers must retain the live device.
+-
+-The implementation uses the existing PM-lock try-query entry point. This avoids waiting to acquire that read lock, but does not guarantee a bounded firmware operation or an atomic multi-query topology snapshot. There are no PRE, SWITCH, POST, link-training or modeset calls in the query implementation.
+-
+-At encoder creation, nvidia-drm logs initialized capability and its route observation. Discovery failure is nonfatal and only diagnostic. This observation is not a logical panel-group identity or authorization to actuate a switch. There is no userspace switching entry point.
+-
+-## ABI and boundary safety
+-
+-The KAPI function table is extended, so both copies of its header and nvidia-drm's expected ABI are updated. The local `-display-mux-rfc1` ABI suffix rejects stock/patched mixing before table writes. The version gate also handles a null version pointer. Do not remove this guard while retaining a table-size change. An eventual upstream release would need its agreed ABI/version handling.
+-
+-The display-ID conversion helper uses an unsigned shift so display bit 31 is defined. Its mirrored header is updated too. Sanitizer tests cover every bit and verify that restoring the signed shift is detected.
+-
+-## Validation boundaries
+-
+-See the logs and `tests/display-mux/README.md`. Host fault tests, strict compilation of changed KAPI units, modeset-core linking and kernel-wrapper compilation have passed. The full five-module build also passed against 7.3.4-arch1-2; hashes and vermagic values are recorded in `../validation/nvidia-built-modules.json`. Objtool warnings appear in the full build log and have not been validated away by runtime testing. Whole-source warnings-as-errors encountered existing unused-but-set-variable errors in `src/common/modeset/timing/nvt_edidext_861.c`; changed KAPI units pass that setting.
+-
+-The live kernel was rechecked and is now 7.3.4-arch1-2, matching installed headers. That resolves the earlier mismatch. No patched module has been installed or loaded. Offline ACPI analysis subsequently found the laptop uses panel ID 0x8000A450, which differs from the existing hard-coded 0x8001A420 mapping; the legacy EDID selector also omits A450. See `../platform-acpi-findings.md`. A subsequent discovery slice now validates the native firmware-origin map and current _DOD before installing driver lookup state; it also preserves exact identity through EDID lookup. See the continuation section below. The physical panel remains on Intel.
+-
+-This patch supplies a discovery prerequisite. Paired Intel/NVIDIA quiescence, AUX/PSR/link ordering, transaction authority, resource lifetime, recovery and first-presentation confirmation remain required before any physical actuator can be connected. See `../driver-handoff-contract-rfc.md`.
+-
+-## Native mapping and exact-panel continuation
+-
+-A live privileged read-only RM query returned display 0x2000 -> ACPI 0x8000A450 with flags 0x80000001 (DOD origin). The eligible-display query remained denied, so physical capability is still unknown.
+-
+-Internal MUX initialization now queries the native map and current _DOD, validates target/source/uniqueness/index/subdevice relationships, and installs the verified DOD-origin mapping subset using the existing driver mapping control. It does not replace the old constants with new constants. Unsupported/ambiguous cases stop initialization. Multi-subdevice NVIDIA adapters are explicitly rejected by this slice.
+-
+-The OS EDID path now retains the supplied ACPI identity. Explicit-ID lookup never falls back to another panel. Calls without identity require a unique recognized LCD candidate; ACPI display-type classification supplements legacy identifiers. DDC and DOD object/length/type validation prevents partial or stale successful output, and failure allocations are freed. The ACPI-disabled stubs clear output lengths, but that kernel configuration has not been built or runtime tested.
+-
+-This changes discovery and existing driver initialization, beyond the earlier read-only query slice. No physical switch UAPI or PRE/SWITCH/POST path is added. Host tests use actual C implementation/function bodies with boundary doubles, not real ACPI/firmware execution. Full modules and an alternate local initramfs build successfully; the extracted image matches the four module hashes and KAPI tags. Hardware initialization observations are pending a user-authorized controlled test boot. No kernel-panic safety guarantee is claimed.
++The interface is version-matched across the NVIDIA modules. It is not a public
++userspace API or a stable module ABI. The source headers define the callback
++layout and lifetime rules.
+diff --git a/tests/acpi-ddc/README.md b/tests/acpi-ddc/README.md
+--- a/tests/acpi-ddc/README.md
++++ b/tests/acpi-ddc/README.md
+@@ -1,9 +1,12 @@
+ # ACPI EDID fault tests
+ 
+-Run `python tests/acpi-ddc/run.py --negative-controls` from the source root. The runner extracts the actual ACPI-enabled `nv_acpi_ddc_method` and `osCallACPI_DDC` function bodies and compiles them with a host ACPI/kernel boundary shim under ASan/UBSan. It does not maintain a second implementation of the algorithms.
++Run `python3 tests/acpi-ddc/run.py --negative-controls` in a prepared NVIDIA
++source tree containing these changes and tests.
+ 
+-The shim injects missing/duplicate/malformed device identities, enumeration failures and a non-progressing iterator, missing methods, failed/allocated ACPI replies, wrong object types, empty or malformed lengths and insufficient output capacity. Checks cover exact A450 selection despite an earlier A420 child, all legacy fallback IDs, unique ACPI LCD type fallback, no fallback for a missing explicit ID, complete allocation cleanup and unchanged guarded buffers on helper failure. The real OS bridge is checked for identity preservation and error propagation.
++The runner extracts `nv_acpi_ddc_method` and `osCallACPI_DDC`, then compiles them
++with ASan/UBSan and a simulated ACPI/kernel boundary. Cases cover device identity,
++enumeration failures, malformed replies, output capacity and allocation cleanup.
++Six generated negative controls check that broken variants fail.
+ 
+-Six generated negative controls must fail an assertion: discard identity, choose the first panel, accept malformed replies, retain stale output length, leak failed replies and ignore output capacity. Production files are not mutated.
+-
+-This is host fault testing of actual function bodies with simulated kernel/ACPI APIs. The ACPI-enabled kernel object and full driver must also compile. These tests do not exercise ACPICA, real firmware, driver teardown/PM races or the ACPI-disabled kernel configuration.
++These tests do not execute firmware or test teardown and PM races. The full
++driver and the ACPI-enabled kernel object require separate build checks.
+diff --git a/tests/acpi-dod/README.md b/tests/acpi-dod/README.md
+--- a/tests/acpi-dod/README.md
++++ b/tests/acpi-dod/README.md
+@@ -1,5 +1,12 @@
+ # ACPI DOD fault tests
+ 
+-`python tests/acpi-dod/run.py` extracts the actual ACPI-enabled DOD function and compiles it with a host boundary shim under ASan/UBSan. It checks full-package validation, response bounds, 64-bit values that would truncate to valid IDs, no partial output on malformed later entries, allocation cleanup and zero output length on error. Empty valid packages remain valid empty enumerations; MUX initialization rejects them separately.
++Run `python3 tests/acpi-dod/run.py` in a prepared NVIDIA source tree containing
++these changes and tests.
+ 
+-No ACPI method is executed on hardware. This does not replace kernel/firmware testing or an ACPI-disabled kernel build.
++The runner compiles the actual ACPI-enabled DOD body with ASan/UBSan and a host
++boundary shim. It checks package validation, response bounds, truncation,
++allocation cleanup and unchanged output on failure. Empty valid packages remain
++valid enumerations; MUX initialization rejects them separately.
++
++No hardware ACPI method runs. Kernel, firmware and ACPI-disabled configuration
++checks are separate.
+diff --git a/tests/mux-discovery/README.md b/tests/mux-discovery/README.md
+--- a/tests/mux-discovery/README.md
++++ b/tests/mux-discovery/README.md
+@@ -1,18 +1,22 @@
+-# Native mapping discovery tests
++# Panel mapping tests
+ 
+-Run `python tests/mux-discovery/run.py --negative-controls`. The actual mapping implementation is linked directly with official NVIDIA headers. The actual `InitMuxAcpiMapping` transport function is extracted and linked against fault-injected RM controls. ASan/UBSan are enabled.
++Run these commands in the prepared NVIDIA tree:
+ 
+-The positive fixture comes from the user's live privileged read-only RM query: display 0x2000, ACPI 0x8000A450, flags 0x80000001 (DOD origin). Tests also cover reordered DOD lists, full 16-entry maps, display bit 31, missing targets, wrong subdevices, aliases, duplicate IDs, stale entries, untrusted origins and cleared failure output. The transport double accepts only GET_ACPI_ID_MAP, EXECUTE_ACPI_METHOD with method DOD, and SET_ACPI_ID_MAPPING after successful validation. It rejects physical MUX commands and checks there are no retries.
++```sh
++python3 tests/mux-discovery/run.py --negative-controls
++python3 tests/mux-discovery/switch-failure.py
++```
+ 
+-Five negative controls must fail: accept missing targets, assume DOD index zero, accept duplicate DOD IDs, ignore subdevice mismatch and publish partial failed maps. These do not mutate production files.
++The mapping test links the implementation with NVIDIA headers and extracts the
++`InitMuxAcpiMapping` transport body. Its simulated RM controls test ACPI identity,
++DOD ordering, full maps, aliases, duplicates, stale entries and failed output.
++The positive fixture is display `0x2000`, ACPI `0x8000A450`, flags `0x80000001`,
++from the laptop's read-only RM query. Five negative controls must fail.
+ 
+-The mapping setter updates existing driver lookup state; it is not a physical MUX switch. Tests mock the RM transport and cannot establish real firmware initialization success, concurrency safety or physical handoff.
++The failure test extracts `nvRmMuxSwitch`. It checks both directions, internal
++and external outputs, RM errors and success ordering. Failed requests must not
++start AUX delay, DP pulses or timer processing. ASan/UBSan are enabled.
+ 
+-`python tests/mux-discovery/switch-failure.py` tests the actual extracted
+-`nvRmMuxSwitch` function with RM success, generic error, timeout, permission,
+-unsupported and invalid-argument responses in both directions, for internal and
+-external outputs. No failure may start AUX delay, DP pulse or timer processing.
+-Success must preserve control/delay/pulse/timer ordering. Invalid states and
+-ineligible displays must not call RM. ASan/UBSan are enabled; the old unguarded
+-path is an assertion-failing negative control. This does not test real firmware
+-quiescence or supply the missing paired-driver coordinator.
++The mapping setter changes driver lookup state, not the physical route. These
++host tests do not establish firmware success, concurrency safety or a completed
++panel handoff.
+diff --git a/tests/kapi-device/README.md b/tests/kapi-device/README.md
+--- a/tests/kapi-device/README.md
++++ b/tests/kapi-device/README.md
+@@ -1,13 +1,13 @@
+-# Experimental KAPI device allocation and reservation checks
++# KAPI lifetime tests
+ 
+-Run `python3 tests/kapi-device/run.py` from the experimental driver root.
+-This variant also covers allocation of the drain semaphore and balanced borrowed
+-references. It extracts the actual lifetime/allocation bodies and compiles them
+-with ASan/UBSan against minimal C types and mocked external boundaries. Its
+-semaphore double is sequential; concurrent kernel semaphore tests live in
+-`/mnt/files/optimus-research/kernel-handoff/core/dmux_nvkms_kunit.c`.
++Run `python3 tests/kapi-device/run.py` in the prepared experimental NVIDIA tree.
+ 
+-For the standalone upstream allocation bug and its original-code reproducer,
+-use PR https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1557. This evolving
+-experimental copy is not the upstream PR and does not claim to reproduce live
+-GPU teardown or firmware behavior. No module is loaded by these tests.
++The runner extracts allocation and lifetime bodies and compiles them with
++ASan/UBSan, minimal C types and simulated external operations. It checks drain
++semaphore allocation and balanced borrowed references. The semaphore double is
++sequential; concurrency requires the kernel boundary suite.
++
++The standalone upstream allocation fix is
++[NVIDIA PR 1557](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1557).
++This experimental variant is separate. It does not load a module or exercise
++firmware and live GPU teardown.
+diff --git a/tests/suspend-preflight/README.md b/tests/suspend-preflight/README.md
+--- a/tests/suspend-preflight/README.md
++++ b/tests/suspend-preflight/README.md
+@@ -1,14 +1,11 @@
+-# Suspend callback gate checks
++# Suspend callback gate tests
+ 
+-Run `python3 tests/suspend-preflight/run.py` from the NVIDIA work directory.
+-The script compiles verbatim extracted callback setters and preflight bodies,
+-using the actual callback struct layouts, with ASAN and UBSAN. It checks that
+-legacy registration refuses an undersized table without reading it, a new
+-registration requires a preflight, accept/refuse results propagate, and
+-unregistration restores the no-callback state.
++Run `python3 tests/suspend-preflight/run.py` in the prepared NVIDIA source tree.
+ 
+-This does not test symbol resolution, module loading, callback registration
+-races, NVRM power management, physical suspend or display handoff. Full module
+-linking and the KAPI ABI/version tests are separate checks. The kernel boundary
+-suite tests the actual DRM gate and publication bodies with real DRM/PM/file/FB
+-primitives and explicit hardware doubles.
++The runner compiles extracted callback setters and preflight bodies with the
++actual callback layouts under ASan/UBSan. It checks undersized-table rejection,
++required preflight callbacks, result propagation and unregistration.
++
++Symbol resolution, module loading, registration races and physical suspend are
++outside this host test. Full module linking and kernel DRM/PM boundary tests
++provide separate coverage.

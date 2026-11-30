@@ -397,9 +397,10 @@ put_first:
 }
 EXPORT_SYMBOL_GPL(dmux_drm_registered_pins_get);
 
-int dmux_drm_prepare_source_disable(struct dmux_drm_pins *pins,
+static int dmux_prepare_source(struct dmux_drm_pins *pins,
 	struct drm_connector *connector, struct drm_crtc *crtc,
-	struct drm_modeset_acquire_ctx *ctx, struct drm_atomic_commit **out)
+	struct drm_modeset_acquire_ctx *ctx, struct drm_atomic_commit **out,
+	bool planes_only, bool planes_drained)
 {
 	struct drm_atomic_commit *state;
 	struct drm_connector_state *conn_state;
@@ -444,8 +445,9 @@ int dmux_drm_prepare_source_disable(struct dmux_drm_pins *pins,
 		goto fail;
 	}
 	if (!crtc_state->active || !crtc_state->enable || !crtc_state->mode_blob ||
-	    conn_state->crtc != crtc || plane_state->crtc != crtc ||
-	    plane_state->fb != source_fb) {
+	    conn_state->crtc != crtc ||
+	    (!planes_drained && (plane_state->crtc != crtc || plane_state->fb != source_fb)) ||
+	    (planes_drained && (crtc_state->plane_mask || plane_state->crtc || plane_state->fb))) {
 		ret = -ESTALE;
 		goto fail;
 	}
@@ -457,9 +459,11 @@ int dmux_drm_prepare_source_disable(struct dmux_drm_pins *pins,
 	ret = drm_atomic_add_affected_planes(state, crtc);
 	if (ret)
 		goto fail;
-	ret = drm_atomic_set_crtc_for_connector(conn_state, NULL);
-	if (ret)
-		goto fail;
+	if (!planes_only) {
+		ret = drm_atomic_set_crtc_for_connector(conn_state, NULL);
+		if (ret)
+			goto fail;
+	}
 	for_each_new_plane_in_state(state, plane, plane_state, i) {
 		if (plane_state->crtc != crtc)
 			continue;
@@ -468,15 +472,23 @@ int dmux_drm_prepare_source_disable(struct dmux_drm_pins *pins,
 			goto fail;
 		drm_atomic_set_fb_for_plane(plane_state, NULL);
 	}
-	crtc_state->active = false;
-	ret = drm_atomic_set_mode_prop_for_crtc(crtc_state, NULL);
-	if (ret)
-		goto fail;
+	if (!planes_only) {
+		crtc_state->active = false;
+		ret = drm_atomic_set_mode_prop_for_crtc(crtc_state, NULL);
+		if (ret)
+			goto fail;
+	}
 	*out = state;
 	return 0;
 fail:
 	drm_atomic_commit_put(state);
 	return ret;
+}
+int dmux_drm_prepare_source_disable(struct dmux_drm_pins *pins,
+	struct drm_connector *connector, struct drm_crtc *crtc,
+	struct drm_modeset_acquire_ctx *ctx, struct drm_atomic_commit **out)
+{
+	return dmux_prepare_source(pins, connector, crtc, ctx, out, false, false);
 }
 EXPORT_SYMBOL_GPL(dmux_drm_prepare_source_disable);
 
@@ -635,9 +647,10 @@ static int dmux_submit_prepared(struct dmux_drm_pins *pins, int i,
 
 #endif
 
-int dmux_drm_submit_source_disable(struct dmux_drm_pins *pins,
+static int dmux_submit_source_disable(struct dmux_drm_pins *pins,
 	struct drm_connector *connector, struct drm_crtc *crtc,
-	struct drm_modeset_acquire_ctx *ctx, struct drm_crtc_commit **out)
+	struct drm_modeset_acquire_ctx *ctx, struct drm_crtc_commit **out,
+	bool drain_planes)
 {
 #if IS_ENABLED(CONFIG_DRM_DMUX_AUTH_EPOCH)
 	struct dmux_disable_admission a = { .pins = pins };
@@ -664,19 +677,63 @@ int dmux_drm_submit_source_disable(struct dmux_drm_pins *pins,
 	if (!pins->registered[0] || !pins->registered[1])
 		return -EOPNOTSUPP;
 
-	if (!drm_dev_enter(crtc->dev, &idx))
-		return -ENODEV;
-	ret = dmux_drm_prepare_source_disable(pins, connector, crtc, ctx, &state);
-	drm_dev_exit(idx);
-	if (ret)
-		return ret;
+	if (drain_planes) {
+		struct drm_crtc_commit *drained = NULL;
 
-	return dmux_submit_prepared(pins, i, state, crtc, &admission, out);
+		if (!drm_dev_enter(crtc->dev, &idx))
+			return -ENODEV;
+		ret = dmux_prepare_source(pins, connector, crtc, ctx, &state, true, false);
+		drm_dev_exit(idx);
+		if (!ret)
+			ret = dmux_submit_prepared(pins, i, state, crtc, &admission, &drained);
+		if (ret)
+			return ret;
+		/* The active head must deliver the detach flip before shutdown can
+		 * unregister its NVKMS completion callback. Keep the CRTC locks and
+		 * check the exact commit; a timeout is never drain evidence.
+		 */
+		if (!completion_done(&drained->flip_done) ||
+		    !completion_done(&drained->hw_done) ||
+		    !completion_done(&drained->cleanup_done) ||
+		    crtc->state->commit != drained || !crtc->state->active ||
+		    !crtc->state->enable || crtc->state->plane_mask ||
+		    crtc->state->connector_mask != drm_connector_mask(connector))
+			ret = -ENOTRECOVERABLE;
+		drm_crtc_commit_put(drained);
+		if (ret)
+			return ret;
+	}
+	if (!drm_dev_enter(crtc->dev, &idx))
+		return drain_planes ? -ENOTRECOVERABLE : -ENODEV;
+	ret = dmux_prepare_source(pins, connector, crtc, ctx, &state, false, drain_planes);
+	drm_dev_exit(idx);
+	if (!ret)
+		ret = dmux_submit_prepared(pins, i, state, crtc, &admission, out);
+	/* A published plane drain already changed scanout. Do not retry or
+	 * report a harmless pre-publication failure if head shutdown fails.
+	 */
+	if (ret && drain_planes)
+		ret = -ENOTRECOVERABLE;
+	return ret;
 #else
 	return -EOPNOTSUPP;
 #endif
 }
+int dmux_drm_submit_source_disable(struct dmux_drm_pins *pins,
+	struct drm_connector *connector, struct drm_crtc *crtc,
+	struct drm_modeset_acquire_ctx *ctx, struct drm_crtc_commit **out)
+{
+	return dmux_submit_source_disable(pins, connector, crtc, ctx, out, false);
+}
 EXPORT_SYMBOL_GPL(dmux_drm_submit_source_disable);
+
+int dmux_drm_submit_source_drain_disable(struct dmux_drm_pins *pins,
+	struct drm_connector *connector, struct drm_crtc *crtc,
+	struct drm_modeset_acquire_ctx *ctx, struct drm_crtc_commit **out)
+{
+	return dmux_submit_source_disable(pins, connector, crtc, ctx, out, true);
+}
+EXPORT_SYMBOL_GPL(dmux_drm_submit_source_drain_disable);
 
 static int dmux_drm_check_disabled(struct drm_crtc *crtc,
 	struct drm_crtc_commit *commit)

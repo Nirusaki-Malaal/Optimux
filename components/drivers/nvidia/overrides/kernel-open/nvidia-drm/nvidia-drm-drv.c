@@ -2601,7 +2601,8 @@ static int nv_drm_registered_commit(void *opaque, struct drm_atomic_commit *stat
         return -EINVAL;
     }
     for_each_new_connector_in_state(state, panel, next, i) {
-        if (next->crtc == NULL) {
+        if (next->crtc == NULL ||
+            drm_atomic_get_old_connector_state(state, panel)->crtc == next->crtc) {
             continue;
         }
         ret = nv_drm_handoff_check_scanout(state, pin->fb);

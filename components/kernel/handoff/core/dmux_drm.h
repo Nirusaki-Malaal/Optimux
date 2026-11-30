@@ -116,6 +116,11 @@ struct drm_crtc_commit *dmux_drm_source_commit_get(struct drm_atomic_commit *,
  */
 int dmux_drm_submit_source_disable(struct dmux_drm_pins *, struct drm_connector *,
 	struct drm_crtc *, struct drm_modeset_acquire_ctx *, struct drm_crtc_commit **out);
+/* Drain active planes with a real flip completion before disabling a head
+ * whose shutdown removes its completion-event callback.
+ */
+int dmux_drm_submit_source_drain_disable(struct dmux_drm_pins *, struct drm_connector *,
+	struct drm_crtc *, struct drm_modeset_acquire_ctx *, struct drm_crtc_commit **out);
 /* Wait for the exact submitted source disable while the pair remains pinned.
  * Caller owns a live commit reference and serializes conflicting modesets.
  * After cleanup, reject an unplugged endpoint, a superseding commit or any

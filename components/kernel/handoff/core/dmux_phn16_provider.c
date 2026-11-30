@@ -141,7 +141,7 @@ static void unpin(void *data, void *pins)
 }
 
 static int quiesce(struct phn16_transaction *t, struct drm_connector *panel,
-	struct drm_crtc *crtc)
+	struct drm_crtc *crtc, bool drain_planes)
 {
 	struct drm_modeset_acquire_ctx ctx;
 	int ret;
@@ -152,7 +152,10 @@ static int quiesce(struct phn16_transaction *t, struct drm_connector *panel,
 	}
 	drm_modeset_acquire_init(&ctx, 0);
 	for (;;) {
-		ret = dmux_drm_submit_source_disable(t->pins, panel, crtc, &ctx, &t->disabled);
+		if (drain_planes)
+			ret = dmux_drm_submit_source_drain_disable(t->pins, panel, crtc, &ctx, &t->disabled);
+		else
+			ret = dmux_drm_submit_source_disable(t->pins, panel, crtc, &ctx, &t->disabled);
 		if (ret != -EDEADLK)
 			break;
 		ret = drm_modeset_backoff(&ctx);
@@ -242,7 +245,7 @@ static int step_impl(void *data, void *pins, const struct dmux_request *request,
 			return -ESTALE;
 		return 0;
 	case DMUX_QUIESCE:
-		return quiesce(t, panel[1 - dst], source);
+		return quiesce(t, panel[1 - dst], source, !dst);
 	case DMUX_PRE:
 	case DMUX_POST:
 		ret = dmux_drm_wait_mux_phase_admission(t->pins, source, t->disabled,
