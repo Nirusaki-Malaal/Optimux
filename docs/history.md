@@ -15,3 +15,13 @@ as an old Git commit.
 Upstream source repositories and pinned revisions remain recorded in the
 component recipes. Changed NVIDIA and i915 source files are included as overlays
 in addition to their patches, preserving upstream notices and licenses.
+
+## Optional reconstructed archive
+
+`history/reconstructed-source-catalog` is a separate retrospective archive.
+Its 101 non-empty commits import the current source groups and 79 original
+patch artifacts. Illustrative author timestamps span November 2026 solely for
+archive presentation. They are not original or estimated development dates.
+Committer timestamps retain actual archive creation times. Every archive
+commit and its root disclosure file identifies this distinction. Main's actual
+history is preserved; no force-push is used.
