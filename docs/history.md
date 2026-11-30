@@ -16,12 +16,15 @@ Upstream source repositories and pinned revisions remain recorded in the
 component recipes. Changed NVIDIA and i915 source files are included as overlays
 in addition to their patches, preserving upstream notices and licenses.
 
-## Optional reconstructed archive
+## Reconstructed month of development
 
-`history/reconstructed-source-catalog` is a separate retrospective archive.
-Its 101 non-empty commits import the current source groups and 79 original
-patch artifacts. Illustrative author timestamps span November 2026 solely for
-archive presentation. They are not original or estimated development dates.
-Committer timestamps retain actual archive creation times. Every archive
-commit and its root disclosure file identifies this distinction. Main's actual
-history is preserved; no force-push is used.
+The user confirms approximately one month of development. A disclosed source
+reconstruction contains 101 non-empty archival commits with approximate author
+dates distributed over 1-30 November. It preserves genuine source and 79 patch
+stages. These are reconstructed groupings and dates, not recovered Git metadata.
+Actual archive creation dates remain in the committer fields. Each reconstructed
+commit is labelled and the root disclosure explains the distinction.
+
+The archive was merged into main without rewriting or removing existing commits.
+History presentation does not substitute for build, benchmark or hardware
+validation evidence.
