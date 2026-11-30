@@ -8,14 +8,14 @@ import shutil
 
 ROOT=Path(__file__).resolve().parents[1]
 SKIP={'__pycache__','.git','target','build-cache','downloads','artifacts','module-root','package-root','predator-rust','gbm'}
-EXT={'.py','.rs','.toml','.lock','.c','.h','.md','.patch','.sh','.conf','.service','.rules','.lua','.kdl','.svg','.desktop','.csv'}
+EXT={'.py','.rs','.toml','.lock','.c','.h','.md','.patch','.sh','.conf','.service','.rules','.lua','.kdl','.svg','.desktop','.csv','.hook','.timer'}
 NAMES={'Makefile','session','switch-test','.gitignore','LICENSE','LICENSE.txt','COPYING','PKGBUILD','.SRCINFO','base-commit.txt','requirements-nvml.txt'}
 
 
 def allowed(path):
     if any(part in SKIP for part in path.parts):return False
     if path.name.endswith('.mod.c'):return False
-    return path.suffix in EXT or path.suffix in {'.svg','.desktop','.csv'} or path.name in NAMES or (path.suffix=='.json' and ('manifest' in path.name or path.name in {'source-extraction.json','source-verification.json'}))
+    return path.suffix in EXT or path.suffix in {'.svg','.desktop','.csv'} or path.name in NAMES or (path.suffix=='.json' and ('manifest' in path.name or path.name in {'source-extraction.json','source-verification.json','rebuild-recipes.json'}))
 
 
 def main():

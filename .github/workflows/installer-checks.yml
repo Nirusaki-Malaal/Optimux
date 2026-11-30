@@ -1,0 +1,23 @@
+name: Installer checks
+on:
+  push:
+    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', '.github/workflows/installer-checks.yml']
+  pull_request:
+    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', '.github/workflows/installer-checks.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Check bootstrap syntax
+        run: sh -n install.sh
+      - name: Test installer boundaries
+        run: python3 -m unittest discover -s tests/installer -v
+      - name: Test component packaging
+        run: python3 -m unittest discover -s components/packaging -p 'test_*.py'

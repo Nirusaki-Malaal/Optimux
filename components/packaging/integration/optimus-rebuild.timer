@@ -1,0 +1,10 @@
+[Unit]
+Description=Check pending Optimus component builds
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=30s
+Unit=optimus-rebuild.service
+
+[Install]
+WantedBy=timers.target

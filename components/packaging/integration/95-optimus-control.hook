@@ -1,0 +1,18 @@
+[Trigger]
+Type = Package
+Operation = Install
+Operation = Upgrade
+Operation = Remove
+Target = niri
+Target = kwin
+Target = mutter
+Target = gnome-shell
+Target = nvidia*
+Target = linux
+Target = linux-lts
+
+[Action]
+Description = Queuing Optimus component checks...
+When = PostTransaction
+Exec = /opt/optimus-control/current/libexec/update-queue enqueue
+NeedsTargets
