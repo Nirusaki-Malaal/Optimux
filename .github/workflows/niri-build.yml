@@ -1,9 +1,9 @@
 name: Niri Optimus component
 on:
   push:
-    paths: ['components/compositors/niri/**', 'tests/**', '.github/workflows/niri-build.yml']
+    paths: ['components/compositors/niri/**', 'tests/compositors/niri/**', '.github/workflows/niri-build.yml']
   pull_request:
-    paths: ['components/compositors/niri/**', 'tests/**', '.github/workflows/niri-build.yml']
+    paths: ['components/compositors/niri/**', 'tests/compositors/niri/**', '.github/workflows/niri-build.yml']
   workflow_dispatch:
   schedule:
     - cron: '17 3 * * *'

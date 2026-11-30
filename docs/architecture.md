@@ -11,10 +11,10 @@ Cross-component contracts are versioned separately from upstream releases.
 | `assets/` | Optimux branding |
 | `docs/` | Compatibility and installation documentation |
 
-Future components belong under `components/policy`, `components/control-ui`,
-`components/drivers/<driver>`, `components/platforms/<platform>` and
-`components/compositors/<compositor>`. These implementations are not published
-in this repository yet. No empty adapters are advertised as supported.
+The policy, control UI, driver overlays, coordinator and packaging sources are
+now included in their component folders. See [source-layout.md](source-layout.md)
+for the complete inventory. Additional compositor adapters and platform profiles
+remain future work; empty adapters are not advertised as supported.
 
 Policy chooses a target role through an adapter contract. A compositor adapter
 owns session discovery and renderer handoff. Driver modules own kernel-side
