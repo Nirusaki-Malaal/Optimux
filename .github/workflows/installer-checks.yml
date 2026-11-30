@@ -1,9 +1,9 @@
 name: Installer checks
 on:
   push:
-    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', 'components/platforms/**', 'components/policy/platform_profiles.py', 'components/shells/noctalia/**', 'tests/platforms/**', 'components/kernel/handoff/core/dmux_platform_profiles.h', '.github/workflows/installer-checks.yml']
+    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', 'components/platforms/**', 'components/policy/**', 'components/shells/noctalia/**', 'tests/platforms/**', 'tests/system/**', 'tools/system/**', 'components/kernel/handoff/core/dmux_platform_profiles.h', '.github/workflows/installer-checks.yml']
   pull_request:
-    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', 'components/platforms/**', 'components/policy/platform_profiles.py', 'components/shells/noctalia/**', 'tests/platforms/**', 'components/kernel/handoff/core/dmux_platform_profiles.h', '.github/workflows/installer-checks.yml']
+    paths: ['install.sh', 'installer/**', 'tests/installer/**', 'components/packaging/**', 'components/platforms/**', 'components/policy/**', 'components/shells/noctalia/**', 'tests/platforms/**', 'tests/system/**', 'tools/system/**', 'components/kernel/handoff/core/dmux_platform_profiles.h', '.github/workflows/installer-checks.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -23,5 +23,9 @@ jobs:
         run: |
           python3 -m unittest discover -s tests/platforms -v
           python3 components/platforms/generate_kernel.py --output components/kernel/handoff/core/dmux_platform_profiles.h --check
+      - name: Test policy contracts
+        run: python3 -m unittest discover -s components/policy -p 'test_*.py'
+      - name: Test managed session integration
+        run: python3 -m unittest discover -s tests/system -v
       - name: Test component packaging
         run: python3 -m unittest discover -s components/packaging -p 'test_*.py'

@@ -34,6 +34,7 @@ def main():
         'boot-test':'tools/boot',
         'release':'components/packaging',
         'tools/noctalia-panel':'components/shells/noctalia',
+        'tools/system':'tools/system',
         'switch-helper-update':'history/integration/switch-helper-update',
         'tools/native-client-probe':'tools/performance/native-client-probe',
     }

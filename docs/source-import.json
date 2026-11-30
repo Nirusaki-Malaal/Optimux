@@ -26,7 +26,7 @@
     {
       "source": "policy/adapters/niri_session.py",
       "destination": "components/policy/adapters/niri_session.py",
-      "sha256": "f2f1eea3eb17522a11df0147245a693281c9f7ad4f43f5343a17564ed7a9aba2",
+      "sha256": "98009d5edeb6a38014f9fb8ed048bcfbc8dcd1a1dff51c1ad47db53c103e0376",
       "original_import_sha256": "d06a6c041e95bcb4a45950ab628cd72039f2b2476652d012306560cb2c5532c0"
     },
     {
@@ -122,7 +122,8 @@
     {
       "source": "policy/test_components.py",
       "destination": "components/policy/test_components.py",
-      "sha256": "fff95f7c06890c471eb341c64e303a654ea02cbf9c0756f027d1d6933114d779"
+      "sha256": "fe7a3d6d457df3ed9b4cf2a4c754988807f9bf439f8ac5b7a71142384c1d807f",
+      "original_import_sha256": "fff95f7c06890c471eb341c64e303a654ea02cbf9c0756f027d1d6933114d779"
     },
     {
       "source": "policy/test_policy.py",
@@ -2313,6 +2314,27 @@
       "source": "platforms/profiles/acer-phn16-71-v120.json",
       "destination": "components/platforms/profiles/acer-phn16-71-v120.json",
       "sha256": "fb4db04e583e88389dadb29ef0e41d7a5e8464f3a63af22156f1c4f29d4352b1"
+    },
+    {
+      "source": "tools/system/greeter.py",
+      "destination": "tools/system/greeter.py",
+      "sha256": "94779cd88b6d1246b4267ccf068122ec4f3c71b8bda350a84f1c9a2fb0a6e173"
+    },
+    {
+      "source": "tools/system/niri.py",
+      "destination": "tools/system/niri.py",
+      "sha256": "279115b7c34d716105e4ba8310e9d8a59ff6b29377231315eea9104b78908b63",
+      "original_import_sha256": "eaba8fd0bfb7a5d8da795a6ec153a05999962e8e116e1610d2c7d3a21d3da82f"
+    },
+    {
+      "source": "tools/system/route_tracker.py",
+      "destination": "tools/system/route_tracker.py",
+      "sha256": "1d35f70793ef480f1159eab603e211e9c76be5f2f0317f1fabcd4cc63c90fc97"
+    },
+    {
+      "source": "tools/system/session.py",
+      "destination": "tools/system/session.py",
+      "sha256": "2580fa04c14a3707d8d32a8d893d29c0f7ea67b4bd61075bdf86e86d679f121c"
     }
   ],
   "excluded": [

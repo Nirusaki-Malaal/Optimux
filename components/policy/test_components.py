@@ -34,7 +34,7 @@ class ComponentsTests(unittest.TestCase):
             root=Path(d)/'release';runtime=Path(d)/'run';runtime.mkdir()
             config=Path(d)/'config/niri/config.kdl';config.parent.mkdir(parents=True);config.write_text('// fixture\n')
             settings=dict(runtime='@release/runtime',backend='niri',shell='none',telemetry='intel-nvidia')
-            with patch.dict(os.environ,XDG_RUNTIME_DIR=str(runtime),XDG_CONFIG_HOME=str(config.parents[1])),patch.object(niri_session.runpy,'run_path',return_value={'verify':lambda:None}),patch.object(niri_session.os,'execve',side_effect=RuntimeError('intercept')) as execute:
+            with patch.dict(os.environ,XDG_RUNTIME_DIR=str(runtime),XDG_CONFIG_HOME=str(config.parents[1])),patch.object(niri_session.runpy,'run_path',return_value={'verify':lambda:{'use_system_graphics_libraries':False}}),patch.object(niri_session.os,'execve',side_effect=RuntimeError('intercept')) as execute:
                 with self.assertRaisesRegex(RuntimeError,'intercept'):niri_session.start(root,settings)
             binary,args,env=execute.call_args.args
             self.assertEqual(env['OPTIMUS_CONTROL_ROOT'],str(root))

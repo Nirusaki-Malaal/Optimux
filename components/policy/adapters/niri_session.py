@@ -6,14 +6,18 @@ import runpy
 
 def start(root,settings):
     runtime=root/'runtime' if settings['runtime']=='@release/runtime' else Path(settings['runtime'])
-    runpy.run_path(str(runtime/'session'))['verify']()
+    manifest=runpy.run_path(str(runtime/'session'))['verify']()
     library=runtime/'package-root/usr/lib'
     env=dict(os.environ,OPTIMUS_CONTROL_ROOT=str(root),OPTIMUS_MANUAL_RUNTIME=str(runtime),
              OPTIMUS_BACKEND=settings['backend'],OPTIMUS_SHELL_PARTICIPANT=settings['shell'],
-             OPTIMUS_SHELL_TOOLS=str(root/'plugins/noctalia'),LD_LIBRARY_PATH=str(library),
-             GBM_BACKENDS_PATH=str(runtime/'gbm'),XDG_CURRENT_DESKTOP='niri',XDG_SESSION_TYPE='wayland',
-             __EGL_VENDOR_LIBRARY_FILENAMES=str(runtime/'package-root/usr/share/glvnd/egl_vendor.d/10_nvidia.json')+':/usr/share/glvnd/egl_vendor.d/50_mesa.json',
+             OPTIMUS_SHELL_TOOLS=str(root/'plugins/noctalia'),XDG_CURRENT_DESKTOP='niri',XDG_SESSION_TYPE='wayland',
              OPTIMUS_NVIDIA_INTEL_DMABUF_CPU_COPY='1')
+    if not manifest.get('use_system_graphics_libraries',False):
+        env.update(LD_LIBRARY_PATH=str(library),GBM_BACKENDS_PATH=str(runtime/'gbm'),
+            __EGL_VENDOR_LIBRARY_FILENAMES=str(runtime/'package-root/usr/share/glvnd/egl_vendor.d/10_nvidia.json')+':/usr/share/glvnd/egl_vendor.d/50_mesa.json')
+    else:
+        for key in ('LD_LIBRARY_PATH','GBM_BACKENDS_PATH','__EGL_VENDOR_LIBRARY_FILENAMES'):
+            env.pop(key,None)
     from platform_profiles import session_profile
     profile=session_profile(root,settings)
     env.pop('OPTIMUX_PLATFORM_PROFILE',None)
