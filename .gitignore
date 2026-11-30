@@ -1,0 +1,6 @@
+/work/
+/dist/
+/cargo-home/
+/cargo-target/
+__pycache__/
+*.pyc

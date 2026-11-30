@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none" role="img" aria-labelledby="title desc">
+  <title id="title">Optimux</title>
+  <desc id="desc">A penguin with green wings connecting two graphics routes.</desc>
+  <path d="M50 199C38 179 40 157 52 136L76 96V78C76 43 97 24 128 24S180 43 180 78V96L204 136C216 157 218 179 206 199L175 187H81L50 199Z" fill="#11171B"/>
+  <path d="M85 185C75 165 81 143 94 126C101 117 104 103 104 93H152C152 103 155 117 162 126C175 143 181 165 171 185C160 206 96 206 85 185Z" fill="#F4F7F0"/>
+  <ellipse cx="109" cy="78" rx="15" ry="20" fill="#F4F7F0"/>
+  <ellipse cx="147" cy="78" rx="15" ry="20" fill="#F4F7F0"/>
+  <ellipse cx="114" cy="82" rx="5" ry="9" fill="#11171B"/>
+  <ellipse cx="142" cy="82" rx="5" ry="9" fill="#11171B"/>
+  <path d="M106 104L128 94L150 104L128 118L106 104Z" fill="#8DD62A"/>
+  <path d="M78 121L56 152H30V180H47V169H65L89 135L78 121Z" fill="#8DD62A"/>
+  <path d="M178 121L200 152H226V180H209V169H191L167 135L178 121Z" fill="#8DD62A"/>
+  <path d="M98 186L68 205C63 208 64 215 70 217L105 226L124 207L98 186Z" fill="#8DD62A"/>
+  <path d="M158 186L188 205C193 208 192 215 186 217L151 226L132 207L158 186Z" fill="#8DD62A"/>
+  <path d="M113 141H143V171H113V141Z" fill="#11171B"/>
+  <path d="M122 150H134V162H122V150Z" fill="#8DD62A"/>
+  <path d="M120 135V141M136 135V141M120 171V177M136 171V177M107 148H113M107 164H113M143 148H149M143 164H149" stroke="#11171B" stroke-width="4"/>
+</svg>

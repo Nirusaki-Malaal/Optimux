@@ -1,0 +1,83 @@
+name: Niri Optimus component
+on:
+  push:
+    paths: ['components/compositors/niri/**', 'tests/**', '.github/workflows/niri-build.yml']
+  pull_request:
+    paths: ['components/compositors/niri/**', 'tests/**', '.github/workflows/niri-build.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '17 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: niri-component-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    container:
+      image: archlinux:base-devel@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/cargo-target
+      CARGO_HOME: ${{ github.workspace }}/cargo-home
+      CARGO_BUILD_JOBS: '2'
+      CARGO_INCREMENTAL: '0'
+    steps:
+      - name: Install userspace build dependencies
+        run: >-
+          pacman -Syu --noconfirm --needed git python rust clang pkgconf
+          systemd-libs mesa libglvnd wayland libinput libxkbcommon dbus systemd
+          seatd pipewire pango cairo libdisplay-info ca-certificates
+      - uses: actions/checkout@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          persist-credentials: false
+      - name: Validate installer contracts
+        run: python -m unittest discover -s tests/compositors/niri -p 'test_*.py'
+      - name: Fingerprint build libraries
+        run: pacman -Q > build-packages.txt
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: |
+            cargo-home/registry
+            cargo-home/git
+            cargo-target
+          key: niri-arch-x86_64-${{ hashFiles('components/compositors/niri/recipe/manifest.json', 'build-packages.txt') }}-${{ github.run_id }}
+          restore-keys: |
+            niri-arch-x86_64-${{ hashFiles('components/compositors/niri/recipe/manifest.json', 'build-packages.txt') }}-
+      - name: Apply pinned source patches
+        run: python components/compositors/niri/build.py prepare --work work
+      - name: Build, test and package compositor
+        run: |
+          python components/compositors/niri/build.py build --work work --output dist > build.log 2>&1 || { cat build.log; exit 1; }
+          tail -60 build.log
+      - name: Record userspace package versions
+        if: always()
+        run: mkdir -p dist && pacman -Q > dist/build-packages.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: success()
+        with:
+          name: niri-optimus-arch-x86_64-${{ github.run_number }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: build-diagnostics-${{ github.run_number }}
+          path: |
+            build.log
+            dist/build-packages.txt
+          if-no-files-found: ignore
+  upstream:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          persist-credentials: false
+      - run: python3 components/compositors/niri/build.py upstream-check --output dist
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: upstream-revisions-${{ github.run_number }}
+          path: dist/upstream.json
