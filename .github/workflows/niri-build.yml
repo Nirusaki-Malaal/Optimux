@@ -29,7 +29,7 @@ jobs:
           pacman -Syu --noconfirm --needed git python rust clang pkgconf
           systemd-libs mesa libglvnd wayland libinput libxkbcommon dbus systemd
           seatd pipewire pango cairo libdisplay-info ca-certificates
-      - uses: actions/checkout@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - name: Validate installer contracts
@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
       - run: python3 components/compositors/niri/build.py upstream-check --output dist
