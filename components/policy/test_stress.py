@@ -11,7 +11,7 @@ import tempfile
 import threading
 import time
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 import service
 from adapters import niri as niri_adapter
 from engine import Engine
@@ -23,6 +23,7 @@ def bare_service(directory):
     s.identity={'boot':'fixture'};s.status={};s.busy=False;s.worker=None
     s.stop=threading.Event();s.completed=queue.Queue();s.last_sample=None;s.last_decision=None
     s.compositor_fd=os.pidfd_open(os.getpid());s.revision=0;s.pending_completion=None;s.submission_started=False
+    s.maintain_session=Mock()  # Desktop recovery is covered separately in test_resume.
     return s
 
 class TransactionTests(unittest.TestCase):

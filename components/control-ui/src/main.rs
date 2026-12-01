@@ -123,10 +123,10 @@ impl Control {
                                         }
                                     }
                                     if this.status.as_ref() != Some(&status)
-                                        || this.error != status.error
+                                        || this.error.is_some()
                                     {
                                         changed = true;
-                                        this.error = status.error.clone();
+                                        this.error = None;
                                         this.status = Some(status);
                                     }
                                 }
@@ -487,14 +487,17 @@ impl Control {
 impl Render for Control {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let s = self.status.clone().unwrap_or_default();
+        let health = backend::display_health(self.status.as_ref(), self.error.as_deref());
         let headline = if self.delayed {
             "Switch needs attention".to_string()
         } else if self.busy || s.switch_in_progress {
             "Switching GPU…".to_string()
         } else if s.phase == "held" {
             "Handoff needs recovery".to_string()
-        } else if self.error.is_some() {
+        } else if health == backend::DisplayHealth::Disconnected {
             "Connection unavailable".to_string()
+        } else if health == backend::DisplayHealth::SwitchBlocked {
+            "GPU switching unavailable".to_string()
         } else if self.status.is_none() {
             "Connecting…".to_string()
         } else {
@@ -508,7 +511,7 @@ impl Render for Control {
             )
         };
         let automatic = self.policy.as_ref().is_some_and(|p| p.mode == "auto");
-        let issue = self.error.clone().or_else(|| s.limitation.clone());
+        let issue = self.error.clone().or_else(|| s.error.clone()).or_else(|| s.limitation.clone());
         div()
             .size_full()
             .flex()
@@ -558,6 +561,8 @@ impl Render for Control {
                                 .child(div().mt_2().text_sm().text_color(rgb(MUTED)).child(
                                     if self.error.is_some() {
                                         "Retrying automatically; controls stay disabled until the backend responds.".into()
+                                    } else if health == backend::DisplayHealth::SwitchBlocked {
+                                        "Display connected; GPU switching needs recovery.".into()
                                     } else if self.status.is_some() {
                                         s.gpu.clone()
                                     } else {

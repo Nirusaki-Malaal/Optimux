@@ -281,3 +281,39 @@ def manual_switch(target,log):
     with Path(log).open('a') as stream:
         # Independent log avoids broken GUI pipes interrupting a handoff.
         return subprocess.run([HELPER,target],stdin=subprocess.DEVNULL,stdout=stream,stderr=subprocess.STDOUT).returncode
+
+
+def refresh_idle_binding(after_resume=False, runtime_dir=None):
+    """Release a retired Intel binding without submitting a GPU handoff."""
+    runtime = Path(runtime_dir or os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
+    ticket = query('panel-switch-status')
+    retired = ticket.get('error') == 'kernel recovered to intel after error -19'
+    if not after_resume and not retired:
+        return {'state': 'unchanged'}
+    with (runtime/'dmux-manual-switch.lock').open('a') as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return {'state': 'busy'}
+        if query('panel-switch-status') != ticket:
+            return {'state': 'deferred', 'reason': 'Handoff state changed'}
+        if ticket['phase'] not in ('idle', 'unbound'):
+            return {'state': 'deferred', 'reason': 'Handoff is unsettled'}
+        before = display_status()
+        if before['route'] != 'intel' or not before['native']:
+            return {'state': 'deferred', 'reason': 'A settled native Intel panel is required'}
+        if ticket['phase'] == 'unbound':
+            return {'state': 'unbound'}
+        if ticket.get('error') and not retired:
+            return {'state': 'deferred', 'reason': 'Unrelated handoff error requires recovery'}
+        if ticket['route'] != 'intel' or query('panel-switch-status') != ticket:
+            return {'state': 'deferred', 'reason': 'Handoff state changed'}
+        result = query('panel-switch-unbind')
+        if result['phase'] != 'unbound':
+            raise RuntimeError('Compositor did not release the retired binding')
+        after = display_status()
+        if (after['route'] != 'intel' or after['phase'] != 'unbound' or after['error'] or
+                not after['native'] or any(before[key] != after[key]
+                for key in ('output', 'resolution', 'refresh', 'scale'))):
+            raise RuntimeError('Panel settings changed while releasing the retired binding')
+        return {'state': 'refreshed', 'route': 'intel', 'gpu_switch_submitted': False}

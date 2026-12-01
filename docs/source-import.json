@@ -16,7 +16,7 @@
     {
       "source": "policy/adapters/niri.py",
       "destination": "components/policy/adapters/niri.py",
-      "sha256": "d17895da4bd0c492eb8d64e88a781a0eba4d66a4ed38170d954a4d8b68c3ad58",
+      "sha256": "ac0c26ef3c8d73126ffc65e1a07fdab6feca78c31dc1193d1040cb9a92537e09",
       "original_import_sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
     },
     {
@@ -114,7 +114,7 @@
     {
       "source": "policy/service.py",
       "destination": "components/policy/service.py",
-      "sha256": "4549e192e2d0cf925951c81a32e45270b7decfab08ba4dfbc6a4badaca2f7a70",
+      "sha256": "116ab4c6f809f5717e3b15a8a0255b926f00dd13b71581d91ab083ca6e34a3aa",
       "original_import_sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
     },
     {
@@ -136,7 +136,8 @@
     {
       "source": "policy/test_stress.py",
       "destination": "components/policy/test_stress.py",
-      "sha256": "6d920d53c6c92a05c9745ee5516e14f1e559dc3c4ccca696049556843f1ba1bf"
+      "sha256": "6711cd283a6ab091e262d4963441f502add60b4aa50dae9e523bffbd740857d4",
+      "original_import_sha256": "6d920d53c6c92a05c9745ee5516e14f1e559dc3c4ccca696049556843f1ba1bf"
     },
     {
       "source": "policy/test_workloads.py",
@@ -219,13 +220,13 @@
     {
       "source": "gpu-switch-ui/src/backend.rs",
       "destination": "components/control-ui/src/backend.rs",
-      "sha256": "bf712a91e714e11d7c3bf1a3abdd03cfb42bcfad23cc9c07bad9b12cb56f357d",
+      "sha256": "104da6dfd6b8e88177f3d0fb7d315c97d86caf669f05ba884d81dd8db5a10b46",
       "original_import_sha256": "a879e8e3dbe098bb16601367d00082673f30d08b20264cefeb28c3be3166de8d"
     },
     {
       "source": "gpu-switch-ui/src/main.rs",
       "destination": "components/control-ui/src/main.rs",
-      "sha256": "18fb6f4b367d3a91b222180079f0f3ed18d4b52fcd8717e8c211b05344c55202",
+      "sha256": "be8df59d9a1f11a0106d57e40b4f496865ce35c0305d0a3760e8cc7b4afdd943",
       "original_import_sha256": "a14d8849b5bdc977f39cdaa7014ea4b00fb7f0da7abaaa94bb83bde41758e06f"
     },
     {
@@ -2371,6 +2372,11 @@
       "destination": "components/drivers/nvidia/patches/0038-retire-detached-flips-idempotently.patch",
       "sha256": "096338aaa82e660d668aa91baf2637fd339ae67d18881dd3b0a26ed17666f204",
       "original_import_sha256": "6f7a97b47205c53d412dec73f8b3183a2d2d14c9e6e46b55f9ea4f551064a831"
+    },
+    {
+      "source": "policy/test_resume.py",
+      "destination": "components/policy/test_resume.py",
+      "sha256": "5d21561ca87dff4eb63e9a5fe3622818df5c465813800fb59345d2d7f94dba5b"
     }
   ],
   "excluded": [

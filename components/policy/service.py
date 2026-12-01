@@ -117,10 +117,25 @@ class PolicyServer(socketserver.ThreadingUnixStreamServer):
 
 
 
+class ResumeMonitor:
+    def __init__(self):
+        self.sleep_offset = self.offset()
+
+    @staticmethod
+    def offset():
+        return time.clock_gettime(time.CLOCK_BOOTTIME) - time.monotonic()
+
+    def resumed(self):
+        offset = self.offset()
+        detected = offset - self.sleep_offset > 0.5
+        self.sleep_offset = offset
+        return detected
+
+
 class PolicyService:
     def __init__(self):
         self.lock=threading.RLock();self.engine=Engine();self.config=load_config();self.status={};self.busy=False
-        self.events=Events();self.observer=Observer(self.events);self.last_decision=None;self.stop=threading.Event();self.compositor_fd=compositor_context();self.identity=executor.identity();self.completed=queue.Queue();self.last_sample=None;self.worker=None;self.revision=0;self.pending_completion=None;self.submission_started=False;self.persistence_error=None;self.recovery_gate=self.journal_path().exists()
+        self.events=Events();self.observer=Observer(self.events);self.last_decision=None;self.stop=threading.Event();self.compositor_fd=compositor_context();self.identity=executor.identity();self.completed=queue.Queue();self.last_sample=None;self.worker=None;self.revision=0;self.pending_completion=None;self.submission_started=False;self.persistence_error=None;self.recovery_gate=self.journal_path().exists();self.resume_monitor=ResumeMonitor();self.resume_pending=False
     def journal_path(self):
         return paths().with_suffix('.transition.json')
     def commissioned(self):
@@ -214,11 +229,29 @@ class PolicyService:
             else:self.recovery_gate=True
         if not ok:logging.error('Automatic switch failed: %s',result['error'])
         return True
+    def maintain_session(self):
+        if self.resume_monitor.resumed():
+            self.resume_pending = True
+            self.engine.reset_candidate()
+        with self.lock:
+            if self.busy:
+                return
+        refresh = getattr(adapter, 'refresh_idle_binding', None)
+        if refresh is None:
+            return
+        result = refresh(after_resume=self.resume_pending)
+        if result['state'] in ('unbound', 'refreshed'):
+            self.resume_pending = False
+        if result['state'] == 'refreshed':
+            self.engine.reset_candidate()
+            logging.info('Released retired display binding; no GPU switch submitted')
+
     def loop(self):
         self.events_thread=threading.Thread(target=self.events.run,daemon=True);self.events_thread.start()
         while not self.stop.is_set():
             if select.select([self.compositor_fd],[],[],0)[0]: return
             try:
+                self.maintain_session()
                 with self.lock: rules=copy.deepcopy(self.config['rules'])
                 sample=self.observer.collect(rules)
                 with self.lock:

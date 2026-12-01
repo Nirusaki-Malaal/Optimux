@@ -131,6 +131,22 @@ pub fn read_status() -> Result<Status, String> {
     }
     serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())
 }
+#[derive(Debug, PartialEq, Eq)]
+pub enum DisplayHealth {
+    Connecting,
+    Disconnected,
+    SwitchBlocked,
+    Ready,
+}
+pub fn display_health(status: Option<&Status>, connection_error: Option<&str>) -> DisplayHealth {
+    if connection_error.is_some() {
+        DisplayHealth::Disconnected
+    } else if let Some(status) = status {
+        if status.error.is_some() { DisplayHealth::SwitchBlocked } else { DisplayHealth::Ready }
+    } else {
+        DisplayHealth::Connecting
+    }
+}
 pub fn can_switch(status: &Status, target: &str) -> bool {
     !status.switch_in_progress
         && status.route != target
@@ -220,6 +236,14 @@ pub fn switch(target: &str, sender: Sender<Event>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn handoff_error_does_not_masquerade_as_a_connection_failure() {
+        let status = Status { error: Some("kernel recovered to intel after error -19".into()), ..Default::default() };
+        assert_eq!(display_health(Some(&status), None), DisplayHealth::SwitchBlocked);
+        assert_eq!(display_health(Some(&status), Some("IPC timed out")), DisplayHealth::Disconnected);
+        assert_eq!(display_health(None, None), DisplayHealth::Connecting);
+        assert_eq!(display_health(Some(&Status::default()), None), DisplayHealth::Ready);
+    }
     #[test]
     fn backend_query_timeout_is_bounded() {
         let started = Instant::now();
