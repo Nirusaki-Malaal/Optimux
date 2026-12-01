@@ -27,6 +27,11 @@ compositors and hardware.
 switching works on an Acer Predator PHN16-71, BIOS V1.20, with an RTX 4050.
 Both directions were checked for a visible desktop and working mouse/keyboard.
 
+The NVIDIA → Intel completion fix passed five live round trips (10 switches)
+on 1 December 2026, retaining 165 Hz, scale 1.25 and the compositor process.
+No duplicate-flip warning, flip timeout or held state occurred; the user
+confirmed normal image and input. See the [hardware test record](docs/validation/nvidia-intel-race-2026-12-01.json).
+
 The current stack uses stock Arch `7.3.6-arch1-1`, patched NVIDIA `620.73.04`
 and CI-built niri with patched Smithay. The kernel image is unchanged; driver
 and coordinator changes are external modules. Users install a prebuilt compositor

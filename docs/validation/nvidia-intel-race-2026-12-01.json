@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "date": "2026-12-01",
+  "tested_commit": "5e14f078901ee57709fb87f9e619aecebd1e0f62",
+  "hardware": {
+    "vendor": "Acer",
+    "model": "Predator PHN16-71",
+    "bios": "V1.20",
+    "discrete_gpu": "NVIDIA RTX 4050"
+  },
+  "software": {
+    "kernel": "7.3.6-arch1-1",
+    "nvidia_driver": "620.73.04",
+    "niri_sha256": "0119024a29a1229ef0709ccba328964e7f150cbe467ec1dc68ad51b127b6895d",
+    "module_build_ids": {
+      "optimus_registry": "a89362af1857098344d42c6ea0e6d0af8ae9d409",
+      "drm_handoff": "ca26eb1a0a6b24e43b76cc207f1afb9a3ddcd6b9",
+      "drm_handoff_control": "edddf7bbb8ae69e0367a6d3f2bc99daf1c3a2553",
+      "i915": "e56d78fc66b61774fcf37690a7c7ff4332a664ed",
+      "nvidia": "854f9ceea19910d6f1343f39a10b82ccf61d76e6",
+      "nvidia-modeset": "409264fe3298e34b879adb7839bd6f1d2829c4f6",
+      "nvidia-drm": "4968912f9a03c8d4ad46f75371662a5d2ecbaeee",
+      "nvidia-uvm": "0f2eb3fd84a81fea3a08a411fbc6c42d1ea0385a"
+    }
+  },
+  "test": {
+    "round_trips": 5,
+    "transitions": 10,
+    "sequence": "Intel to NVIDIA to Intel",
+    "nvidia_idle_seconds": [
+      2,
+      5,
+      15,
+      2,
+      15
+    ],
+    "stop_on_kernel_warning_or_failed_handoff": true
+  },
+  "result": {
+    "passed": true,
+    "operator_confirmed_image_and_input": true,
+    "compositor_process_retained": true,
+    "original_intel_route_restored": true,
+    "configured_panel_refresh_hz": 165,
+    "fractional_scale": 1.25,
+    "native_composition": true,
+    "flip_timeout_count": 0,
+    "duplicate_flip_warning_count": 0,
+    "held_state_count": 0
+  },
+  "source_disable_ms_by_destination": {
+    "intel": {
+      "min": 633.728,
+      "median": 643.692,
+      "max": 646.592
+    },
+    "nvidia": {
+      "min": 266.453,
+      "median": 277.381,
+      "max": 279.216
+    }
+  },
+  "limits": [
+    "Single hardware profile and boot session.",
+    "Configured refresh is not an FPS or latency benchmark.",
+    "This run does not cover suspend, logout, shutdown or indefinite stability."
+  ]
+}
