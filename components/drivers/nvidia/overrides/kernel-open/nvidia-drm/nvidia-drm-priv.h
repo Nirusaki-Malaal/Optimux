@@ -121,6 +121,7 @@ struct nv_drm_device {
     struct drm_handoff_endpoint *handoff_endpoint;
     NvU64 handoff_generation;
     unsigned int handoff_borrowers;
+    unsigned long handoff_idle_heads;
     bool handoff_blocked;
     bool handoff_resume_failed;
 

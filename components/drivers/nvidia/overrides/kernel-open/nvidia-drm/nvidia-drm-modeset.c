@@ -453,6 +453,11 @@ nv_drm_atomic_apply_modeset_config(struct drm_device *dev,
             struct nv_drm_crtc_state *nv_new_crtc_state =
                 to_nv_crtc_state(new_crtc_state);
 
+#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+            if (new_crtc_state->plane_mask) {
+                clear_bit(nv_crtc->head, &nv_dev->handoff_idle_heads);
+            }
+#endif
             if (nv_drm_vblank_module_param) {
                 if (!old_crtc_state->active && new_crtc_state->active) {
                     drm_crtc_vblank_on(crtc);
@@ -723,6 +728,24 @@ static void __nv_drm_handle_flip_event(struct nv_drm_crtc *nv_crtc)
      * messes up with event delivery order.
      */
     spin_lock(&dev->event_lock);
+#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+    /* Idle reconciliation and the delayed NVKMS callback may both observe
+     * the same detached flip. Only the first may retire it. Keep warnings
+     * for unexpected notifications on an active, unreserved scanout.
+     */
+    if (test_bit(nv_crtc->head, &nv_dev->handoff_idle_heads)) {
+        bool empty;
+
+        spin_lock(&nv_crtc->flip_list_lock);
+        empty = list_empty(&nv_crtc->flip_list);
+        spin_unlock(&nv_crtc->flip_list_lock);
+        if (empty) {
+            spin_unlock(&dev->event_lock);
+            wake_up_all(&nv_dev->flip_event_wq);
+            return;
+        }
+    }
+#endif
     nv_flip = nv_drm_crtc_dequeue_flip(nv_crtc);
     if (likely(nv_flip != NULL)) {
         struct nv_drm_flip *nv_deferred_flip, *nv_next_deferred_flip;
@@ -977,6 +1000,9 @@ static int nv_drm_atomic_commit_internal(struct drm_device *dev,
                 ret = -ETIMEDOUT;
                 goto done;
             }
+#if defined(CONFIG_DRM_DMUX_AUTH_EPOCH)
+            set_bit(nv_crtc->head, &nv_dev->handoff_idle_heads);
+#endif
             __nv_drm_handle_flip_event(nv_crtc);
         }
 

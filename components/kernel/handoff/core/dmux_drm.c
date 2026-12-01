@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #include <linux/atomic.h>
+#include <linux/delay.h>
 #include <linux/err.h>
 #include <linux/jiffies.h>
 #include <linux/sched.h>
@@ -658,6 +659,9 @@ static int dmux_submit_source_disable(struct dmux_drm_pins *pins,
 		.enter = dmux_disable_enter, .leave = dmux_disable_leave, .data = &a,
 	};
 	struct drm_atomic_commit *state;
+	struct drm_crtc_commit *drained = NULL;
+	unsigned long deadline;
+	unsigned int retries = 0;
 	int i, idx, ret;
 #endif
 
@@ -678,8 +682,6 @@ static int dmux_submit_source_disable(struct dmux_drm_pins *pins,
 		return -EOPNOTSUPP;
 
 	if (drain_planes) {
-		struct drm_crtc_commit *drained = NULL;
-
 		if (!drm_dev_enter(crtc->dev, &idx))
 			return -ENODEV;
 		ret = dmux_prepare_source(pins, connector, crtc, ctx, &state, true, false);
@@ -697,23 +699,61 @@ static int dmux_submit_source_disable(struct dmux_drm_pins *pins,
 		    !completion_done(&drained->cleanup_done) ||
 		    crtc->state->commit != drained || !crtc->state->active ||
 		    !crtc->state->enable || crtc->state->plane_mask ||
-		    crtc->state->connector_mask != drm_connector_mask(connector))
-			ret = -ENOTRECOVERABLE;
-		drm_crtc_commit_put(drained);
-		if (ret)
-			return ret;
+		    crtc->state->connector_mask != drm_connector_mask(connector)) {
+			pr_err("dmux: source drain invalid flip=%d hw=%d cleanup=%d exact=%d active=%d enable=%d planes=%x connectors=%x expected=%x\n",
+				completion_done(&drained->flip_done), completion_done(&drained->hw_done),
+				completion_done(&drained->cleanup_done), crtc->state->commit == drained,
+				crtc->state->active, crtc->state->enable, crtc->state->plane_mask,
+				crtc->state->connector_mask, drm_connector_mask(connector));
+			drm_crtc_commit_put(drained);
+			return -ENOTRECOVERABLE;
+		}
 	}
-	if (!drm_dev_enter(crtc->dev, &idx))
-		return drain_planes ? -ENOTRECOVERABLE : -ENODEV;
-	ret = dmux_prepare_source(pins, connector, crtc, ctx, &state, false, drain_planes);
-	drm_dev_exit(idx);
-	if (!ret)
-		ret = dmux_submit_prepared(pins, i, state, crtc, &admission, out);
-	/* A published plane drain already changed scanout. Do not retry or
-	 * report a harmless pre-publication failure if head shutdown fails.
-	 */
-	if (ret && drain_planes)
-		ret = -ENOTRECOVERABLE;
+	deadline = jiffies + msecs_to_jiffies(1000);
+	for (;;) {
+		if (!drm_dev_enter(crtc->dev, &idx)) {
+			ret = -ENODEV;
+			break;
+		}
+		ret = dmux_prepare_source(pins, connector, crtc, ctx, &state,
+					  false, drain_planes);
+		if (!ret && drained && crtc->state->commit != drained) {
+			drm_atomic_commit_put(state);
+			ret = -ESTALE;
+		}
+		drm_dev_exit(idx);
+		if (!ret)
+			ret = dmux_submit_prepared(pins, i, state, crtc, &admission, out);
+		if (!drained || !time_before(jiffies, deadline))
+			break;
+		/* These errors are pre-publication. Release modeset locks so an
+		 * event callback can finish, then revalidate the exact drain commit
+		 * under fresh locks and fresh authority admission. Never drain twice.
+		 */
+		if (ret == -EDEADLK || ret == -EAGAIN || ret == -EBUSY) {
+			if (!retries++)
+				pr_info("dmux: retrying source head-disable admission: %d\n", ret);
+		}
+		if (ret == -EDEADLK) {
+			ret = drm_modeset_backoff(ctx);
+			if (ret)
+				break;
+		} else if (ret == -EAGAIN || ret == -EBUSY) {
+			drm_modeset_drop_locks(ctx);
+			usleep_range(1000, 2000);
+		} else {
+			break;
+		}
+	}
+	if (drained) {
+		drm_crtc_commit_put(drained);
+		if (ret) {
+			pr_err("dmux: source head-disable after drain failed: %d\n", ret);
+			ret = -ENOTRECOVERABLE;
+		} else if (retries) {
+			pr_info("dmux: source head-disable recovered after %u retries\n", retries);
+		}
+	}
 	return ret;
 #else
 	return -EOPNOTSUPP;

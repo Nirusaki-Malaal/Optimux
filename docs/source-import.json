@@ -252,7 +252,7 @@
     {
       "source": "kernel-handoff/core/dmux_drm.c",
       "destination": "components/kernel/handoff/core/dmux_drm.c",
-      "sha256": "54711b39fffe4fdcb026256af90737f9963732d0b9fe7e1a77da812093263205",
+      "sha256": "b4d7f0306e2aaa66a987804032a4b03706303e4446d3a3c73b4574b630dd3b57",
       "original_import_sha256": "eaeda8963f8def3299dc297bf9223d2a0af063b987387d2b005694e942213f85"
     },
     {
@@ -902,7 +902,7 @@
     {
       "source": "patches-nvidia/source-manifest.json",
       "destination": "components/drivers/nvidia/patches/source-manifest.json",
-      "sha256": "962f48122adb72ab6c1add3f1bd1d350cfc2cec2086e1e7d0a15365e7c5b5dab",
+      "sha256": "01bc631abfadb23ee648c0438be421c6bff869ca7eabb77ac977c5d96667eb34",
       "original_import_sha256": "0e2fb715b5f3fad374b27863019e6a841648dddb2c441beb2d4cbd412d32819f"
     },
     {
@@ -2031,7 +2031,8 @@
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-priv.h",
       "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-priv.h",
-      "sha256": "66b38283cb803eec6e560db7af5b9ae36e991b7acba227e90920a585b7fa3a4e"
+      "sha256": "37ea569b3b41cb07129854363af56302c9cf312affb2dd5974853286785167c4",
+      "original_import_sha256": "66b38283cb803eec6e560db7af5b9ae36e991b7acba227e90920a585b7fa3a4e"
     },
     {
       "source": "nvidia-driver-work/kernel-open/common/inc/nv-proto.h",
@@ -2102,7 +2103,7 @@
     {
       "source": "nvidia-driver-work/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
       "destination": "components/drivers/nvidia/overrides/kernel-open/nvidia-drm/nvidia-drm-modeset.c",
-      "sha256": "834a803f9110529635e04192b38fe18ebe074572926d0f4c743ec6222e369888",
+      "sha256": "3be3f416bef420d6e6b937e4e3ffae06681f2c31c199fa81c08c53f53b7aebc0",
       "original_import_sha256": "2b28c29bd40dbf93e130d8f8399b062d4a4192379acb64580c9e71ce331f98dd"
     },
     {
@@ -2364,6 +2365,12 @@
       "source": "patches-nvidia/0037-sync-existing-driver-documentation-cleanup.patch",
       "destination": "components/drivers/nvidia/patches/0037-sync-existing-driver-documentation-cleanup.patch",
       "sha256": "853e989cc1d8ac8dadca65a71c3c9a1edb74bb0bc361d21c27d4c4a085200b09"
+    },
+    {
+      "source": "patches-nvidia/0038-retire-detached-flips-idempotently.patch",
+      "destination": "components/drivers/nvidia/patches/0038-retire-detached-flips-idempotently.patch",
+      "sha256": "096338aaa82e660d668aa91baf2637fd339ae67d18881dd3b0a26ed17666f204",
+      "original_import_sha256": "6f7a97b47205c53d412dec73f8b3183a2d2d14c9e6e46b55f9ea4f551064a831"
     }
   ],
   "excluded": [

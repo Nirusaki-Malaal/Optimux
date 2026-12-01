@@ -169,7 +169,7 @@
   },
   "kernel-open/nvidia-drm/nvidia-drm-priv.h": {
     "before_sha256": "6e01e0e1470440ca60bc0d4e59179f27eccd4ebd6300511d3a84cae503483b5b",
-    "after_sha256": "66b38283cb803eec6e560db7af5b9ae36e991b7acba227e90920a585b7fa3a4e"
+    "after_sha256": "37ea569b3b41cb07129854363af56302c9cf312affb2dd5974853286785167c4"
   },
   "kernel-open/common/inc/nv-proto.h": {
     "before_sha256": "9f5b496965528271be1b773754558a504484d681233a22f052eaabfdb85b926c",
@@ -225,7 +225,7 @@
   },
   "kernel-open/nvidia-drm/nvidia-drm-modeset.c": {
     "before_sha256": "49028ddaaed0541c442e6464c51be04ee9287addc4b4cd310d820c137b27f612",
-    "after_sha256": "834a803f9110529635e04192b38fe18ebe074572926d0f4c743ec6222e369888"
+    "after_sha256": "3be3f416bef420d6e6b937e4e3ffae06681f2c31c199fa81c08c53f53b7aebc0"
   },
   "kernel-open/nvidia-drm/nvidia-drm-modeset.h": {
     "before_sha256": "2b56f445ba13753452c968decd92e40d0dd16044e09eb80049f09dbeb48bf61f",
