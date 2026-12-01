@@ -451,6 +451,40 @@ free:
 }
 EXPORT_SYMBOL_GPL(dmux_phn16_provider_create);
 
+int dmux_phn16_provider_reauthorize(struct dmux_phn16_provider *p,
+	struct dmux_drm_owner *owner, const struct dmux_phn16_scanout scanout[2],
+	enum dmux_route expected)
+{
+	struct dmux_drm_owner *old;
+	struct dmux_drm_pins *pins;
+	bool discrete;
+	int ret;
+
+	if (!p || !owner || !scanout || !scanout[0].fb || !scanout[1].fb ||
+	    (expected != DMUX_A && expected != DMUX_B) ||
+	    !dmux_drm_owner_same_devices(p->owner, owner))
+		return -EINVAL;
+	if (p->route.uncertain)
+		return -ENOTRECOVERABLE;
+	ret = dmux_drm_registered_pins_get(owner, p->route.intel_panel->dev,
+		scanout[0].fb, p->route.nv_panel->dev, scanout[1].fb, &pins);
+	if (ret)
+		return ret;
+	ret = dmux_drm_wait_panel_route(pins, &p->route, &discrete, PHN16_DRAIN_MS);
+	if (!ret && (discrete != (expected == DMUX_B) ||
+		     p->route.intel_aux_held != discrete))
+		ret = -ESTALE;
+	if (!ret) {
+		dmux_drm_owner_get(owner);
+		old = p->owner;
+		p->owner = owner;
+		dmux_drm_owner_put(old);
+	}
+	dmux_drm_pins_put(pins);
+	return ret;
+}
+EXPORT_SYMBOL_GPL(dmux_phn16_provider_reauthorize);
+
 int dmux_phn16_provider_destroy(struct dmux_phn16_provider *p)
 {
 	int ret = dmux_group_destroy(p->group);

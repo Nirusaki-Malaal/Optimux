@@ -54,6 +54,11 @@ struct dmux_phn16_provider *dmux_phn16_provider_create(
 	struct drm_connector *nvidia, u32 display,
 	const struct dmux_phn16_scanout initial[2], u64 generation,
 	const struct dmux_phn16_hooks *hooks, void *data);
+/* Native control serializes this against SUBMIT and verifies no transaction
+ * or held pins remain. Fresh owner and route proof preserve AUX ownership.
+ */
+int dmux_phn16_provider_reauthorize(struct dmux_phn16_provider *,
+	struct dmux_drm_owner *, const struct dmux_phn16_scanout [2], enum dmux_route);
 int dmux_phn16_provider_destroy(struct dmux_phn16_provider *provider);
 void dmux_phn16_provider_invalidate(struct dmux_phn16_provider *provider);
 /* Retire a completed HELD transaction after the driver's reset proof.

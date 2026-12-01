@@ -362,6 +362,86 @@ static int unbind_native(const struct dmux_manual_unbind *request)
 	return ret;
 }
 
+static int reauthorize_native(const struct dmux_manual_request *request)
+{
+	struct dmux_drm_owner *owner;
+	struct dmux_phn16_scanout scanout[2] = {};
+	struct dmux_snapshot snapshot;
+	struct drm_display_mode mode[2];
+	struct dmux_phn16_provider *provider;
+	int i, ret, entered[2], count = 0;
+
+	if (request->abi != DMUX_MANUAL_ABI || !request->generation ||
+	    (request->target != DMUX_MANUAL_INTEL && request->target != DMUX_MANUAL_NVIDIA) ||
+	    memchr_inv(request->reserved, 0, sizeof(request->reserved)))
+		return -EINVAL;
+	mutex_lock(&binding_lock);
+	mutex_lock(&manual_lock);
+	ret = authenticate(request->drm_fd);
+	if (ret)
+		goto unlock;
+	if (manual_tx) {
+		dmux_snapshot(manual_tx, &snapshot);
+		if (!snapshot.done || snapshot.pins_held || snapshot.state == DMUX_HELD) {
+			ret = -EBUSY;
+			goto unlock;
+		}
+		if (snapshot.generation != request->generation || snapshot.route != request->target) {
+			ret = -ESTALE;
+			goto unlock;
+		}
+	}
+	provider = manual_provider;
+	manual_withdrawing = true;
+	mutex_unlock(&manual_lock);
+	owner = dmux_drm_owner_create(manual_devices[0], manual_files[0],
+				     manual_devices[1], manual_files[1]);
+	ret = IS_ERR(owner) ? PTR_ERR(owner) : 0;
+	if (ret)
+		goto restore;
+	for (i = 0; i < 2; i++) {
+		if (!drm_dev_enter(manual_devices[i], &entered[i])) {
+			ret = -ENODEV;
+			goto put_owner;
+		}
+		count++;
+	}
+	for (i = 0; i < 2; i++) {
+		struct drm_file *file = manual_files[i]->private_data;
+
+		scanout[i].crtc = drm_crtc_find(manual_devices[i], file, request->scanout[i].crtc_id);
+		scanout[i].fb = drm_framebuffer_lookup(manual_devices[i], file,
+						      request->scanout[i].framebuffer_id);
+		if (!scanout[i].crtc || !scanout[i].fb) {
+			ret = -ENOENT;
+			break;
+		}
+		ret = drm_handoff_mode_from_user(manual_devices[i], &mode[i], &request->scanout[i].mode);
+		if (ret)
+			break;
+		scanout[i].mode = &mode[i];
+	}
+	while (count)
+		drm_dev_exit(entered[--count]);
+	if (!ret)
+		ret = dmux_phn16_provider_reauthorize(provider, owner, scanout,
+			request->target == DMUX_MANUAL_NVIDIA ? DMUX_B : DMUX_A);
+	for (i = 0; i < 2; i++)
+		if (scanout[i].fb)
+			drm_framebuffer_put(scanout[i].fb);
+put_owner:
+	while (count)
+		drm_dev_exit(entered[--count]);
+	dmux_drm_owner_put(owner);
+restore:
+	mutex_lock(&manual_lock);
+	manual_withdrawing = false;
+unlock:
+	mutex_unlock(&manual_lock);
+	mutex_unlock(&binding_lock);
+	return ret;
+}
+
 static long manual_ioctl(struct file *file, unsigned int command, unsigned long argument)
 {
 	void __user *user = (void __user *)argument;
@@ -374,6 +454,11 @@ static long manual_ioctl(struct file *file, unsigned int command, unsigned long 
 	struct dmux_tx *retired = NULL;
 	int ret;
 
+	if (command == DMUX_MANUAL_REAUTHORIZE) {
+		if (copy_from_user(&request, user, sizeof(request)))
+			return -EFAULT;
+		return reauthorize_native(&request);
+	}
 	if (command == DMUX_MANUAL_BIND) {
 		if (copy_from_user(&bind, user, sizeof(bind)))
 			return -EFAULT;

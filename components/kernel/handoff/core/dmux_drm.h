@@ -29,6 +29,7 @@ struct dmux_drm_guard {
  */
 struct dmux_drm_owner *dmux_drm_owner_create(struct drm_device *a,
 	struct file *fa, struct drm_device *b, struct file *fb);
+bool dmux_drm_owner_same_devices(struct dmux_drm_owner *, struct dmux_drm_owner *);
 void dmux_drm_owner_get(struct dmux_drm_owner *);
 void dmux_drm_owner_put(struct dmux_drm_owner *);
 void dmux_drm_owner_revoke(struct dmux_drm_owner *);

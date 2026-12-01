@@ -253,13 +253,13 @@
     {
       "source": "kernel-handoff/core/dmux_drm.c",
       "destination": "components/kernel/handoff/core/dmux_drm.c",
-      "sha256": "b4d7f0306e2aaa66a987804032a4b03706303e4446d3a3c73b4574b630dd3b57",
+      "sha256": "a327c0c652adee557d52dfefb3dc9f1adfc131825e29eef991d448f2af19aebd",
       "original_import_sha256": "eaeda8963f8def3299dc297bf9223d2a0af063b987387d2b005694e942213f85"
     },
     {
       "source": "kernel-handoff/core/dmux_drm.h",
       "destination": "components/kernel/handoff/core/dmux_drm.h",
-      "sha256": "dc24231f304e4cde2412797b9087bc12b919d125eb6fb5a1790819807596cf02",
+      "sha256": "f3785cbbbadaa146796a1b78f0696d3970a2f95d5246635504c6e030e539118a",
       "original_import_sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
     },
     {
@@ -275,7 +275,8 @@
     {
       "source": "kernel-handoff/core/dmux_manual.c",
       "destination": "components/kernel/handoff/core/dmux_manual.c",
-      "sha256": "9aaacf19edc5c53e93a5721c4ca5e9f4ff71cd278dfc53792532b39ed6ea86ef"
+      "sha256": "d61929781dda89b3ec20e263780e8cacbb36de742481d367fec8f963340b07dc",
+      "original_import_sha256": "9aaacf19edc5c53e93a5721c4ca5e9f4ff71cd278dfc53792532b39ed6ea86ef"
     },
     {
       "source": "kernel-handoff/core/dmux_manual.h",
@@ -290,7 +291,8 @@
     {
       "source": "kernel-handoff/core/dmux_manual_uapi.h",
       "destination": "components/kernel/handoff/core/dmux_manual_uapi.h",
-      "sha256": "646b89e37e69e15d02977e8114b5356c15240c1ee871119b69e775b14f400ce7"
+      "sha256": "ed256e84f2f9d9e498708610ec18ee1db6ae59f0356d81872d919cbd3e375e21",
+      "original_import_sha256": "646b89e37e69e15d02977e8114b5356c15240c1ee871119b69e775b14f400ce7"
     },
     {
       "source": "kernel-handoff/core/dmux_nvkms_kunit.c",
@@ -306,13 +308,14 @@
     {
       "source": "kernel-handoff/core/dmux_phn16_provider.c",
       "destination": "components/kernel/handoff/core/dmux_phn16_provider.c",
-      "sha256": "8c2e2fc22a204c3222034daadc067e50e5ab1bbbdcf0115c6d4c35c3860e9615",
+      "sha256": "63bcd9d14a789e9b4c2e0d341f22daa8aa2f75a94d381b3b3418738c73f665ca",
       "original_import_sha256": "ce877b7e8afb87aeb224a394a002f015eee128a1d1ad3e834af188aa615a7514"
     },
     {
       "source": "kernel-handoff/core/dmux_phn16_provider.h",
       "destination": "components/kernel/handoff/core/dmux_phn16_provider.h",
-      "sha256": "da91f9199cf2e8a44809f187ea308e56fca26399f9a632795d2095011b0cceaf"
+      "sha256": "22b36e7122d469873ece0c6d52048cd34e7afe5645af533c3beceab6dbfa5a98",
+      "original_import_sha256": "da91f9199cf2e8a44809f187ea308e56fca26399f9a632795d2095011b0cceaf"
     },
     {
       "source": "kernel-handoff/drm-integration.md",

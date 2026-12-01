@@ -91,6 +91,7 @@ struct dmux_manual_unbind {
 #define DMUX_MANUAL_OBSERVE _IOWR('H', 0x43, struct dmux_manual_observation)
 #define DMUX_MANUAL_ACK _IOW('H', 0x44, struct dmux_manual_observation)
 #define DMUX_MANUAL_UNBIND _IOW('H', 0x45, struct dmux_manual_unbind)
+#define DMUX_MANUAL_REAUTHORIZE _IOW('H', 0x46, struct dmux_manual_request)
 
 #define DMUX_MANUAL_SUBMIT _IOW('H', 0x40, struct dmux_manual_request)
 #define DMUX_MANUAL_STATUS _IOWR('H', 0x41, struct dmux_manual_status)

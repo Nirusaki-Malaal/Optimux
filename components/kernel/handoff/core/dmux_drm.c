@@ -51,6 +51,12 @@ static void owner_free(struct kref *ref)
 	}
 	kfree(o);
 }
+bool dmux_drm_owner_same_devices(struct dmux_drm_owner *a, struct dmux_drm_owner *b)
+{
+	return a && b && a->dev[0] == b->dev[0] && a->dev[1] == b->dev[1];
+}
+EXPORT_SYMBOL_GPL(dmux_drm_owner_same_devices);
+
 void dmux_drm_owner_get(struct dmux_drm_owner *o) { kref_get(&o->ref); }
 EXPORT_SYMBOL_GPL(dmux_drm_owner_get);
 void dmux_drm_owner_put(struct dmux_drm_owner *o) { kref_put(&o->ref, owner_free); }

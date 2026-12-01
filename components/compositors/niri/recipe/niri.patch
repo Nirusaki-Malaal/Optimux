@@ -2648,10 +2648,10 @@ index 545c365..4e0d124 100644
          assert_eq!(
 diff --git a/src/backend/manual_handoff.rs b/src/backend/manual_handoff.rs
 new file mode 100644
-index 0000000..e61b201
+index 0000000..e3806a0
 --- /dev/null
 +++ b/src/backend/manual_handoff.rs
-@@ -0,0 +1,318 @@
+@@ -0,0 +1,330 @@
 +//! Transport for the experimental paired DRM coordinator.
 +//!
 +//! These descriptors must duplicate the compositor's original primary DRM
@@ -2849,6 +2849,18 @@ index 0000000..e61b201
 +            ..Default::default()
 +        };
 +        self.call(command::<Request>(1, 0x40), &mut request)
++    }
++
++    pub fn reauthorize(&self, route: Route, scanout: [Scanout; 2]) -> io::Result<()> {
++        let mut request = Request {
++            abi: ABI,
++            fd: self.descriptors(),
++            target: route as u32,
++            generation: self.generation,
++            scanout,
++            ..Default::default()
++        };
++        self.call(command::<Request>(1, 0x46), &mut request)
 +    }
 +
 +    pub fn status(&self) -> io::Result<Option<Status>> {
@@ -3223,7 +3235,7 @@ index 0000000..99eb534
 +    }
 +}
 diff --git a/src/backend/tty.rs b/src/backend/tty.rs
-index 22e4940..27b476d 100644
+index 22e4940..f314028 100644
 --- a/src/backend/tty.rs
 +++ b/src/backend/tty.rs
 @@ -1,3 +1,8 @@
@@ -3326,7 +3338,7 @@ index 22e4940..27b476d 100644
              }
              UdevEvent::Removed { device_id } => {
                  if !self.session.is_active() {
-@@ -753,6 +794,7 @@ impl Tty {
+@@ -753,11 +794,13 @@ impl Tty {
                      self.on_output_config_changed(niri);
                  }
  
@@ -3334,7 +3346,13 @@ index 22e4940..27b476d 100644
                  self.refresh_ipc_outputs(niri);
  
                  niri.notify_activity();
-@@ -829,6 +871,30 @@ impl Tty {
+                 niri.monitors_active = true;
+                 self.set_monitors_active(true);
++                self.begin_manual_panel_resume(niri);
+                 niri.queue_redraw_all();
+             }
+         }
+@@ -829,6 +872,30 @@ impl Tty {
                  .add_node(render_node, gbm.clone())
                  .context("error adding render node to GPU manager")?;
  
@@ -3365,7 +3383,7 @@ index 22e4940..27b476d 100644
              Ok(render_node)
          };
  
-@@ -859,26 +925,11 @@ impl Tty {
+@@ -859,26 +926,11 @@ impl Tty {
                  debug!("bound legacy EGL to wl_display");
              }
  
@@ -3393,7 +3411,7 @@ index 22e4940..27b476d 100644
              let default_feedback =
                  DmabufFeedbackBuilder::new(render_node.dev_id(), primary_formats.clone())
                      .build()
-@@ -893,11 +944,23 @@ impl Tty {
+@@ -893,11 +945,23 @@ impl Tty {
  
              // Update the dmabuf feedbacks for all surfaces.
              for (node, device) in self.devices.iter_mut() {
@@ -3419,7 +3437,7 @@ index 22e4940..27b476d 100644
                          device.render_node,
                          *node,
                      ) {
-@@ -992,6 +1055,18 @@ impl Tty {
+@@ -992,6 +1056,18 @@ impl Tty {
              return;
          };
  
@@ -3438,7 +3456,7 @@ index 22e4940..27b476d 100644
          // DrmScanner will preserve any existing connector-CRTC mapping.
          let scan_result = match device.drm_scanner.scan_connectors(&device.drm) {
              Ok(x) => x,
-@@ -1264,7 +1339,29 @@ impl Tty {
+@@ -1264,7 +1340,29 @@ impl Tty {
          connector: connector::Info,
          crtc: crtc::Handle,
      ) -> anyhow::Result<()> {
@@ -3468,7 +3486,7 @@ index 22e4940..27b476d 100644
          debug!("connecting connector: {connector_name}");
  
          let device = self.devices.get_mut(&node).context("missing device")?;
-@@ -1329,6 +1426,7 @@ impl Tty {
+@@ -1329,6 +1427,7 @@ impl Tty {
              );
          }
  
@@ -3476,7 +3494,7 @@ index 22e4940..27b476d 100644
          debug!("picking mode: {mode:?}");
  
          let mut orientation = None;
-@@ -1388,28 +1486,27 @@ impl Tty {
+@@ -1388,28 +1487,27 @@ impl Tty {
          // Update the output mode.
          let (physical_width, physical_height) = connector.size().unwrap_or((0, 0));
  
@@ -3521,7 +3539,7 @@ index 22e4940..27b476d 100644
          output.user_data().insert_if_missing(|| output_name.clone());
          if let Some(x) = orientation {
              output.user_data().insert_if_missing(|| PanelOrientation(x));
-@@ -1517,22 +1614,31 @@ impl Tty {
+@@ -1517,22 +1615,31 @@ impl Tty {
          }
  
          let mut dmabuf_feedback = None;
@@ -3568,7 +3586,7 @@ index 22e4940..27b476d 100644
              }
          }
  
-@@ -1557,7 +1663,16 @@ impl Tty {
+@@ -1557,7 +1664,16 @@ impl Tty {
          let sequence_delta_plot_name =
              tracy_client::PlotName::new_leak(format!("{connector_name} sequence delta"));
  
@@ -3585,7 +3603,7 @@ index 22e4940..27b476d 100644
              name: output_name,
              connector: connector.handle(),
              compositor,
-@@ -1574,7 +1689,16 @@ impl Tty {
+@@ -1574,7 +1690,16 @@ impl Tty {
          let res = device.surfaces.insert(crtc, surface);
          assert!(res.is_none(), "crtc must not have already existed");
  
@@ -3603,7 +3621,7 @@ index 22e4940..27b476d 100644
  
          if niri.monitors_active {
              // Redraw the new monitor.
-@@ -1621,19 +1745,15 @@ impl Tty {
+@@ -1621,19 +1746,15 @@ impl Tty {
  
          debug!("disconnecting connector: {:?}", surface.name.connector);
  
@@ -3632,7 +3650,7 @@ index 22e4940..27b476d 100644
      }
  
      fn on_vblank(
-@@ -1646,6 +1766,15 @@ impl Tty {
+@@ -1646,6 +1767,15 @@ impl Tty {
          let span = tracy_client::span!("Tty::on_vblank");
  
          let now = get_monotonic_time();
@@ -3648,7 +3666,7 @@ index 22e4940..27b476d 100644
  
          let Some(device) = self.devices.get_mut(&node) else {
              // I've seen it happen.
-@@ -1658,6 +1787,14 @@ impl Tty {
+@@ -1658,6 +1788,14 @@ impl Tty {
              return;
          };
  
@@ -3663,7 +3681,7 @@ index 22e4940..27b476d 100644
          // Finish the Tracy frame, if any.
          drop(surface.vblank_frame.take());
  
-@@ -1701,19 +1838,7 @@ impl Tty {
+@@ -1701,19 +1839,7 @@ impl Tty {
              .unwrap()
              .message(&message, 0);
  
@@ -3684,7 +3702,7 @@ index 22e4940..27b476d 100644
          let Some(output_state) = niri.output_state.get_mut(&output) else {
              error!("missing output state for {name}");
              return;
-@@ -1773,6 +1898,10 @@ impl Tty {
+@@ -1773,6 +1899,10 @@ impl Tty {
          // Mark the last frame as submitted.
          match surface.compositor.frame_submitted() {
              Ok(Some((mut feedback, target_presentation_time))) => {
@@ -3695,7 +3713,7 @@ index 22e4940..27b476d 100644
                  let refresh = match refresh_interval {
                      Some(refresh) => {
                          if output_state.frame_clock.vrr() {
-@@ -1877,6 +2006,33 @@ impl Tty {
+@@ -1877,6 +2007,33 @@ impl Tty {
          self.session.seat()
      }
  
@@ -3729,7 +3747,7 @@ index 22e4940..27b476d 100644
      pub fn with_primary_renderer<T>(
          &mut self,
          f: impl FnOnce(&mut GlesRenderer) -> T,
-@@ -1888,6 +2044,63 @@ impl Tty {
+@@ -1888,6 +2045,63 @@ impl Tty {
          Some(f(renderer.as_gles_renderer()))
      }
  
@@ -3793,7 +3811,7 @@ index 22e4940..27b476d 100644
      pub fn primary_render_node(&mut self) -> Option<DrmNode> {
          // Only meaningful while the primary renderer exists.
          self.gpu_manager
-@@ -1905,8 +2118,13 @@ impl Tty {
+@@ -1905,8 +2119,13 @@ impl Tty {
          let span = tracy_client::span!("Tty::render");
  
          let mut rv = RenderResult::Skipped;
@@ -3808,7 +3826,7 @@ index 22e4940..27b476d 100644
          let Some(device) = self.devices.get_mut(&tty_state.node) else {
              error!("missing output device");
              return rv;
-@@ -1925,24 +2143,37 @@ impl Tty {
+@@ -1925,24 +2144,37 @@ impl Tty {
              return rv;
          }
  
@@ -3852,7 +3870,7 @@ index 22e4940..27b476d 100644
          let mut elements = niri.render_to_vec(ctx, output, true);
  
          // Visualize the damage, if enabled.
-@@ -1970,7 +2201,7 @@ impl Tty {
+@@ -1970,7 +2202,7 @@ impl Tty {
                  flags.remove(primary_scanout_flag);
                  flags.remove(FrameFlags::ALLOW_OVERLAY_PLANE_SCANOUT);
              }
@@ -3861,7 +3879,7 @@ index 22e4940..27b476d 100644
                  flags.remove(FrameFlags::ALLOW_CURSOR_PLANE_SCANOUT);
              }
              if debug.skip_cursor_only_updates_during_vrr {
-@@ -1983,10 +2214,14 @@ impl Tty {
+@@ -1983,10 +2215,14 @@ impl Tty {
              flags
          };
  
@@ -3876,7 +3894,7 @@ index 22e4940..27b476d 100644
                  let needs_sync = res.needs_sync()
                      || self
                          .config
-@@ -2002,6 +2237,7 @@ impl Tty {
+@@ -2002,6 +2238,7 @@ impl Tty {
                      }
                  }
  
@@ -3884,7 +3902,7 @@ index 22e4940..27b476d 100644
                  niri.update_primary_scanout_output(output, &res.states);
                  if let Some(dmabuf_feedback) = surface.dmabuf_feedback.as_ref() {
                      niri.send_dmabuf_feedbacks(output, dmabuf_feedback, &res.states);
-@@ -2012,6 +2248,7 @@ impl Tty {
+@@ -2012,6 +2249,7 @@ impl Tty {
                          niri.take_presentation_feedbacks(output, &res.states);
                      let data = (presentation_feedbacks, target_presentation_time);
  
@@ -3892,7 +3910,7 @@ index 22e4940..27b476d 100644
                      match drm_compositor.queue_frame(data) {
                          Ok(()) => {
                              let output_state = niri.output_state.get_mut(output).unwrap();
-@@ -2034,6 +2271,16 @@ impl Tty {
+@@ -2034,6 +2272,16 @@ impl Tty {
                              output_state.frame_callback_sequence =
                                  output_state.frame_callback_sequence.wrapping_add(1);
  
@@ -3909,7 +3927,7 @@ index 22e4940..27b476d 100644
                              return RenderResult::Submitted;
                          }
                          Err(err) => {
-@@ -2060,6 +2307,10 @@ impl Tty {
+@@ -2060,6 +2308,10 @@ impl Tty {
      }
  
      pub fn change_vt(&mut self, vt: i32) {
@@ -3920,7 +3938,7 @@ index 22e4940..27b476d 100644
          if let Err(err) = self.session.change_vt(vt) {
              warn!("error changing VT: {err}");
          }
-@@ -2087,40 +2338,47 @@ impl Tty {
+@@ -2087,40 +2339,47 @@ impl Tty {
      }
  
      pub fn import_dmabuf(&mut self, dmabuf: &Dmabuf) -> bool {
@@ -3995,7 +4013,7 @@ index 22e4940..27b476d 100644
          let crtc = tty_state.crtc;
  
          let device = self
-@@ -2130,7 +2388,11 @@ impl Tty {
+@@ -2130,7 +2389,11 @@ impl Tty {
  
          let surface = device.surfaces.get(&crtc).context("missing surface")?;
          if let Some(gamma_props) = &surface.gamma_props {
@@ -4008,7 +4026,7 @@ index 22e4940..27b476d 100644
          } else {
              // Setting gamma is not supported.
              Ok(0)
-@@ -2138,7 +2400,22 @@ impl Tty {
+@@ -2138,7 +2401,22 @@ impl Tty {
      }
  
      pub fn set_gamma(&mut self, output: &Output, ramp: Option<Vec<u16>>) -> anyhow::Result<()> {
@@ -4032,7 +4050,7 @@ index 22e4940..27b476d 100644
          let crtc = tty_state.crtc;
  
          let device = self
-@@ -2147,16 +2424,15 @@ impl Tty {
+@@ -2147,16 +2425,15 @@ impl Tty {
              .context("missing device")?;
          let surface = device.surfaces.get_mut(&crtc).context("missing surface")?;
  
@@ -4052,7 +4070,7 @@ index 22e4940..27b476d 100644
          gamma_props.set_gamma(&device.drm, ramp)
      }
  
-@@ -2168,6 +2444,13 @@ impl Tty {
+@@ -2168,6 +2445,13 @@ impl Tty {
  
          for (node, device) in &self.devices {
              for (connector, crtc) in device.drm_scanner.crtcs() {
@@ -4066,7 +4084,7 @@ index 22e4940..27b476d 100644
                  let connector_name = format_connector_name(connector);
                  let physical_size = connector.size();
                  let output_name = device.known_crtc_name(&crtc, connector, disable_monitor_names);
-@@ -2233,14 +2516,7 @@ impl Tty {
+@@ -2233,14 +2517,7 @@ impl Tty {
                      });
                  let vrr_enabled = surface.is_some_and(|surface| surface.compositor.vrr_enabled());
  
@@ -4082,7 +4100,7 @@ index 22e4940..27b476d 100644
  
                  let id = device.known_crtcs.get(&crtc).map(|info| info.id);
                  let id = id.unwrap_or_else(|| {
-@@ -2276,6 +2552,24 @@ impl Tty {
+@@ -2276,6 +2553,24 @@ impl Tty {
              }
          }
  
@@ -4107,7 +4125,7 @@ index 22e4940..27b476d 100644
          let mut guard = self.ipc_outputs.lock().unwrap();
          *guard = ipc_outputs;
          niri.ipc_outputs_changed = true;
-@@ -2308,8 +2602,16 @@ impl Tty {
+@@ -2308,8 +2603,16 @@ impl Tty {
              return;
          }
  
@@ -4124,7 +4142,7 @@ index 22e4940..27b476d 100644
                  if let Err(err) = surface.compositor.clear() {
                      warn!("error clearing drm surface: {err:?}");
                  }
-@@ -2320,31 +2622,36 @@ impl Tty {
+@@ -2320,31 +2623,36 @@ impl Tty {
      pub fn set_output_on_demand_vrr(&mut self, niri: &mut Niri, output: &Output, enable_vrr: bool) {
          let _span = tracy_client::span!("Tty::set_output_on_demand_vrr");
  
@@ -4179,7 +4197,7 @@ index 22e4940..27b476d 100644
      }
  
      fn compute_ignored_nodes(&self) -> HashSet<DrmNode> {
-@@ -2442,6 +2749,13 @@ impl Tty {
+@@ -2442,6 +2750,13 @@ impl Tty {
  
          for (&node, device) in &mut self.devices {
              for (&crtc, surface) in device.surfaces.iter_mut() {
@@ -4193,7 +4211,7 @@ index 22e4940..27b476d 100644
                  let config = self
                      .config
                      .borrow()
-@@ -2503,18 +2817,7 @@ impl Tty {
+@@ -2503,18 +2818,7 @@ impl Tty {
                      continue;
                  }
  
@@ -4213,7 +4231,7 @@ index 22e4940..27b476d 100644
                  let Some(output_state) = niri.output_state.get_mut(&output) else {
                      error!("missing state for output {:?}", surface.name.connector);
                      continue;
-@@ -2577,6 +2880,13 @@ impl Tty {
+@@ -2577,6 +2881,13 @@ impl Tty {
              let disable_monitor_names = config.debug.disable_monitor_names;
  
              for (connector, crtc) in device.drm_scanner.crtcs() {
@@ -4227,7 +4245,7 @@ index 22e4940..27b476d 100644
                  // Check if connected.
                  if connector.state() != connector::State::Connected {
                      continue;
-@@ -2941,10 +3251,119 @@ fn ignored_nodes_from_config(config: &Config) -> HashSet<DrmNode> {
+@@ -2941,10 +3252,119 @@ fn ignored_nodes_from_config(config: &Config) -> HashSet<DrmNode> {
      disabled_nodes
  }
  
@@ -4349,7 +4367,7 @@ index 22e4940..27b476d 100644
      surface_render_node: Option<DrmNode>,
      surface_scanout_node: DrmNode,
  ) -> Result<SurfaceDmabufFeedback, io::Error> {
-@@ -2961,11 +3380,11 @@ fn surface_dmabuf_feedback(
+@@ -2961,11 +3381,11 @@ fn surface_dmabuf_feedback(
      // We limit the scan-out trache to formats we can also render from so that there is always a
      // fallback render path available in case the supplied buffer can not be scanned out directly.
      let mut primary_scanout_formats = primary_plane_formats
@@ -4363,7 +4381,7 @@ index 22e4940..27b476d 100644
          .copied()
          .collect::<Vec<_>>();
  
-@@ -2974,12 +3393,12 @@ fn surface_dmabuf_feedback(
+@@ -2974,12 +3394,12 @@ fn surface_dmabuf_feedback(
      //
      // Also limit scan-out formats to Linear if we have a device without a render node (i.e.
      // we're rendering on a different device).
@@ -4378,7 +4396,7 @@ index 22e4940..27b476d 100644
  
      trace!(
          "primary scanout formats: {}, overlay adds: {}",
-@@ -3006,9 +3425,9 @@ fn surface_dmabuf_feedback(
+@@ -3006,9 +3426,9 @@ fn surface_dmabuf_feedback(
          )
          .build()?;
  
@@ -4390,7 +4408,7 @@ index 22e4940..27b476d 100644
          scanout.clone()
      } else {
          builder.build()?
-@@ -3647,6 +4066,382 @@ mod tests {
+@@ -3647,6 +4067,382 @@ mod tests {
  
      use crate::backend::tty::{calculate_drm_mode_from_modeline, calculate_mode_cvt};
  
@@ -5051,10 +5069,10 @@ index 0000000..c7a8924
 +}
 diff --git a/src/backend/tty/panel_handoff.rs b/src/backend/tty/panel_handoff.rs
 new file mode 100644
-index 0000000..9c961de
+index 0000000..71877e7
 --- /dev/null
 +++ b/src/backend/tty/panel_handoff.rs
-@@ -0,0 +1,799 @@
+@@ -0,0 +1,954 @@
 +//! Manual panel handoff integration. Physical first-frame confirmation is
 +//! deliberately separate from kernel submission and compositor adoption.
 +use super::*;
@@ -5148,6 +5166,9 @@ index 0000000..9c961de
 +    current: usize,
 +    pending: Option<Observation>,
 +    confirmed: bool,
++    resume_pending: bool,
++    resume_state_restored: bool,
++    resume_attempts: u32,
 +    error: Option<String>,
 +    transaction: u64,
 +    operation: u64,
@@ -5199,6 +5220,8 @@ index 0000000..9c961de
 +        niri_ipc::PanelSwitchStatus {
 +            phase: if self.frozen && self.error.is_some() {
 +                "held"
++            } else if self.resume_pending {
++                "resuming"
 +            } else if self.pending.is_some() && !self.confirmed {
 +                "awaiting-visible-frame-confirmation"
 +            } else if self.frozen {
@@ -5229,21 +5252,42 @@ index 0000000..9c961de
 +            .is_some_and(|panel| panel.frozen && panel.output == *output)
 +    }
 +
-+    pub(super) fn adopt_native_gpu_defaults(&mut self, niri: &mut Niri, node: DrmNode) -> anyhow::Result<()> {
++    pub(super) fn adopt_native_gpu_defaults(
++        &mut self,
++        niri: &mut Niri,
++        node: DrmNode,
++    ) -> anyhow::Result<()> {
 +        let device = self.devices.get(&node).context("active GPU disappeared")?;
-+        let render_node = device.render_node.context("active GPU has no native renderer")?;
-+        let formats = self.gpu_manager.single_renderer(&render_node)?.dmabuf_formats();
-+        let anchor = self.global_format_anchor.as_ref().context("missing global format anchor")?;
++        let render_node = device
++            .render_node
++            .context("active GPU has no native renderer")?;
++        let formats = self
++            .gpu_manager
++            .single_renderer(&render_node)?
++            .dmabuf_formats();
++        let anchor = self
++            .global_format_anchor
++            .as_ref()
++            .context("missing global format anchor")?;
 +        let formats = feedback_formats_for_global(&formats, anchor);
-+        ensure!(formats.iter().next().is_some(), "active GPU has no globally supported buffer formats");
++        ensure!(
++            formats.iter().next().is_some(),
++            "active GPU has no globally supported buffer formats"
++        );
 +        let feedback = DmabufFeedbackBuilder::new(render_node.dev_id(), formats).build()?;
-+        let global = self.dmabuf_global.as_ref().context("missing DMA-BUF global")?;
++        let global = self
++            .dmabuf_global
++            .as_ref()
++            .context("missing DMA-BUF global")?;
 +        let path = node.dev_path().context("missing active card path")?;
 +        let card = path.file_name().context("missing active card name")?;
 +        let sys = Path::new("/sys/class/drm").join(card).join("device");
 +        let vendor = std::fs::read_to_string(sys.join("vendor"))?;
 +        let pci_path = std::fs::canonicalize(&sys)?;
-+        let pci = pci_path.file_name().context("missing PCI device name")?.to_string_lossy();
++        let pci = pci_path
++            .file_name()
++            .context("missing PCI device name")?
++            .to_string_lossy();
 +        let selector = format!("pci-{}", pci.replace([':', '.'], "_"));
 +        let nvidia = vendor.trim() == "0x10de";
 +        let env = crate::utils::spawning::manual_gpu_environment(selector, nvidia);
@@ -5253,7 +5297,10 @@ index 0000000..9c961de
 +        self.primary_node = node;
 +        self.primary_render_node = render_node;
 +        *crate::utils::spawning::CHILD_GPU_ENV.write().unwrap() = env;
-+        info!(?render_node, "adopted active panel native default GPU and new-client preferences");
++        info!(
++            ?render_node,
++            "adopted active panel native default GPU and new-client preferences"
++        );
 +        Ok(())
 +    }
 +
@@ -5272,8 +5319,8 @@ index 0000000..9c961de
 +            .output_render_node(output)
 +            .context("panel renderer is unavailable")?;
 +        let mut renderer = self.gpu_manager.single_renderer(&render_node)?;
-+        use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
 +        use smithay::backend::renderer::damage::OutputDamageTracker;
++        use smithay::backend::renderer::{Bind, ExportMem, Offscreen};
 +        use smithay::utils::Rectangle;
 +        let ctx = RenderCtx {
 +            renderer: &mut renderer,
@@ -5287,11 +5334,20 @@ index 0000000..9c961de
 +        let mut texture: smithay::backend::renderer::gles::GlesTexture =
 +            renderer.create_buffer(Fourcc::Abgr8888, size.into())?;
 +        let mut target = renderer.bind(&mut texture)?;
-+        let mut tracker = OutputDamageTracker::new(size,
-+            output.current_scale().fractional_scale(), Transform::Normal);
-+        tracker.render_output(&mut renderer, &mut target, 0, &elements, [0., 0., 0., 0.])?
-+            .sync.wait()?;
-+        let mapping = renderer.copy_framebuffer(&target, Rectangle::from_size(size.into()), Fourcc::Abgr8888)?;
++        let mut tracker = OutputDamageTracker::new(
++            size,
++            output.current_scale().fractional_scale(),
++            Transform::Normal,
++        );
++        tracker
++            .render_output(&mut renderer, &mut target, 0, &elements, [0., 0., 0., 0.])?
++            .sync
++            .wait()?;
++        let mapping = renderer.copy_framebuffer(
++            &target,
++            Rectangle::from_size(size.into()),
++            Fourcc::Abgr8888,
++        )?;
 +        drop(target);
 +        Ok(renderer.map_texture(&mapping)?.to_vec())
 +    }
@@ -5442,6 +5498,9 @@ index 0000000..9c961de
 +            current: 0,
 +            pending: None,
 +            confirmed: false,
++            resume_pending: false,
++            resume_state_restored: false,
++            resume_attempts: 0,
 +            error: None,
 +            transaction: 0,
 +            operation: 0,
@@ -5521,6 +5580,10 @@ index 0000000..9c961de
 +        }
 +        let panel = self.manual_panel.as_ref().unwrap();
 +        ensure!(!panel.frozen, "the previous handoff is unsettled");
++        ensure!(
++            !panel.resume_pending,
++            "panel resume is still being revalidated"
++        );
 +        ensure!(
 +            target != panel.current,
 +            "panel is already on the requested GPU"
@@ -5602,6 +5665,115 @@ index 0000000..9c961de
 +            niri.event_loop.remove(poll_token);
 +        }
 +        Ok(status)
++    }
++
++    pub(super) fn begin_manual_panel_resume(&mut self, niri: &mut Niri) {
++        let Some(panel) = self.manual_panel.as_mut() else {
++            return;
++        };
++        if panel.frozen || panel.resume_pending {
++            return;
++        }
++        panel.resume_pending = true;
++        panel.resume_state_restored = false;
++        panel.resume_attempts = 0;
++        if !self.poll_manual_panel_resume(niri) {
++            return;
++        }
++        if let Err(error) = niri.event_loop.insert_source(
++            Timer::from_duration(Duration::from_millis(100)),
++            |_, _, state| {
++                let crate::backend::Backend::Tty(tty) = &mut state.backend else {
++                    return TimeoutAction::Drop;
++                };
++                if tty.poll_manual_panel_resume(&mut state.niri) {
++                    TimeoutAction::ToDuration(Duration::from_millis(100))
++                } else {
++                    TimeoutAction::Drop
++                }
++            },
++        ) {
++            warn!("cannot schedule panel resume recovery: {}", error.error);
++        }
++    }
++
++    fn poll_manual_panel_resume(&mut self, niri: &mut Niri) -> bool {
++        if !self.session.is_active() {
++            return true;
++        }
++        let Some(mut panel) = self.manual_panel.take() else {
++            return false;
++        };
++        if !panel.resume_pending || panel.frozen {
++            self.manual_panel = Some(panel);
++            return false;
++        }
++        panel.resume_attempts += 1;
++        let result = (|| -> anyhow::Result<()> {
++            if let Some(status) = panel.client.status()? {
++                ensure!(
++                    status.done != 0 && status.pins_held == 0 && status.state != 4,
++                    "kernel handoff is still pending or held"
++                );
++            }
++            let endpoint = panel.endpoints[panel.current];
++            let device = self
++                .devices
++                .get_mut(&endpoint.node)
++                .context("resume GPU disappeared")?;
++            device.drm.get_connector(endpoint.connector, true)?;
++            if !panel.resume_state_restored {
++                let surface = device
++                    .surfaces
++                    .get_mut(&endpoint.crtc)
++                    .context("resume surface disappeared")?;
++                // A successful clear retires the old queue without inventing a vblank.
++                surface.compositor.clear()?;
++                surface.compositor.reset_state()?;
++                surface.compositor.reset_buffers();
++                let vrr = surface.compositor.vrr_enabled();
++                let output_state = niri
++                    .output_state
++                    .get_mut(&panel.output)
++                    .context("resume output disappeared")?;
++                let previous = mem::replace(&mut output_state.redraw_state, RedrawState::Idle);
++                match previous {
++                    RedrawState::WaitingForEstimatedVBlank(token)
++                    | RedrawState::WaitingForEstimatedVBlankAndQueued(token) => {
++                        niri.event_loop.remove(token);
++                    }
++                    _ => (),
++                }
++                output_state.vblank_throttle.reset();
++                output_state.frame_clock = FrameClock::new(Some(refresh_interval(panel.mode)), vrr);
++                panel.resume_state_restored = true;
++                niri.queue_redraw(&panel.output);
++            }
++            panel.client.reauthorize(
++                if panel.current == 0 {
++                    Route::Intel
++                } else {
++                    Route::Nvidia
++                },
++                panel.scanouts(),
++            )?;
++            panel.error = None;
++            panel.resume_pending = false;
++            info!(
++                route = panel.current,
++                "restored panel state and reauthorized display handoff after resume"
++            );
++            Ok(())
++        })();
++        if let Err(error) = result {
++            panel.error = Some(format!("panel resume recovery: {error:#}"));
++            if panel.resume_attempts >= 50 {
++                warn!("panel resume recovery stopped: {error:#}");
++            }
++        }
++        let retry = panel.resume_pending && panel.resume_attempts < 50;
++        self.manual_panel = Some(panel);
++        retry
 +    }
 +
 +    pub fn manual_panel_status(&self) -> niri_ipc::PanelSwitchStatus {
@@ -5820,7 +5992,8 @@ index 0000000..9c961de
 +                _ => (),
 +            }
 +            output_state.vblank_throttle.reset();
-+            output_state.frame_clock = FrameClock::new(Some(refresh_interval(panel.mode)), vrr_enabled);
++            output_state.frame_clock =
++                FrameClock::new(Some(refresh_interval(panel.mode)), vrr_enabled);
 +            self.adopt_native_gpu_defaults(niri, endpoint.node)?;
 +            if let Err(error) = self.restore_logical_gamma(&panel.output) {
 +                // Color control failure cannot turn a successful physical route
