@@ -16,7 +16,7 @@
     {
       "source": "policy/adapters/niri.py",
       "destination": "components/policy/adapters/niri.py",
-      "sha256": "ac0c26ef3c8d73126ffc65e1a07fdab6feca78c31dc1193d1040cb9a92537e09",
+      "sha256": "a3bd32962ddb3544f5f3be566eab9a778a28ac9b2235ea5313bb6c72bd79dbc2",
       "original_import_sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
     },
     {
@@ -114,7 +114,7 @@
     {
       "source": "policy/service.py",
       "destination": "components/policy/service.py",
-      "sha256": "116ab4c6f809f5717e3b15a8a0255b926f00dd13b71581d91ab083ca6e34a3aa",
+      "sha256": "6842c307e498e698977e6b84a468f10cb0ca043674d37a81c11e5eae9ae2e18c",
       "original_import_sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
     },
     {
@@ -2379,7 +2379,8 @@
     {
       "source": "policy/test_resume.py",
       "destination": "components/policy/test_resume.py",
-      "sha256": "5d21561ca87dff4eb63e9a5fe3622818df5c465813800fb59345d2d7f94dba5b"
+      "sha256": "efd9d4734d3b882a61fb6c25631c129b65f1d8968c793d0606b616ef6463ebb1",
+      "original_import_sha256": "5d21561ca87dff4eb63e9a5fe3622818df5c465813800fb59345d2d7f94dba5b"
     }
   ],
   "excluded": [

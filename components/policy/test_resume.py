@@ -90,6 +90,12 @@ class ResumeBindingTests(unittest.TestCase):
         self.assertEqual(self.refresh()['state'], 'deferred')
         self.assertNotIn('panel-switch-unbind', self.commands)
 
+    def test_compositor_resume_capability_preserves_reauthorized_binding(self):
+        self.ticket['error'] = None
+        with patch.object(Path, 'read_text', return_value='{"resume_reauthorization":true}'):
+            self.assertEqual(self.refresh(True)['state'], 'reauthorized')
+        self.assertNotIn('panel-switch-unbind', self.commands)
+
     def test_already_unbound_route_needs_no_ioctl(self):
         self.ticket.update(phase='unbound', route='unknown', error=None)
         self.panel.update(phase='unbound', error=None)

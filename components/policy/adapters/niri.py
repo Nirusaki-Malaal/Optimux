@@ -288,6 +288,13 @@ def refresh_idle_binding(after_resume=False, runtime_dir=None):
     runtime = Path(runtime_dir or os.environ.get('XDG_RUNTIME_DIR', f'/run/user/{os.getuid()}'))
     ticket = query('panel-switch-status')
     retired = ticket.get('error') == 'kernel recovered to intel after error -19'
+    if after_resume and not ticket.get('error') and ticket['phase'] in ('idle', 'unbound'):
+        try:
+            manifest = json.loads((Path(NIRI).resolve().parent.parent/'manifest.json').read_text())
+        except (OSError, ValueError):
+            manifest = {}
+        if manifest.get('resume_reauthorization') is True:
+            return {'state': 'reauthorized'}
     if not after_resume and not retired:
         return {'state': 'unchanged'}
     with (runtime/'dmux-manual-switch.lock').open('a') as guard:

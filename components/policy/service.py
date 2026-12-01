@@ -240,7 +240,7 @@ class PolicyService:
         if refresh is None:
             return
         result = refresh(after_resume=self.resume_pending)
-        if result['state'] in ('unbound', 'refreshed'):
+        if result['state'] in ('unbound', 'refreshed', 'reauthorized'):
             self.resume_pending = False
         if result['state'] == 'refreshed':
             self.engine.reset_candidate()
