@@ -1,0 +1,41 @@
+{
+  "recipe": "kwin-6.8.4-optimux-alpha3",
+  "kwin_tree": "72a8867a1d451db6f36bfb83f09921c320e582d4",
+  "full_kwin_wayland_compile": true,
+  "logical_output_tests": {
+    "passed": true,
+    "cases": 3,
+    "repeated_backend_rebinds": 100,
+    "presentation": "explicit test double"
+  },
+  "patch_applies_to_pinned_source": true,
+  "preflight": {
+    "implemented": true,
+    "hardware_executed": false,
+    "binds_coordinator": false,
+    "changes_route": false
+  },
+  "native_adoption_helpers": {
+    "compiled": true,
+    "hardware_executed": false
+  },
+  "renderer_replacement_helper": {
+    "compiled": true,
+    "hardware_executed": false
+  },
+  "kernel_compiled": false,
+  "kwin_installed_as_desktop": false,
+  "physical_switch_tested": false,
+  "remaining": [
+    "GPU-only target scanout preparation",
+    "Exact PRESENT/ABORT ticket controller and retained-buffer lifecycle",
+    "Connect renderer migration, rollback and session pause/resume",
+    "Policy adapter and packaging selection",
+    "Runtime queue-admission and physical bidirectional tests"
+  ],
+  "binaries": {
+    "kwin_wayland": "3c1cd923b8096c186587eda934055fb3011cabff4d784eea335d18c8325d042f",
+    "libkwin.so.6.8.4": "20ea363b5dfc7dacc63da1e1d7a4ce78b9c0b40120efa9b48d5da296ecc65e2c",
+    "testOutputRebind": "42db43cb58cb637b9cb6fd0d3c1075dc8aebee60b2f1daa7157928689e2b3955"
+  }
+}

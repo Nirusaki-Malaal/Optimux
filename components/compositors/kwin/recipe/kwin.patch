@@ -13,10 +13,10 @@ index 714e288..1e838e9 100644
 +ecm_mark_as_test(testOutputRebind)
 diff --git a/autotests/test_output_rebind.cpp b/autotests/test_output_rebind.cpp
 new file mode 100644
-index 0000000..576c4f5
+index 0000000..9bff457
 --- /dev/null
 +++ b/autotests/test_output_rebind.cpp
-@@ -0,0 +1,67 @@
+@@ -0,0 +1,105 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Tests the actual LogicalOutput class with backend presentation doubled. */
 +#include "core/backendoutput.h"
@@ -47,12 +47,50 @@ index 0000000..576c4f5
 +    std::expected<void, OutputError> testPresentation(const std::shared_ptr<OutputFrame> &) override { return {}; }
 +    std::expected<void, OutputError> present(const QList<OutputLayer *> &, const std::shared_ptr<OutputFrame> &) override { return {}; }
 +    void colorChanged() { Q_EMIT blendingColorChanged(); }
++    void setTestScale(double scale)
++    {
++        auto state = m_state;
++        state.scale = scale;
++        setState(state);
++    }
 +};
 +
 +class TestOutputRebind : public QObject
 +{
 +    Q_OBJECT
 +private Q_SLOTS:
++    void sameBackendDoesNotDuplicateConnections()
++    {
++        HandoffTestOutput backend(QStringLiteral("eDP-1"), QStringLiteral("panel"));
++        LogicalOutput logical(&backend);
++        logical.copyInfoFrom(&backend);
++        QSignalSpy changes(&logical, &LogicalOutput::blendingColorChanged);
++        for (int i = 0; i < 100; ++i) {
++            logical.rebindBackendOutput(&backend);
++        }
++        backend.colorChanged();
++        QCOMPARE(changes.count(), 1);
++    }
++
++    void copiedBackendStateKeepsLogicalIdentity()
++    {
++        HandoffTestOutput intel(QStringLiteral("eDP-1"), QStringLiteral("intel-id"));
++        HandoffTestOutput nvidia(QStringLiteral("eDP-2"), QStringLiteral("nvidia-id"));
++        LogicalOutput logical(&intel);
++        logical.copyInfoFrom(&intel);
++        logical.rebindBackendOutput(&nvidia);
++        nvidia.setTestScale(1.5);
++        logical.copyInfoFrom(&nvidia);
++        QCOMPARE(logical.scale(), 1.5);
++        QCOMPARE(logical.name(), QStringLiteral("eDP-1"));
++        QCOMPARE(logical.uuid(), QStringLiteral("intel-id"));
++        logical.rebindBackendOutput(&intel);
++        logical.copyInfoFrom(&intel);
++        QCOMPARE(logical.scale(), 1.25);
++        QCOMPARE(logical.name(), QStringLiteral("eDP-1"));
++        QCOMPARE(logical.uuid(), QStringLiteral("intel-id"));
++    }
++
 +    void identityAndGeometrySurviveRepeatedHandoff()
 +    {
 +        HandoffTestOutput intel(QStringLiteral("eDP-1"), QStringLiteral("intel-panel-id"));
@@ -105,7 +143,7 @@ index 11a241f..6bb9439 100644
 +    target_link_libraries(kwin PRIVATE Optimux::HandoffClient)
 +endif()
 diff --git a/src/backends/drm/drm_backend.cpp b/src/backends/drm/drm_backend.cpp
-index 896c260..dc4cfa0 100644
+index 896c260..e54177c 100644
 --- a/src/backends/drm/drm_backend.cpp
 +++ b/src/backends/drm/drm_backend.cpp
 @@ -7,6 +7,9 @@
@@ -118,7 +156,7 @@ index 896c260..dc4cfa0 100644
  
  #include "config-kwin.h"
  
-@@ -99,6 +102,9 @@ DrmBackend::DrmBackend(Session *session, QObject *parent)
+@@ -99,9 +102,15 @@ DrmBackend::DrmBackend(Session *session, QObject *parent)
      , m_udevMonitor(m_udev->createMonitor())
      , m_session(session)
  {
@@ -127,19 +165,105 @@ index 896c260..dc4cfa0 100644
 +#endif
  }
  
- DrmBackend::~DrmBackend() = default;
+-DrmBackend::~DrmBackend() = default;
++DrmBackend::~DrmBackend()
++{
++    m_optimuxHandoff.reset();
++}
+ 
+ Session *DrmBackend::session() const
+ {
+@@ -110,7 +119,9 @@ Session *DrmBackend::session() const
+ 
+ QList<BackendOutput *> DrmBackend::outputs() const
+ {
+-    return m_outputs | std::ranges::to<QList<BackendOutput *>>();
++    return m_outputs | std::views::filter([this](BackendOutput *output) {
++        return output != m_handoffHiddenOutput;
++    }) | std::ranges::to<QList<BackendOutput *>>();
+ }
+ 
+ bool DrmBackend::initialize()
+@@ -280,6 +291,12 @@ void DrmBackend::removeOutput(BackendOutput *o)
+ 
+ void DrmBackend::updateOutputs(DrmGpu *onlyUpdate)
+ {
++    if (std::ranges::any_of(m_gpus, [](const auto &gpu) {
++            return gpu->handoffBlocked() || (gpu->handoffManaged() && gpu->isRemoved());
++        })) {
++        m_handoffUpdatesPending = true;
++        return;
++    }
+     for (auto it = m_gpus.begin(); it != m_gpus.end(); ++it) {
+         if ((*it)->isRemoved()) {
+             (*it)->removeOutputs();
+@@ -303,6 +320,33 @@ void DrmBackend::updateOutputs(DrmGpu *onlyUpdate)
+     }
+ }
+ 
++void DrmBackend::publishHandoffOutput(DrmOutput *source, DrmOutput *target)
++{
++    if (source == target) {
++        return;
++    }
++    if (!m_outputs.contains(target)) {
++        m_outputs.append(target);
++    }
++    m_handoffHiddenOutput = source;
++    Q_EMIT outputRemoved(source);
++    Q_EMIT outputAdded(target);
++}
++
++void DrmBackend::clearHandoffOutputFilter()
++{
++    m_handoffHiddenOutput = nullptr;
++    m_handoffUpdatesPending = true;
++    finishHandoffUpdates();
++}
++
++void DrmBackend::finishHandoffUpdates()
++{
++    if (std::exchange(m_handoffUpdatesPending, false)) {
++        updateOutputs();
++    }
++}
++
+ std::unique_ptr<InputBackend> DrmBackend::createInputBackend()
+ {
+     return std::make_unique<LibinputBackend>(m_session);
 diff --git a/src/backends/drm/drm_backend.h b/src/backends/drm/drm_backend.h
-index 13e99ca..9834fd3 100644
+index 13e99ca..d2de4a1 100644
 --- a/src/backends/drm/drm_backend.h
 +++ b/src/backends/drm/drm_backend.h
-@@ -83,6 +83,7 @@ private:
+@@ -28,6 +28,7 @@ class UdevDevice;
+ class Cursor;
+ class DrmAuthHandle;
+ class DrmGpu;
++class DrmOutput;
+ class DrmVirtualOutput;
+ class DrmRenderBackend;
+ 
+@@ -62,6 +63,9 @@ public:
+     void createLayers();
+     void releaseBuffers();
+     void updateOutputs(DrmGpu *onlyUpdate = nullptr);
++    void publishHandoffOutput(DrmOutput *source, DrmOutput *target);
++    void finishHandoffUpdates();
++    void clearHandoffOutputFilter();
+ 
+     const std::vector<std::unique_ptr<DrmGpu>> &gpus() const;
+ 
+@@ -83,7 +87,10 @@ private:
      std::unique_ptr<UdevMonitor> m_udevMonitor;
      std::unique_ptr<QSocketNotifier> m_socketNotifier;
      Session *m_session;
 +    std::unique_ptr<QObject> m_optimuxHandoff;
      QList<BackendOutput *> m_outputs;
++    QPointer<BackendOutput> m_handoffHiddenOutput;
++    bool m_handoffUpdatesPending = false;
  
      QStringList m_explicitGpus;
+     QHash<QString, std::shared_ptr<DrmAuthHandle>> m_gpuAuthHandles;
 diff --git a/src/backends/drm/drm_commit.cpp b/src/backends/drm/drm_commit.cpp
 index 9bae7bb..489aeb4 100644
 --- a/src/backends/drm/drm_commit.cpp
@@ -224,7 +348,7 @@ index 94ecee4..03a2b50 100644
      bool m_tearing = false;
      std::chrono::nanoseconds m_safetyMargin{0};
 diff --git a/src/backends/drm/drm_gpu.cpp b/src/backends/drm/drm_gpu.cpp
-index 9845d25..bb13c2e 100644
+index 9845d25..b011a70 100644
 --- a/src/backends/drm/drm_gpu.cpp
 +++ b/src/backends/drm/drm_gpu.cpp
 @@ -39,6 +39,7 @@
@@ -235,10 +359,113 @@ index 9845d25..bb13c2e 100644
  #include <xf86drm.h>
  #include <xf86drmMode.h>
  
-@@ -555,6 +556,46 @@ DrmOutput *DrmGpu::findOutput(quint32 connector)
+@@ -324,6 +325,10 @@ bool DrmGpu::updateOutputs()
+         DrmConnector *conn = it->get();
+         const auto output = findOutput(conn->id());
+         const bool stillExists = existing.contains(conn);
++        if (stillExists && conn->id() == m_handoffConnector && !conn->isConnected()) {
++            ++it;
++            continue;
++        }
+         if (!stillExists || !conn->isConnected()) {
+             if (output) {
+                 removeOutput(output);
+@@ -555,6 +560,138 @@ DrmOutput *DrmGpu::findOutput(quint32 connector)
      return nullptr;
  }
  
++std::shared_ptr<DrmConnector> DrmGpu::handoffConnector() const
++{
++    std::shared_ptr<DrmConnector> result;
++    for (const auto &connector : m_connectors) {
++        if (connector->isInternal()) {
++            if (result) {
++                return nullptr;
++            }
++            result = connector;
++        }
++    }
++    return result;
++}
++
++DrmCrtc *DrmGpu::handoffCrtc(const DrmConnector *connector) const
++{
++    for (DrmPipeline *pipeline : pipelines()) {
++        if (pipeline->connector() == connector && pipeline->enabled() && pipeline->crtc()) {
++            return pipeline->crtc();
++        }
++    }
++    DrmCrtc *result = nullptr;
++    for (const auto &crtc : m_crtcs) {
++        const bool used = std::ranges::any_of(m_pipelines, [&crtc](DrmPipeline *pipeline) {
++            return pipeline->enabled() && pipeline->crtc() == crtc.get();
++        });
++        if (!used && connector->isCrtcSupported(crtc.get()) && crtc->primaryPlane() && !crtc->active.value()
++            && (!result || crtc->id() < result->id())) {
++            result = crtc.get();
++        }
++    }
++    return result;
++}
++
++DrmOutput *DrmGpu::adoptHandoffOutput(const std::shared_ptr<DrmConnector> &connector, DrmCrtc *crtc,
++                                     const drmModeModeInfo &mode, const std::shared_ptr<DrmFramebuffer> &buffer,
++                                     const DrmOutput *settings, bool active)
++{
++    if (!handoffBlocked() || !connector || connector->gpu() != this || !crtc || crtc->gpu() != this
++        || !connector->isCrtcSupported(crtc) || !buffer || buffer->data()->m_gpu != this
++        || !settings || !settings->currentMode() || settings->lease()) {
++        return nullptr;
++    }
++    DrmOutput *output = findOutput(connector->id());
++    if (output && output->lease()) {
++        return nullptr;
++    }
++    if (active && (!connector->updateProperties() || !connector->isConnected() || connector->modes().empty())) {
++        return nullptr;
++    }
++    std::shared_ptr<DrmConnectorMode> selectedMode;
++    for (const auto &candidate : connector->modes()) {
++        if (*candidate == mode) {
++            selectedMode = candidate;
++            break;
++        }
++    }
++    if (!selectedMode) {
++        selectedMode = std::make_shared<DrmConnectorMode>(connector.get(), mode);
++    }
++    if (!output) {
++        if (!active) {
++            return nullptr;
++        }
++        auto &pipeline = m_pipelineMap[connector.get()];
++        pipeline = std::make_unique<DrmPipeline>(connector.get());
++        if (!pipeline->commitThread()->tryAcquireHandoff()) {
++            m_pipelineMap.erase(connector.get());
++            return nullptr;
++        }
++        m_handoffCommitThreads.append(pipeline->commitThread());
++        m_pipelines.append(pipeline.get());
++        output = new DrmOutput(connector, pipeline.get());
++        m_drmOutputs.append(output);
++    }
++    output->pipeline()->adoptHandoffState(crtc, selectedMode, buffer, active);
++    output->adoptHandoffState(settings, selectedMode, active);
++    assignOutputLayers();
++    output->pipeline()->applyPendingChanges();
++    return output;
++}
++
++void DrmGpu::manageHandoffConnector(uint32_t connector)
++{
++    m_handoffConnector = connector;
++}
++
++bool DrmGpu::handoffManaged() const
++{
++    return m_handoffConnector != 0;
++}
++
 +bool DrmGpu::tryBeginHandoff()
 +{
 +    Q_ASSERT(QThread::currentThread() == thread());
@@ -283,7 +510,7 @@ index 9845d25..bb13c2e 100644
  {
      return std::ranges::none_of(m_pipelines, [](DrmPipeline *pipeline) {
 diff --git a/src/backends/drm/drm_gpu.h b/src/backends/drm/drm_gpu.h
-index c41be11..f15626d 100644
+index c41be11..0aa26ac 100644
 --- a/src/backends/drm/drm_gpu.h
 +++ b/src/backends/drm/drm_gpu.h
 @@ -21,6 +21,7 @@
@@ -294,20 +521,28 @@ index c41be11..f15626d 100644
  #include <chrono>
  #include <epoxy/egl.h>
  #include <sys/types.h>
-@@ -122,6 +123,9 @@ public:
+@@ -122,6 +123,16 @@ public:
      FileDescriptor createNonMasterFd() const;
      std::unique_ptr<DrmLease> leaseOutputs(const QList<DrmOutput *> &outputs);
      bool isIdle() const;
 +    bool tryBeginHandoff();
 +    void endHandoff();
 +    bool handoffBlocked() const;
++    std::shared_ptr<DrmConnector> handoffConnector() const;
++    DrmCrtc *handoffCrtc(const DrmConnector *connector) const;
++    DrmOutput *adoptHandoffOutput(const std::shared_ptr<DrmConnector> &connector, DrmCrtc *crtc,
++                                  const drmModeModeInfo &mode, const std::shared_ptr<DrmFramebuffer> &buffer,
++                                  const DrmOutput *settings, bool active);
++    void manageHandoffConnector(uint32_t connector);
++    bool handoffManaged() const;
      void dispatchEvents();
  
      void addDefunctCommit(std::unique_ptr<DrmCommit> &&commit);
-@@ -147,6 +151,8 @@ private:
+@@ -147,6 +158,9 @@ private:
  
      static void pageFlipHandler(int fd, unsigned int sequence, unsigned int sec, unsigned int usec, unsigned int crtc_id, void *user_data);
  
++    uint32_t m_handoffConnector = 0;
 +    std::atomic_bool m_handoffBlocked = false;
 +    QList<QPointer<DrmCommitThread>> m_handoffCommitThreads;
      const int m_fd;
@@ -315,14 +550,17 @@ index c41be11..f15626d 100644
      bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
-index 0000000..858fcab
+index 0000000..6baad55
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,106 @@
+@@ -0,0 +1,183 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
 +#include "drm_connector.h"
++#include "drm_crtc.h"
++#include "drm_pipeline.h"
++#include "utils/edid.h"
 +#include "drm_gpu.h"
 +#include "drm_logging.h"
 +#include "drm_output.h"
@@ -336,6 +574,8 @@ index 0000000..858fcab
 +#include <QJsonDocument>
 +#include <QJsonObject>
 +#include <cstring>
++#include <QScopeGuard>
++#include <algorithm>
 +#include <xf86drm.h>
 +
 +namespace KWin
@@ -419,18 +659,90 @@ index 0000000..858fcab
 +        {QStringLiteral("controller_ready"), pair && allAtomic && m_backend->session()->isActive() && !controllerError},
 +        {QStringLiteral("controller_error"), controllerError ? QString::fromLocal8Bit(std::strerror(-controllerError)) : QString()},
 +        {QStringLiteral("available_targets"), QJsonArray()},
-+        {QStringLiteral("limitation"), QStringLiteral("Native logical-output adoption and frame queue quiescence are not implemented")},
++        {QStringLiteral("limitation"), QStringLiteral("Native target scanout preparation, coordinator ticket adoption and recovery are not connected")},
 +        {QStringLiteral("devices"), devices},
 +    };
 +    return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
 +}
++QString DrmOptimuxHandoff::preflight() const
++{
++    QJsonObject result = QJsonDocument::fromJson(status().toUtf8()).object();
++    result.insert(QStringLiteral("admission_ready"), false);
++    result.insert(QStringLiteral("route_changed"), false);
++    auto finish = [&result](const QString &error) {
++        result.insert(QStringLiteral("preflight_error"), error);
++        return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
++    };
++    if (!result.value(QStringLiteral("drm_pair_ready")).toBool()
++        || !result.value(QStringLiteral("controller_ready")).toBool()
++        || !m_backend->session()->isActive()) {
++        return finish(QStringLiteral("An active session, original DRM masters and coordinator access are required"));
++    }
++    QList<DrmGpu *> acquired;
++    const auto release = qScopeGuard([&]() {
++        for (auto it = acquired.rbegin(); it != acquired.rend(); ++it) {
++            (*it)->endHandoff();
++        }
++        m_backend->finishHandoffUpdates();
++    });
++    DrmOutput *source = nullptr;
++    QJsonArray endpoints;
++    QByteArray panelEdid;
++    for (const auto &gpu : m_backend->gpus()) {
++        if (gpu->isRemoved() || !gpu->tryBeginHandoff()) {
++            return finish(QStringLiteral("A DRM commit queue is busy or the device was removed"));
++        }
++        acquired.append(gpu.get());
++        const auto connector = gpu->handoffConnector();
++        if (!connector) {
++            return finish(QStringLiteral("Each GPU must have exactly one internal connector"));
++        }
++        const auto crtc = gpu->handoffCrtc(connector.get());
++        if (!crtc) {
++            return finish(QStringLiteral("No compatible unoccupied CRTC is available"));
++        }
++        for (const auto output : gpu->drmOutputs()) {
++            if (output->lease() || (output->isEnabled() && !output->isInternal())) {
++                return finish(QStringLiteral("External displays and DRM leases inhibit handoff"));
++            }
++            if (output->isEnabled()) {
++                if (source || output->connector() != connector.get() || !output->edid().isValid()) {
++                    return finish(QStringLiteral("Exactly one identified internal panel must be active"));
++                }
++                source = output;
++                panelEdid = output->edid().raw();
++            }
++        }
++        endpoints.append(QJsonObject{{QStringLiteral("device"), gpu->drmDevice()->path()},
++                                     {QStringLiteral("connector"), int(connector->id())},
++                                     {QStringLiteral("crtc"), int(crtc->id())}});
++    }
++    if (!source || !source->pipeline()->crtc() || !source->pipeline()->crtc()->current()) {
++        return finish(QStringLiteral("The active panel has no retained scanout framebuffer"));
++    }
++    for (const auto &gpu : m_backend->gpus()) {
++        const auto connector = gpu->handoffConnector();
++        if (connector->edid() && connector->edid()->isValid() && connector->edid()->raw() != panelEdid) {
++            return finish(QStringLiteral("The internal connectors identify different panels"));
++        }
++    }
++    result.insert(QStringLiteral("admission_ready"), true);
++    result.insert(QStringLiteral("endpoints"), endpoints);
++    result.insert(QStringLiteral("source_framebuffer"), int(source->pipeline()->crtc()->current()->framebufferId()));
++    result.insert(QStringLiteral("width"), source->modeSize().width());
++    result.insert(QStringLiteral("height"), source->modeSize().height());
++    result.insert(QStringLiteral("refresh_millihz"), int(source->refreshRate()));
++    result.insert(QStringLiteral("scale"), source->scale());
++    return finish(QString());
++}
++
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
 new file mode 100644
-index 0000000..86dbbe3
+index 0000000..9e20d7e
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,28 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +
@@ -452,31 +764,106 @@ index 0000000..86dbbe3
 +
 +public Q_SLOTS:
 +    QString status() const;
++    QString preflight() const;
 +
 +private:
 +    DrmBackend *const m_backend;
 +    bool m_registered = false;
 +};
 +}
+diff --git a/src/backends/drm/drm_output.cpp b/src/backends/drm/drm_output.cpp
+index 5e8cf94..32172f8 100644
+--- a/src/backends/drm/drm_output.cpp
++++ b/src/backends/drm/drm_output.cpp
+@@ -356,6 +356,30 @@ std::expected<void, OutputError> DrmOutput::present(const QList<OutputLayer *> &
+     return ret;
+ }
+ 
++void DrmOutput::setHandoffCapture(bool capture)
++{
++    m_handoffCapture = capture;
++}
++
++void DrmOutput::adoptHandoffState(const DrmOutput *source, const std::shared_ptr<DrmConnectorMode> &mode, bool active)
++{
++    State next = source->m_state;
++    next.modes.clear();
++    for (const auto &candidate : m_connector->modes()) {
++        next.modes.append(candidate);
++    }
++    if (!next.modes.contains(mode)) {
++        next.modes.push_front(mode);
++    }
++    next.currentMode = mode;
++    next.desiredMode = mode->modeline();
++    next.enabled = active;
++    m_sRgbChannelFactors = source->m_sRgbChannelFactors;
++    m_needsShadowBuffer = source->m_needsShadowBuffer;
++    setState(next);
++    m_renderLoop->setRefreshRate(mode->refreshRate());
++}
++
+ void DrmOutput::repairPresentation()
+ {
+     // read back drm properties, most likely our info is out of date somehow
+@@ -915,7 +939,7 @@ void DrmOutput::maybeScheduleRepaints(const State &next)
+ 
+ bool DrmOutput::needsShadowBuffer() const
+ {
+-    return m_needsShadowBuffer;
++    return m_needsShadowBuffer || m_handoffCapture;
+ }
+ 
+ void DrmOutput::removePipeline()
+diff --git a/src/backends/drm/drm_output.h b/src/backends/drm/drm_output.h
+index d687da0..f7e7cb2 100644
+--- a/src/backends/drm/drm_output.h
++++ b/src/backends/drm/drm_output.h
+@@ -26,6 +26,7 @@ namespace KWin
+ {
+ 
+ class DrmConnector;
++class DrmConnectorMode;
+ class DrmGpu;
+ class DrmPipeline;
+ class DumbSwapchain;
+@@ -71,6 +72,8 @@ public:
+      * @returns whether or not the renderer should apply channel factors
+      */
+     bool needsShadowBuffer() const;
++    void setHandoffCapture(bool capture);
++    void adoptHandoffState(const DrmOutput *source, const std::shared_ptr<DrmConnectorMode> &mode, bool active);
+ 
+     void removePipeline();
+     void maybeUpdateDpmsState();
+@@ -100,6 +103,7 @@ private:
+ 
+     QVector3D m_sRgbChannelFactors = {1, 1, 1};
+     bool m_needsShadowBuffer = false;
++    bool m_handoffCapture = false;
+ 
+     // what tryKmsColorOffloading calculated, without any offload from the compositor.
+     // setPostBlendPipeline merges onto this base, resetPostBlendPipeline restores it
 diff --git a/src/backends/drm/drm_pipeline.cpp b/src/backends/drm/drm_pipeline.cpp
-index 3a69f8d..6f7f000 100644
+index 3a69f8d..fa444ad 100644
 --- a/src/backends/drm/drm_pipeline.cpp
 +++ b/src/backends/drm/drm_pipeline.cpp
-@@ -95,7 +95,12 @@ std::expected<void, OutputError> DrmPipeline::present(const QList<OutputLayer *>
+@@ -94,8 +94,13 @@ std::expected<void, OutputError> DrmPipeline::present(const QList<OutputLayer *>
+                 return ret;
              }
          }
-         m_next.needsModesetProperties = m_pending.needsModesetProperties = false;
--        m_commitThread->addCommit(std::move(partialUpdate));
 +        if (!m_commitThread->addCommit(std::move(partialUpdate))) {
 +            return std::unexpected(OutputError{
 +                .code = OutputErrorCode::InvalidApiUsage,
 +                .message = QStringLiteral("Panel handoff owns the commit queue"),
 +            });
 +        }
+         m_next.needsModesetProperties = m_pending.needsModesetProperties = false;
+-        m_commitThread->addCommit(std::move(partialUpdate));
          return {};
      } else {
          return presentLegacy(layersToUpdate, frame);
-@@ -519,7 +524,12 @@ std::expected<void, OutputError> DrmPipeline::presentAsync(OutputLayer *layer, s
+@@ -519,13 +524,34 @@ std::expected<void, OutputError> DrmPipeline::presentAsync(OutputLayer *layer, s
              return err;
          }
          partialUpdate->setAllowedVrrDelay(allowedVrrDelay);
@@ -490,6 +877,116 @@ index 3a69f8d..6f7f000 100644
          return {};
      } else {
          return setCursorLegacy(drmLayer);
+     }
+ }
+ 
++void DrmPipeline::adoptHandoffState(DrmCrtc *crtc, const std::shared_ptr<DrmConnectorMode> &mode,
++                                    const std::shared_ptr<DrmFramebuffer> &buffer, bool active)
++{
++    Q_ASSERT(gpu()->handoffBlocked());
++    m_pending.crtc = crtc;
++    m_pending.mode = mode;
++    m_pending.active = active;
++    m_pending.enabled = active;
++    m_pending.needsModeset = false;
++    m_pending.needsModesetProperties = true;
++    m_next = m_pending;
++    m_modesetPresentPending = false;
++    crtc->setCurrent(active ? buffer : nullptr);
++    crtc->updateProperties();
++}
++
+ void DrmPipeline::applyPendingChanges()
+ {
+     m_next = m_pending;
+diff --git a/src/backends/drm/drm_pipeline.h b/src/backends/drm/drm_pipeline.h
+index 0e61ed7..0367aad 100644
+--- a/src/backends/drm/drm_pipeline.h
++++ b/src/backends/drm/drm_pipeline.h
+@@ -28,6 +28,7 @@ namespace KWin
+ {
+ 
+ class DrmGpu;
++class DrmFramebuffer;
+ class DrmConnector;
+ class DrmCrtc;
+ class DrmConnectorMode;
+@@ -73,6 +74,8 @@ public:
+     DrmCrtc *crtc() const;
+     std::shared_ptr<DrmConnectorMode> mode() const;
+     bool active() const;
++    void adoptHandoffState(DrmCrtc *crtc, const std::shared_ptr<DrmConnectorMode> &mode,
++                           const std::shared_ptr<DrmFramebuffer> &buffer, bool active);
+     bool activePending() const;
+     bool enabled() const;
+     PresentationMode presentationMode() const;
+diff --git a/src/compositor.cpp b/src/compositor.cpp
+index 28151db..1e523c6 100644
+--- a/src/compositor.cpp
++++ b/src/compositor.cpp
+@@ -132,6 +132,48 @@ void Compositor::reinitialize()
+     start();
+ }
+ 
++void Compositor::prepareHandoffOutput(BackendOutput *output)
++{
++    if (isActive() && output) {
++        removeOutput(output);
++    }
++}
++
++void Compositor::refreshHandoffOutputs()
++{
++    if (isActive()) {
++        handleOutputsChanged();
++    }
++}
++
++bool Compositor::switchPrimaryRenderDevice(RenderDevice *device, bool force)
++{
++    if (!device || device->isInReset() || device->isSoftwareDevice() || !isActive()) {
++        return false;
++    }
++    if (device == m_primaryDevice && !force) {
++        return true;
++    }
++    const auto context = device->eglContext();
++    if (!context || !context->makeCurrent()) {
++        return false;
++    }
++    RenderDevice *previous = m_primaryDevice;
++    stop();
++    m_primaryDevice = device;
++    if (!attemptOpenGLCompositing()) {
++        m_primaryDevice = previous;
++        if (attemptOpenGLCompositing()) {
++            start();
++            Q_EMIT primaryGpuChanged();
++        }
++        return false;
++    }
++    start();
++    Q_EMIT primaryGpuChanged();
++    return isActive() && m_primaryDevice == device;
++}
++
+ void Compositor::handleFrameRequested(RenderLoop *renderLoop)
+ {
+     composite(renderLoop);
+diff --git a/src/compositor.h b/src/compositor.h
+index 91f8561..5cfc722 100644
+--- a/src/compositor.h
++++ b/src/compositor.h
+@@ -75,6 +75,9 @@ public:
+     RenderDevice *primaryDevice() const;
+ 
+     void createRenderer();
++    bool switchPrimaryRenderDevice(RenderDevice *device, bool force = false);
++    void prepareHandoffOutput(BackendOutput *output);
++    void refreshHandoffOutputs();
+ 
+ Q_SIGNALS:
+     void compositingToggled(bool active);
 diff --git a/src/core/output.cpp b/src/core/output.cpp
 index 04ed52b..90b7ac0 100644
 --- a/src/core/output.cpp

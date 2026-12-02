@@ -1,6 +1,6 @@
 # KWin bridge
 
-Initial patch for [KWin 6.8.4](https://invent.kde.org/plasma/kwin/-/tree/v6.8.4),
+Experimental patch for [KWin 6.8.4](https://invent.kde.org/plasma/kwin/-/tree/v6.8.4),
 pinned by commit and tree hash in `recipe/manifest.json`. It is disabled by default.
 The bridge links the shared `components/handoff-client` library and exposes discovery
 through `org.kde.KWin`, `/org/optimux/Handoff`, `org.optimux.Handoff1.status`.
@@ -12,8 +12,15 @@ The current library/kernel ABI supports an Intel/NVIDIA pair.
 
 Native switching is not enabled. The patch now includes logical-output rebinding
 that preserves the output name, UUID and geometry, plus commit-queue admission gates.
-The controller still needs to prepare both scanouts, bind the coordinator, adopt its
-presentation tickets and handle recovery/resume before KWin becomes selectable.
+The patch also includes per-GPU CRTC/retained-framebuffer adoption helpers and a
+renderer replacement helper with rollback. The D-Bus `preflight` method briefly
+acquires both commit queues, checks internal connectors, compatible CRTCs, the
+source framebuffer, panel identity and leases, then releases every queue. It
+does not bind or change the MUX route.
+
+The controller still needs to prepare both scanouts, bind the coordinator, adopt
+its exact presentation tickets and connect renderer rollback, recovery and resume
+before KWin becomes selectable. These helpers are not a working switch path.
 `available_targets` stays empty until that complete path is verified.
 
 Prepare the patch:
@@ -39,6 +46,8 @@ python components/compositors/kwin/build.py test --source kwin-optimux --build /
 ```
 
 The container has no desktop sockets, DRM devices or network during compilation/tests.
-The logical-output test exercises KWin's real class with presentation doubled; its
-100 backend changes do not prove physical panel switching. Workload qualification
+The logical-output tests exercise KWin's real class with presentation doubled.
+They cover 100 backend changes, repeated rebinding to the same backend, signal
+connections and identity preservation when scale changes. These tests do not
+prove physical switching or runtime commit-queue admission. Workload qualification
 and process evidence live in the shared policy core rather than the KWin adapter.
