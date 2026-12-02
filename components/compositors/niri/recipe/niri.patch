@@ -5078,10 +5078,10 @@ index 0000000..c7a8924
 +}
 diff --git a/src/backend/tty/panel_handoff.rs b/src/backend/tty/panel_handoff.rs
 new file mode 100644
-index 0000000..fc1d767
+index 0000000..5479fd0
 --- /dev/null
 +++ b/src/backend/tty/panel_handoff.rs
-@@ -0,0 +1,988 @@
+@@ -0,0 +1,1047 @@
 +//! Manual panel handoff integration. Physical first-frame confirmation is
 +//! deliberately separate from kernel submission and compositor adoption.
 +use super::*;
@@ -5176,6 +5176,9 @@ index 0000000..fc1d767
 +    pending: Option<Observation>,
 +    confirmed: bool,
 +    resume_pending: bool,
++    sleep_prepared: bool,
++    sleep_signal_pending: bool,
++    resume_started: Option<std::time::Instant>,
 +    resume_state_restored: bool,
 +    resume_attempts: u32,
 +    error: Option<String>,
@@ -5258,7 +5261,7 @@ index 0000000..fc1d767
 +    pub(super) fn panel_frozen(&self, output: &Output) -> bool {
 +        self.manual_panel
 +            .as_ref()
-+            .is_some_and(|panel| panel.frozen && panel.output == *output)
++            .is_some_and(|panel| (panel.frozen || panel.sleep_prepared || panel.resume_pending) && panel.output == *output)
 +    }
 +
 +    pub(super) fn adopt_native_gpu_defaults(
@@ -5508,6 +5511,9 @@ index 0000000..fc1d767
 +            pending: None,
 +            confirmed: false,
 +            resume_pending: false,
++            sleep_prepared: false,
++            sleep_signal_pending: false,
++            resume_started: None,
 +            resume_state_restored: false,
 +            resume_attempts: 0,
 +            error: None,
@@ -5710,16 +5716,49 @@ index 0000000..fc1d767
 +        Ok(())
 +    }
 +
-+    pub(super) fn begin_manual_panel_resume(&mut self, niri: &mut Niri) {
++    pub(crate) fn prepare_manual_panel_sleep(&mut self, niri: &mut Niri) {
++        let Some(panel) = self.manual_panel.as_mut() else { return; };
++        if panel.frozen || panel.resume_pending || panel.sleep_prepared { return; }
++        panel.sleep_signal_pending = true;
++        let endpoint = panel.endpoints[panel.current];
++        let Some(surface) = self.devices.get_mut(&endpoint.node)
++            .and_then(|device| device.surfaces.get_mut(&endpoint.crtc)) else { return; };
++        // Drain/clear while the driver is still awake, never during kernel resume.
++        match surface.compositor.clear() {
++            Ok(()) => {
++                panel.sleep_prepared = true;
++                if let Some(output) = niri.output_state.get_mut(&panel.output) {
++                    let old = mem::replace(&mut output.redraw_state, RedrawState::Idle);
++                    match old {
++                        RedrawState::WaitingForEstimatedVBlank(token)
++                        | RedrawState::WaitingForEstimatedVBlankAndQueued(token) => { niri.event_loop.remove(token); }
++                        _ => (),
++                    }
++                }
++                info!(route = panel.current, "quiesced manual panel before system sleep");
++            }
++            Err(error) => warn!(?error, "could not quiesce panel before system sleep"),
++        }
++    }
++
++    pub(crate) fn finish_manual_panel_sleep(&mut self, niri: &mut Niri) {
++        if let Some(panel) = self.manual_panel.as_mut() {
++            panel.sleep_signal_pending = false;
++        }
++        self.begin_manual_panel_resume(niri);
++    }
++
++    pub(crate) fn begin_manual_panel_resume(&mut self, niri: &mut Niri) {
 +        let Some(panel) = self.manual_panel.as_mut() else {
 +            return;
 +        };
-+        if panel.frozen || panel.resume_pending {
++        if panel.frozen || panel.resume_pending || panel.sleep_signal_pending {
 +            return;
 +        }
 +        panel.resume_pending = true;
 +        panel.resume_state_restored = false;
 +        panel.resume_attempts = 0;
++        panel.resume_started = Some(std::time::Instant::now());
 +        if !self.poll_manual_panel_resume(niri) {
 +            return;
 +        }
@@ -5753,7 +5792,7 @@ index 0000000..fc1d767
 +        }
 +        panel.resume_attempts += 1;
 +        let result = (|| -> anyhow::Result<()> {
-+            if let Some(status) = panel.client.status()? {
++            if let Some(status) = panel.client.status().context("read kernel resume readiness")? {
 +                ensure!(
 +                    status.done != 0 && status.pins_held == 0 && status.state != 4,
 +                    "kernel handoff is still pending or held"
@@ -5764,15 +5803,17 @@ index 0000000..fc1d767
 +                .devices
 +                .get_mut(&endpoint.node)
 +                .context("resume GPU disappeared")?;
-+            device.drm.get_connector(endpoint.connector, true)?;
++            device.drm.get_connector(endpoint.connector, true).context("probe resumed panel connector")?;
 +            if !panel.resume_state_restored {
 +                let surface = device
 +                    .surfaces
 +                    .get_mut(&endpoint.crtc)
 +                    .context("resume surface disappeared")?;
 +                // A successful clear retires the old queue without inventing a vblank.
-+                surface.compositor.clear()?;
-+                surface.compositor.reset_state()?;
++                if !panel.sleep_prepared {
++                    surface.compositor.clear().context("retire pre-resume frame queue")?;
++                }
++                surface.compositor.reset_state().context("restore resumed KMS state")?;
 +                surface.compositor.reset_buffers();
 +                let vrr = surface.compositor.vrr_enabled();
 +                let output_state = niri
@@ -5799,9 +5840,11 @@ index 0000000..fc1d767
 +                    Route::Nvidia
 +                },
 +                panel.scanouts(),
-+            )?;
++            ).context("reauthorize resumed DRM endpoints and physical panel route")?;
 +            panel.error = None;
 +            panel.resume_pending = false;
++            panel.sleep_prepared = false;
++            panel.resume_started = None;
 +            info!(
 +                route = panel.current,
 +                "restored panel state and reauthorized display handoff after resume"
@@ -5810,11 +5853,11 @@ index 0000000..fc1d767
 +        })();
 +        if let Err(error) = result {
 +            panel.error = Some(format!("panel resume recovery: {error:#}"));
-+            if panel.resume_attempts >= 50 {
++            if !resume_retry_allowed(panel.resume_attempts, panel.resume_started.map(|time| time.elapsed()).unwrap_or_default()) {
 +                warn!("panel resume recovery stopped: {error:#}");
 +            }
 +        }
-+        let retry = panel.resume_pending && panel.resume_attempts < 50;
++        let retry = panel.resume_pending && resume_retry_allowed(panel.resume_attempts, panel.resume_started.map(|time| time.elapsed()).unwrap_or_default());
 +        self.manual_panel = Some(panel);
 +        retry
 +    }
@@ -6070,6 +6113,22 @@ index 0000000..fc1d767
 +        keep_polling
 +    }
 +}
++
++fn resume_retry_allowed(attempts: u32, elapsed: Duration) -> bool {
++    attempts < 600 && elapsed < Duration::from_secs(60)
++}
++
++#[cfg(test)]
++mod resume_coordination_tests {
++    use super::*;
++    #[test]
++    fn slow_driver_resume_keeps_recovery_available() {
++        assert!(resume_retry_allowed(50, Duration::from_secs(26)));
++        assert!(resume_retry_allowed(300, Duration::from_secs(45)));
++        assert!(!resume_retry_allowed(600, Duration::from_secs(59)));
++        assert!(!resume_retry_allowed(1, Duration::from_secs(60)));
++    }
++}
 diff --git a/src/cli.rs b/src/cli.rs
 index df69aa1..f4ed404 100644
 --- a/src/cli.rs
@@ -6097,6 +6156,62 @@ index df69aa1..f4ed404 100644
      /// List workspaces.
      Workspaces,
      /// List open windows.
+diff --git a/src/dbus/freedesktop_login1.rs b/src/dbus/freedesktop_login1.rs
+index 5964d45..ef3e038 100644
+--- a/src/dbus/freedesktop_login1.rs
++++ b/src/dbus/freedesktop_login1.rs
+@@ -4,6 +4,10 @@ use zbus::names::InterfaceName;
+ 
+ pub enum Login1ToNiri {
+     LidClosedChanged(bool),
++    PreparingForSleep {
++        preparing: bool,
++        inhibitor: Option<zbus::zvariant::OwnedFd>,
++    },
+ }
+ 
+ pub fn start(
+@@ -11,6 +15,7 @@ pub fn start(
+ ) -> anyhow::Result<zbus::blocking::Connection> {
+     let conn = zbus::blocking::Connection::system()?;
+ 
++    watch_sleep(&conn, to_niri.clone());
+     let async_conn = conn.inner().clone();
+     let future = async move {
+         let proxy = fdo::PropertiesProxy::new(
+@@ -103,3 +108,32 @@ pub fn start(
+ 
+     Ok(conn)
+ }
++
++fn watch_sleep(conn: &zbus::blocking::Connection, to_niri: calloop::channel::Sender<Login1ToNiri>) {
++    let bus = conn.inner().clone();
++    let future = async move {
++        let result = async {
++            let manager = zbus::Proxy::new(&bus, "org.freedesktop.login1",
++                "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await?;
++            let mut signals = manager.receive_signal("PrepareForSleep").await?;
++            let mut inhibitor: Option<zbus::zvariant::OwnedFd> = manager.call("Inhibit",
++                &("sleep", "niri", "Quiesce the panel before system sleep", "delay")).await.ok();
++            while let Some(signal) = signals.next().await {
++                let (preparing,): (bool,) = signal.body().deserialize()?;
++                let held = if preparing { inhibitor.take() } else { None };
++                if to_niri.send(Login1ToNiri::PreparingForSleep { preparing, inhibitor: held }).is_err() {
++                    break;
++                }
++                if !preparing {
++                    inhibitor = manager.call("Inhibit", &("sleep", "niri",
++                        "Quiesce the panel before system sleep", "delay")).await.ok();
++                }
++            }
++            Ok::<_, zbus::Error>(())
++        }.await;
++        if let Err(error) = result {
++            warn!(?error, "login1 sleep coordination unavailable; keeping clock wake fallback");
++        }
++    };
++    conn.inner().executor().spawn(future, "coordinate panel system sleep").detach();
++}
 diff --git a/src/handlers/image_copy_capture.rs b/src/handlers/image_copy_capture.rs
 index 36f29cc..8c77737 100644
 --- a/src/handlers/image_copy_capture.rs
@@ -6573,7 +6688,7 @@ index 9894ff8..83c5ce9 100644
                              (texture_current, texture_current_geo),
                              window_size,
 diff --git a/src/niri.rs b/src/niri.rs
-index ad63894..cc384cf 100644
+index ad63894..cab42a0 100644
 --- a/src/niri.rs
 +++ b/src/niri.rs
 @@ -34,8 +34,8 @@ use smithay::backend::renderer::element::{
@@ -6774,7 +6889,35 @@ index ad63894..cc384cf 100644
          let rv = self.backend.with_primary_renderer(|renderer| {
              let on_done = {
                  let to_screenshot = to_screenshot.clone();
-@@ -4688,7 +4712,9 @@ impl Niri {
+@@ -2541,10 +2565,23 @@ impl State {
+ 
+     #[cfg(feature = "dbus")]
+     pub fn on_login1_msg(&mut self, msg: Login1ToNiri) {
+-        let Login1ToNiri::LidClosedChanged(is_closed) = msg;
+-
+-        trace!("login1 lid {}", if is_closed { "closed" } else { "opened" });
+-        self.set_lid_closed(is_closed);
++        match msg {
++            Login1ToNiri::LidClosedChanged(is_closed) => {
++                trace!("login1 lid {}", if is_closed { "closed" } else { "opened" });
++                self.set_lid_closed(is_closed);
++            }
++            Login1ToNiri::PreparingForSleep { preparing, inhibitor } => {
++                if let Backend::Tty(tty) = &mut self.backend {
++                    if preparing {
++                        tty.prepare_manual_panel_sleep(&mut self.niri);
++                    } else {
++                        tty.finish_manual_panel_sleep(&mut self.niri);
++                    }
++                }
++                // Release the delay inhibitor only after compositor preparation.
++                drop(inhibitor);
++            }
++        }
+     }
+ 
+     #[cfg(feature = "dbus")]
+@@ -4688,7 +4725,9 @@ impl Niri {
          // Next, the screen transition texture.
          {
              if let Some(transition) = &state.screen_transition {
@@ -6785,7 +6928,7 @@ index ad63894..cc384cf 100644
              }
          }
  
-@@ -5055,6 +5081,18 @@ impl Niri {
+@@ -5055,6 +5094,18 @@ impl Niri {
              RedrawState::Queued | RedrawState::WaitingForEstimatedVBlankAndQueued(_)
          ));
  
@@ -6804,7 +6947,7 @@ index ad63894..cc384cf 100644
          let target_presentation_time = state.frame_clock.next_presentation_time();
  
          // Freeze the clock at the target time.
-@@ -5171,10 +5209,23 @@ impl Niri {
+@@ -5171,10 +5222,23 @@ impl Niri {
              }
  
              self.render_for_screencopy_with_damage(renderer, output);
@@ -6831,7 +6974,7 @@ index ad63894..cc384cf 100644
      }
  
      pub fn refresh_on_demand_vrr(&mut self, backend: &mut Backend, output: &Output) {
-@@ -5874,14 +5925,29 @@ impl Niri {
+@@ -5874,14 +5938,29 @@ impl Niri {
      ///
      /// Returns `true` if it succeeded and `false` otherwise.
      #[allow(clippy::too_many_arguments)]
@@ -6864,7 +7007,7 @@ index ad63894..cc384cf 100644
          states: RenderElementStates,
          target_presentation_time: Duration,
      ) -> bool {
-@@ -5914,12 +5980,14 @@ impl Niri {
+@@ -5914,12 +5993,14 @@ impl Niri {
          }
      }
  
@@ -6882,7 +7025,7 @@ index ad63894..cc384cf 100644
          let Some(mode) = output.current_mode() else {
              return;
          };
-@@ -6006,12 +6074,14 @@ impl Niri {
+@@ -6006,12 +6087,14 @@ impl Niri {
          self.image_copy_sessions = sessions;
      }
  
@@ -6900,7 +7043,7 @@ index ad63894..cc384cf 100644
          let _span = tracy_client::span!("Niri::render_windows_for_image_copy_capture");
  
          let scale: Scale<f64> = output.current_scale().fractional_scale().into();
-@@ -6105,12 +6175,14 @@ impl Niri {
+@@ -6105,12 +6188,14 @@ impl Niri {
          self.image_copy_sessions = sessions;
      }
  
@@ -6918,7 +7061,7 @@ index ad63894..cc384cf 100644
          let _span = tracy_client::span!("Niri::render_for_image_copy_cursor_capture");
  
          let scale: Scale<f64> = output.current_scale().fractional_scale().into();
-@@ -6206,12 +6278,12 @@ impl Niri {
+@@ -6206,12 +6291,12 @@ impl Niri {
          self.image_copy_cursor_sessions = sessions;
      }
  
@@ -6934,7 +7077,7 @@ index ad63894..cc384cf 100644
          CursorCaptureGeometry,
      ) {
          let output_scale = output.current_scale();
-@@ -7299,13 +7371,8 @@ impl Niri {
+@@ -7299,13 +7384,8 @@ impl Niri {
                      let elements = self.render_to_vec(ctx, &output, false);
                      let elements = elements.iter().rev();
  
@@ -6950,7 +7093,7 @@ index ad63894..cc384cf 100644
                      );
  
                      if let Err(err) = &res {
-@@ -7319,16 +7386,7 @@ impl Niri {
+@@ -7319,16 +7399,7 @@ impl Niri {
                      return None;
                  }
  

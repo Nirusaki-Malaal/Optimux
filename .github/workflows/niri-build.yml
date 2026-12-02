@@ -45,6 +45,7 @@ jobs:
           key: niri-arch-x86_64-${{ hashFiles('components/compositors/niri/recipe/manifest.json', 'build-packages.txt') }}-${{ github.run_id }}
           restore-keys: |
             niri-arch-x86_64-${{ hashFiles('components/compositors/niri/recipe/manifest.json', 'build-packages.txt') }}-
+            niri-arch-x86_64-
       - name: Apply pinned source patches
         run: python components/compositors/niri/build.py prepare --work work
       - name: Build, test and package compositor
