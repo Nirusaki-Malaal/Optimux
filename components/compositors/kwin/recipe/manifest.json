@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "kwin-6.8.4-optimux-alpha1",
+  "sources": {
+    "kwin": {
+      "repository": "https://invent.kde.org/plasma/kwin.git",
+      "tag": "v6.8.4",
+      "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
+      "patched_tree": "df6c90d48bebef5c2a69d719c3219e0d92265b84",
+      "patch": "kwin.patch",
+      "patch_sha256": "f86ab84ff0ff9f66a3bd4c6529ba55cee389199e9038aae457a3ffe3c2cfcde1"
+    }
+  },
+  "protocol": {
+    "adapter_api": 1,
+    "transport": "session-dbus",
+    "service": "org.kde.KWin",
+    "object": "/org/optimux/Handoff",
+    "interface": "org.optimux.Handoff1",
+    "discovery": true,
+    "native_handoff": false
+  },
+  "shared_components": [
+    "handoff-client",
+    "policy-core",
+    "control-ui"
+  ],
+  "build": {
+    "kernel_build": false,
+    "cmake_options": {
+      "KWIN_BUILD_OPTIMUX_HANDOFF": true
+    }
+  }
+}

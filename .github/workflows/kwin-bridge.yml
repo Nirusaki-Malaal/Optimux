@@ -1,0 +1,33 @@
+name: KWin bridge and shared handoff client
+on:
+  push:
+    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', '.github/workflows/kwin-bridge.yml']
+  pull_request:
+    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', '.github/workflows/kwin-bridge.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Install transport build dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y cmake pkg-config libdrm-dev
+      - name: Test shared transport with syscall doubles
+        run: |
+          cmake -S components/handoff-client -B build/handoff-client -DOPTIMUX_HANDOFF_BUILD_TESTS=ON -DCMAKE_C_FLAGS='-Wall -Wextra -Werror -fsanitize=address,undefined'
+          cmake --build build/handoff-client
+          ctest --test-dir build/handoff-client --output-on-failure
+      - name: Check patch against the pinned upstream source
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          recipe = json.loads(Path('components/compositors/kwin/recipe/manifest.json').read_text())['sources']['kwin']
+          subprocess.run(['git', 'clone', '--depth', '1', '--branch', recipe['tag'], recipe['repository'], 'kwin-source'], check=True)
+          subprocess.run(['python3', 'components/compositors/kwin/prepare.py', '--source', 'kwin-source', '--output', 'kwin-patched'], check=True)
+          PY

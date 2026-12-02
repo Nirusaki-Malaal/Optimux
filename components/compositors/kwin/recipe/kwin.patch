@@ -1,0 +1,211 @@
+diff --git a/src/backends/drm/CMakeLists.txt b/src/backends/drm/CMakeLists.txt
+index 11a241f..6bb9439 100644
+--- a/src/backends/drm/CMakeLists.txt
++++ b/src/backends/drm/CMakeLists.txt
+@@ -24,3 +24,15 @@ target_sources(kwin PRIVATE
+ )
+ 
+ target_link_libraries(kwin PRIVATE gbm::gbm PkgConfig::Libxcvt)
++
++option(KWIN_BUILD_OPTIMUX_HANDOFF "Build the experimental Optimux handoff bridge" OFF)
++if(KWIN_BUILD_OPTIMUX_HANDOFF)
++    set(OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR "" CACHE PATH "Optimux handoff-client component")
++    if(NOT EXISTS "${OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR}/CMakeLists.txt")
++        message(FATAL_ERROR "Set OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR to the shared handoff-client component")
++    endif()
++    add_subdirectory("${OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/optimux-handoff-client")
++    target_sources(kwin PRIVATE drm_optimux_handoff.cpp)
++    target_compile_definitions(kwin PRIVATE KWIN_BUILD_OPTIMUX_HANDOFF=1)
++    target_link_libraries(kwin PRIVATE Optimux::HandoffClient)
++endif()
+diff --git a/src/backends/drm/drm_backend.cpp b/src/backends/drm/drm_backend.cpp
+index 896c260..dc4cfa0 100644
+--- a/src/backends/drm/drm_backend.cpp
++++ b/src/backends/drm/drm_backend.cpp
+@@ -7,6 +7,9 @@
+     SPDX-License-Identifier: GPL-2.0-or-later
+ */
+ #include "drm_backend.h"
++#if defined(KWIN_BUILD_OPTIMUX_HANDOFF)
++#include "drm_optimux_handoff.h"
++#endif
+ 
+ #include "config-kwin.h"
+ 
+@@ -99,6 +102,9 @@ DrmBackend::DrmBackend(Session *session, QObject *parent)
+     , m_udevMonitor(m_udev->createMonitor())
+     , m_session(session)
+ {
++#if defined(KWIN_BUILD_OPTIMUX_HANDOFF)
++    m_optimuxHandoff = std::make_unique<DrmOptimuxHandoff>(this);
++#endif
+ }
+ 
+ DrmBackend::~DrmBackend() = default;
+diff --git a/src/backends/drm/drm_backend.h b/src/backends/drm/drm_backend.h
+index 13e99ca..d13cb4b 100644
+--- a/src/backends/drm/drm_backend.h
++++ b/src/backends/drm/drm_backend.h
+@@ -27,6 +27,7 @@ class UdevDevice;
+ 
+ class Cursor;
+ class DrmAuthHandle;
++class DrmOptimuxHandoff;
+ class DrmGpu;
+ class DrmVirtualOutput;
+ class DrmRenderBackend;
+@@ -83,6 +84,9 @@ private:
+     std::unique_ptr<UdevMonitor> m_udevMonitor;
+     std::unique_ptr<QSocketNotifier> m_socketNotifier;
+     Session *m_session;
++#if defined(KWIN_BUILD_OPTIMUX_HANDOFF)
++    std::unique_ptr<DrmOptimuxHandoff> m_optimuxHandoff;
++#endif
+     QList<BackendOutput *> m_outputs;
+ 
+     QStringList m_explicitGpus;
+diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
+new file mode 100644
+index 0000000..858fcab
+--- /dev/null
++++ b/src/backends/drm/drm_optimux_handoff.cpp
+@@ -0,0 +1,106 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include "drm_optimux_handoff.h"
++#include "drm_backend.h"
++#include "drm_connector.h"
++#include "drm_gpu.h"
++#include "drm_logging.h"
++#include "drm_output.h"
++#include "core/drmdevice.h"
++#include "core/renderdevice.h"
++#include "core/session.h"
++#include <optimux/handoff_client.h>
++
++#include <QDBusConnection>
++#include <QJsonArray>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <cstring>
++#include <xf86drm.h>
++
++namespace KWin
++{
++static constexpr auto objectPath = "/org/optimux/Handoff";
++
++DrmOptimuxHandoff::DrmOptimuxHandoff(DrmBackend *backend)
++    : QObject(backend)
++    , m_backend(backend)
++{
++    m_registered = QDBusConnection::sessionBus().registerObject(QString::fromLatin1(objectPath), this,
++                                                               QDBusConnection::ExportAllSlots);
++    if (!m_registered) {
++        qCWarning(KWIN_DRM) << "Cannot register the Optimux handoff bridge";
++    }
++}
++
++DrmOptimuxHandoff::~DrmOptimuxHandoff()
++{
++    if (m_registered) {
++        QDBusConnection::sessionBus().unregisterObject(QString::fromLatin1(objectPath));
++    }
++}
++
++QString DrmOptimuxHandoff::status() const
++{
++    QJsonArray devices;
++    int masterFiles[2] = {-1, -1};
++    int roleCounts[2] = {0, 0};
++    bool allAtomic = true;
++    QString currentRoute;
++    int activePanels = 0;
++    bool native = false;
++    for (const auto &gpu : m_backend->gpus()) {
++        const auto pci = gpu->drmDevice()->pciDeviceInfo();
++        const int role = pci && pci->vendor_id == 0x8086 ? 0 : pci && pci->vendor_id == 0x10de ? 1 : -1;
++        const bool master = drmIsMaster(gpu->fd()) == 1;
++        if (role >= 0) {
++            masterFiles[role] = gpu->fd();
++            roleCounts[role]++;
++        }
++        allAtomic &= gpu->atomicModeSetting() && master;
++        QJsonArray panels;
++        for (const auto &output : gpu->drmOutputs()) {
++            if (!output->isInternal()) {
++                continue;
++            }
++            panels.append(QJsonObject{{QStringLiteral("name"), output->name()},
++                                      {QStringLiteral("connector"), int(output->connector()->id())},
++                                      {QStringLiteral("enabled"), output->isEnabled()}});
++            if (output->isEnabled()) {
++                activePanels++;
++                currentRoute = role == 0 ? QStringLiteral("intel") : role == 1 ? QStringLiteral("nvidia") : QStringLiteral("unknown");
++                const auto renderer = gpu->renderDevice();
++                native = renderer && renderer->drmDevice() && gpu->drmDevice()->equals(renderer->drmDevice());
++            }
++        }
++        devices.append(QJsonObject{{QStringLiteral("path"), gpu->drmDevice()->path()},
++                                   {QStringLiteral("atomic"), gpu->atomicModeSetting()},
++                                   {QStringLiteral("master"), master},
++                                   {QStringLiteral("internal_outputs"), panels}});
++    }
++    const bool pair = m_backend->gpus().size() == 2 && roleCounts[0] == 1 && roleCounts[1] == 1;
++    int controllerError = 0;
++    if (pair && allAtomic && m_backend->session()->isActive()) {
++        optimux_handoff_client probe;
++        controllerError = optimux_handoff_open(&probe, nullptr, masterFiles, 1);
++        if (!controllerError) {
++            optimux_handoff_close(&probe);
++        }
++    }
++    // Discovery must not bind the kernel or claim native output adoption.
++    const QJsonObject result{
++        {QStringLiteral("api_version"), 1},
++        {QStringLiteral("backend"), QStringLiteral("kwin")},
++        {QStringLiteral("phase"), QStringLiteral("unsupported")},
++        {QStringLiteral("route"), activePanels == 1 ? currentRoute : QStringLiteral("unknown")},
++        {QStringLiteral("native"), activePanels == 1 && native},
++        {QStringLiteral("session_active"), m_backend->session()->isActive()},
++        {QStringLiteral("drm_pair_ready"), pair && allAtomic},
++        {QStringLiteral("controller_ready"), pair && allAtomic && m_backend->session()->isActive() && !controllerError},
++        {QStringLiteral("controller_error"), controllerError ? QString::fromLocal8Bit(std::strerror(-controllerError)) : QString()},
++        {QStringLiteral("available_targets"), QJsonArray()},
++        {QStringLiteral("limitation"), QStringLiteral("Native logical-output adoption and frame queue quiescence are not implemented")},
++        {QStringLiteral("devices"), devices},
++    };
++    return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
++}
++}
+diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
+new file mode 100644
+index 0000000..86dbbe3
+--- /dev/null
++++ b/src/backends/drm/drm_optimux_handoff.h
+@@ -0,0 +1,27 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++
++#include <QObject>
++#include <QString>
++
++namespace KWin
++{
++class DrmBackend;
++
++class DrmOptimuxHandoff : public QObject
++{
++    Q_OBJECT
++    Q_CLASSINFO("D-Bus Interface", "org.optimux.Handoff1")
++
++public:
++    explicit DrmOptimuxHandoff(DrmBackend *backend);
++    ~DrmOptimuxHandoff() override;
++
++public Q_SLOTS:
++    QString status() const;
++
++private:
++    DrmBackend *const m_backend;
++    bool m_registered = false;
++};
++}
