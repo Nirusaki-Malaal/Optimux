@@ -7,7 +7,26 @@ import runpy
 import sys
 
 
+def retain_session_log():
+    state = Path(os.environ.get('XDG_STATE_HOME', Path.home() / '.local/state'))
+    directory = state / 'optimux/sessions'
+    directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    path = directory / f'{boot}-{os.getpid()}.log'
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.dup2(fd, 1)
+        os.dup2(fd, 2)
+    finally:
+        os.close(fd)
+    print(f'Optimux session boot={boot} pid={os.getpid()}', flush=True)
+
+
 def main():
+    try:
+        retain_session_log()
+    except OSError as error:
+        print('Cannot retain Optimux session log: ' + str(error), file=sys.stderr)
     config = json.loads(Path('/etc/optimux/system.json').read_text())
     runtime = Path(config['runtime'])
     try:
