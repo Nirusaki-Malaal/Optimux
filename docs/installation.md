@@ -94,3 +94,11 @@ the graphical application. It does not require root or additional Python package
 without an interactive terminal. `optimux policy` exposes the existing policy
 subcommands. A pending driver reboot is detected from staged and loaded module
 build IDs, separately from whether an idle GPU is currently suspended.
+
+Only `optimux` is installed as a public control command. Previous managed
+`optimus-control` and `optimus-policy` links are retired during integration.
+The system migration also moves its session helper outside PATH and removes
+the old power-status wrapper. Use `optimux gui`, `optimux policy …` and
+`optimux power` for those functions. The display manager uses the private
+session helper; `optimux session` provides the explicit CLI entry point.
+Environment variable names remain unchanged.

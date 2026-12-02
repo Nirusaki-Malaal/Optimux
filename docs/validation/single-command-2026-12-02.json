@@ -1,0 +1,27 @@
+{
+  "public_commands": [
+    "optimux"
+  ],
+  "retired_public_commands": [
+    "optimus-control",
+    "optimus-policy",
+    "optimux-power-status",
+    "optimux-session"
+  ],
+  "private_session": "/usr/lib/optimux/session",
+  "release": "0.1.0-alpha.13-tui.2",
+  "terminal_tests": 10,
+  "system_tests": 22,
+  "installer_tests": 9,
+  "packaging_tests": 13,
+  "environment_variables_changed": false,
+  "session_restarted": false,
+  "gpu_switch_submitted": false,
+  "live_status_passed": true,
+  "receipt_verified": true,
+  "windows_references": [
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/automatic-display-switch",
+    "https://learn.microsoft.com/en-us/windows-hardware/drivers/display/using-cross-adapter-resources-in-a-hybrid-system",
+    "https://nvidia.custhelp.com/app/answers/detail/a_id/5097"
+  ]
+}

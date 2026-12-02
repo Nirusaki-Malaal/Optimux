@@ -1686,7 +1686,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "27a1be001e38d0802b39c9cbe2c5b0aa5a2955a5fef79ab122db9c2d657c1408",
+      "sha256": "44ee4a3b9e191d72785c5708aa52726b9a75cf99b57c582d08f80c81a8af0883",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -1703,7 +1703,7 @@
     {
       "source": "release/integrate.py",
       "destination": "components/packaging/integrate.py",
-      "sha256": "4a90d9c1f99f10b0e493d4d045afebfcefa90460c3cd3a33574972a9e1b43ccb",
+      "sha256": "9bda7d77bf8fbdcef30ac241fd6f58be583341e74c41c8e8e6e11a787c8faa23",
       "original_import_sha256": "0c8f4a1dee314b3bde9a297415b883c1bbac0a78c0ebafcfd384d53455cccf79"
     },
     {
@@ -2342,7 +2342,7 @@
     {
       "source": "tools/system/niri.py",
       "destination": "tools/system/niri.py",
-      "sha256": "279115b7c34d716105e4ba8310e9d8a59ff6b29377231315eea9104b78908b63",
+      "sha256": "af87f053526db160e19c85b269ea00816271703d4cf400553cf472ea3f187d9e",
       "original_import_sha256": "eaba8fd0bfb7a5d8da795a6ec153a05999962e8e116e1610d2c7d3a21d3da82f"
     },
     {
@@ -2386,7 +2386,8 @@
     {
       "source": "policy/terminal.py",
       "destination": "components/policy/terminal.py",
-      "sha256": "1fd7a209de80137d32c6f72663347f194e4d0145afe592c02dc01e98379ae866"
+      "sha256": "65b4a5da1f001f949b0923d6f7a2d64df9eed565ea916824e12b63cfb449a4ef",
+      "original_import_sha256": "1fd7a209de80137d32c6f72663347f194e4d0145afe592c02dc01e98379ae866"
     },
     {
       "source": "policy/power_status.py",

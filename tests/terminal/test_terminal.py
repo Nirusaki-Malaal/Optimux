@@ -46,6 +46,13 @@ class TerminalTests(unittest.TestCase):
                 backend.mode('auto')
         policy.assert_not_called()
 
+    def test_session_dispatch_does_not_connect_to_an_existing_compositor(self):
+        with patch.dict(terminal.os.environ, {'OPTIMUS_CONTROL_ROOT': '/fixture'}), patch.object(terminal.os, 'execv', side_effect=SystemExit(0)) as execute, patch.object(terminal.Backend, 'connect') as connect:
+            with self.assertRaises(SystemExit):
+                terminal.main(['session'])
+        self.assertEqual(execute.call_args.args[1][-1], '/fixture/libexec/system-session')
+        connect.assert_not_called()
+
     def test_power_diagnostics_survive_backend_disconnect(self):
         backend = terminal.Backend(ROOT)
         with patch.object(backend, 'connect', side_effect=RuntimeError('disconnected')), patch.object(terminal, 'power_status', return_value={'devices': []}):

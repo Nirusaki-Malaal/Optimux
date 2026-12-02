@@ -245,11 +245,16 @@ def dashboard(screen, backend):
 def main(argv=None):
     parser = argparse.ArgumentParser(prog='optimux', description='Optimux terminal control')
     parser.add_argument('command', nargs='?', default='tui',
-                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'gui', 'policy'])
+                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'gui', 'policy', 'session'])
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     root = Path(os.environ['OPTIMUS_CONTROL_ROOT'])
     backend = Backend(root)
+    if args.command == 'session':
+        if args.arguments:
+            parser.error('session takes no arguments')
+        helper = root/'libexec/system-session'
+        os.execv(sys.executable, [sys.executable, str(helper)])
     if args.command == 'policy':
         os.execv(sys.executable, [sys.executable, str(root/'policy/service.py'), *args.arguments])
     if args.command in ('switch', 'mode'):

@@ -7,7 +7,7 @@ import runpy
 import sys
 
 if sys.argv[1:] == ['--session']:
-    os.execv('/usr/local/bin/optimux-session', ['optimux-session'])
+    os.execv('/usr/local/bin/optimux', ['optimux', 'session'])
 binary = Path('/usr/bin/niri')
 try:
     config = json.loads(Path('/etc/optimux/system.json').read_text())

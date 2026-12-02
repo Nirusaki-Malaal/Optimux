@@ -150,9 +150,9 @@ def install(selected,prefix,notify,desktop=True):
         if desktop:
             data=Path(os.environ.get('XDG_DATA_HOME',Path.home()/'.local/share'))
             applications=data/'applications';applications.mkdir(parents=True,exist_ok=True)
-            launcher=target/'current/bin/optimus-control'
+            launcher=target/'current/bin/optimux'
             icon=target/'current/share/icons/optimux.png'
-            text='[Desktop Entry]\nType=Application\nName=Optimux\nComment=Choose the display GPU\nExec='+json.dumps(str(launcher))+'\nIcon='+str(icon)+'\nTerminal=false\nCategories=Settings;HardwareSettings;\nStartupWMClass=dev.optimus.Control\n'
+            text='[Desktop Entry]\nType=Application\nName=Optimux\nComment=Choose the display GPU\nExec='+json.dumps(str(launcher))+' gui\nIcon='+str(icon)+'\nTerminal=false\nCategories=Settings;HardwareSettings;\nStartupWMClass=dev.optimus.Control\n'
             (applications/'dev.optimus.Control.desktop').write_text(text)
         completed.append('GUI and policy installed; Auto remains unchanged')
     notify('done','Installation complete')

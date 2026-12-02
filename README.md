@@ -170,8 +170,9 @@ optimux gui
 ```
 
 Advanced policy commands remain available through `optimux policy`, for example
-`optimux policy rule APP_ID`. Existing `optimus-control` and `optimus-policy`
-commands remain compatible. The dashboard is included in new control builds;
+`optimux policy rule APP_ID`. `optimux gui` opens the graphical application;
+`optimux session` is reserved for desktop-session startup. The public command
+is `optimux`; launcher helpers stay inside the installation. The dashboard is included in new control builds;
 previously published archives need an updated control component.
 
 ## License
