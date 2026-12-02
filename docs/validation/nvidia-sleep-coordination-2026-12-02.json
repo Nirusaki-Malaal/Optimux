@@ -9,5 +9,12 @@
   "first_ci_run": 46906872570,
   "first_ci_passed": true,
   "candidate": "niri-26.04-optimus-alpha6",
-  "suspend_triggered": false
+  "suspend_triggered": false,
+  "final_ci_run": 46909749838,
+  "final_ci_passed": true,
+  "installed_runtime": "/opt/optimux/stock-7.3.6-wake3",
+  "installed_binary_sha256": "6363889619aae51c7a0a0419e2e0f2f1dc916d8fe2804dd6798e5fb83496175f",
+  "host_config_passed": true,
+  "host_libraries_passed": true,
+  "user_will_report_ready": true
 }
