@@ -1,0 +1,20 @@
+{
+  "policy": {
+    "installed_release": "0.1.0-alpha.13-tui.6",
+    "execution_enabled": true,
+    "authorization": "explicit operator request, current session only",
+    "unit_tests": 86,
+    "synthetic_hardware_reports": false
+  },
+  "sleep": {
+    "failed_boot": "7798f13e-3015-45a8-b410-63336c9e33a7",
+    "last_kernel_event": "PM: suspend entry (deep)",
+    "niri_quiesce_logged": true,
+    "resume_logged": false,
+    "root_cause_confirmed": false,
+    "diagnostic_installed": true,
+    "real_proc_stack_capture_checked": true,
+    "physical_test": "deferred by user while saving work",
+    "fix_claimed": false
+  }
+}

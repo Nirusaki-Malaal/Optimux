@@ -1,0 +1,9 @@
+[Unit]
+Description=Optimux suspend stall evidence capture
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 /usr/lib/optimux/sleep-capture.py
+User=root
+UMask=0077
+TimeoutStopSec=3

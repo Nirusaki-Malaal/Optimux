@@ -62,7 +62,7 @@ class Backend:
     def mode(self, mode):
         if mode == 'auto' and power_status().get('reboot_required'):
             raise RuntimeError('Reboot to load the staged driver before enabling Auto.')
-        return self.policy(dict(command='mode', mode=mode), start=True)
+        return self.policy(dict(command='enable') if mode == 'auto' else dict(command='mode', mode=mode), start=True)
 
     def logs(self):
         state = Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))

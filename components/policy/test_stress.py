@@ -68,6 +68,41 @@ class TransactionTests(unittest.TestCase):
             self.assertEqual(errors,[])
             self.assertIn(json.loads(p.read_text())['writer'],range(12))
 
+class OperatorEnableTests(unittest.TestCase):
+    def test_explicit_enable_keeps_hardware_proof_separate(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=bare_service(d)
+            s.observer=Mock()
+            s.observer.collect.return_value=dict(route='intel',panel_settings=[1920,1200,165000,1.25],inhibitors=[])
+            try:
+                with patch.object(service,'config_path',return_value=Path(d)/'policy.json'), patch.object(service.executor,'desktop_ready',return_value=True), patch.object(service.executor,'identity',return_value=s.identity):
+                    result=s.command({'command':'enable'})
+                self.assertTrue(result['execution_enabled'])
+                self.assertEqual(result['mode'],'auto')
+                self.assertNotIn('commissioned_identity',s.config)
+                s.identity={'boot':'new session'}
+                self.assertFalse(s.commissioned())
+            finally:os.close(s.compositor_fd)
+
+    def test_recovery_and_busy_reject_enable(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=bare_service(d)
+            try:
+                for busy,recovery in ((True,False),(False,True)):
+                    s.busy=busy;s.recovery_gate=recovery
+                    with self.assertRaises(ValueError):s.command({'command':'enable'})
+                self.assertFalse(s.config['execution_enabled'])
+            finally:os.close(s.compositor_fd)
+
+    def test_unready_desktop_cannot_enable(self):
+        with tempfile.TemporaryDirectory() as d:
+            s=bare_service(d);s.observer=Mock()
+            s.observer.collect.return_value=dict(route='intel',panel_settings=[],inhibitors=['sleep pending'])
+            try:
+                with self.assertRaises(ValueError):s.command({'command':'enable'})
+                self.assertFalse(s.config['execution_enabled'])
+            finally:os.close(s.compositor_fd)
+
 class ProcessTests(unittest.TestCase):
     def test_real_zombie_does_not_keep_a_demand_lease(self):
         child=subprocess.Popen(['python3','-c','pass'])

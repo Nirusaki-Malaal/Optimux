@@ -139,7 +139,7 @@ class PolicyService:
     def journal_path(self):
         return paths().with_suffix('.transition.json')
     def commissioned(self):
-        return not getattr(self,'persistence_error',None) and not getattr(self,'recovery_gate',False) and self.config.get('execution_enabled') is True and self.config.get('commissioned_identity')==self.identity
+        return not getattr(self,'persistence_error',None) and not getattr(self,'recovery_gate',False) and self.config.get('execution_enabled') is True and (self.config.get('commissioned_identity')==self.identity or self.config.get('operator_authorized_identity')==self.identity)
     def commit_config(self,config):
         validate_config(config)
         try:atomic_json(config_path(),config)
@@ -169,6 +169,20 @@ class PolicyService:
                 if enabled:config['rules'].append(dict(app_id=app,enabled=True))
                 self.commit_config(config)
                 self.status.update(state='refreshing',reason='Application rules updated; refreshing observations',recommendation=None,countdown_seconds=None)
+            elif command=='enable':
+                if self.busy or getattr(self,'recovery_gate',False):
+                    raise ValueError('Settle or recover the current handoff before enabling Auto')
+                sample=self.observer.collect(copy.deepcopy(self.config['rules']))
+                if sample['inhibitors'] or not executor.desktop_ready(sample['route'],sample['panel_settings'],allow_unbound=True):
+                    raise ValueError('Current desktop is not ready for automatic switching')
+                if executor.identity()!=self.identity:
+                    raise ValueError('Compositor identity changed; restart the policy service')
+                config=copy.deepcopy(self.config)
+                config.update(mode='auto',execution_enabled=True,operator_authorized_identity=self.identity,
+                              operator_authorized_at=time.time())
+                self.commit_config(config)
+                self.last_sample=None
+                self.status.update(state='refreshing',reason='Automatic switching enabled; checking workloads')
             elif command=='commission':
                 reports=request.get('reports',[])
                 if not isinstance(reports,list) or len(reports)!=2 or not all(isinstance(p,str) for p in reports):raise ValueError('Provide two verification report paths')
@@ -275,7 +289,7 @@ class PolicyService:
                     decision.update(mode=self.config['mode'],rollout='live' if self.commissioned() else 'observe',execution_enabled=self.commissioned(),busy=self.busy,
                                     applications=sample['applications'],available_apps=sample['available_apps'],media_details=sample.get('media_details',[]),gpu_telemetry=sample.get('gpu_telemetry','unknown'),ac=sample['ac'],current_route=sample['route'],
                                     rule_count=len(rules),updated_at=time.time(),boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
-                                    execution_gate='Commissioned for this session' if self.commissioned() else 'Observe rollout: live actuation requires operator-verified reports for both routes in this session')
+                                    execution_gate=('Commissioned for this session' if self.config.get('commissioned_identity')==self.identity else 'Enabled by operator for this session') if self.commissioned() else 'Observe rollout: live actuation requires operator-verified reports for both routes in this session')
                     if decision.get('recommendation') and not self.commissioned():
                         decision['reason']='Would switch to '+str(decision['recommendation'])+'; Auto is previewing only'
                     if decision.get('recommendation') and self.commissioned() and not self.busy:
@@ -365,7 +379,7 @@ def client(request,start=True):
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('command',choices=['daemon','status','mode','rule','commission','observe','reset'])
+    parser.add_argument('command',choices=['daemon','status','mode','rule','commission','enable','observe','reset'])
     parser.add_argument('value',nargs='?')
     parser.add_argument('--remove',action='store_true')
     parser.add_argument('--reports',nargs=2)

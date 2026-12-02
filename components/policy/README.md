@@ -4,12 +4,12 @@ The session service samples workloads, applies app rules and requests a target
 role through the compositor adapter. The GUI is optional.
 
 ```sh
-optimus-policy status
-optimus-policy mode manual
-optimus-policy mode auto
-optimus-policy observe
-optimus-policy rule steam_app_570
-optimus-policy rule steam_app_570 --remove
+optimux policy status
+optimux policy mode manual
+optimux policy mode auto
+optimux policy observe
+optimux policy rule steam_app_570
+optimux policy rule steam_app_570 --remove
 ```
 
 ## Decision rules
@@ -35,11 +35,23 @@ Repeated failures latch execution until reset.
 | `~/.local/state/optimus-control/policy.log` | Decision history |
 | `~/.local/state/optimus-control/automatic-switch.log` | Executor output |
 
-Live Auto requires operator-confirmed reports for both directions in the same
+Select Auto in the TUI, or explicitly enable it after checking the current
+desktop:
+
+```sh
+optimux policy enable
+```
+
+This checks desktop readiness and records operator authorization for the current
+boot, compositor PID, kernel and executable hash. A new session requires another
+explicit enable. Recovery gates and workload inhibitors still apply. It does not
+create hardware verification reports.
+
+Operator-confirmed reports can separately commission both directions in the same
 boot and compositor session:
 
 ```sh
-optimus-policy commission --reports /path/intel.json /path/nvidia.json
+optimux policy commission --reports /path/intel.json /path/nvidia.json
 ```
 
 Commissioning binds to boot ID, compositor PID, kernel and executable hash.
@@ -52,5 +64,4 @@ commissioning or current inhibitors.
 python3 -m unittest discover -s components/policy -p 'test_*.py'
 ```
 
-The current stock-kernel session was benchmarked in Manual mode. Auto needs
-separate commissioning and hardware acceptance for each runtime.
+Software tests do not establish physical image, input or sleep/wake correctness.
