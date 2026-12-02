@@ -35,7 +35,8 @@ class ResumeBindingTests(unittest.TestCase):
                 self.panel.update(phase='unbound', error=None)
                 return deepcopy(self.ticket)
             raise AssertionError('Unexpected GPU command: '+command)
-        for patcher in (patch.object(niri, 'query', side_effect=query),
+        for patcher in (patch.object(niri, 'NIRI', str(self.root/'runtime/bin/niri')),
+                        patch.object(niri, 'query', side_effect=query),
                         patch.object(niri, 'display_status', side_effect=lambda: deepcopy(self.panel))):
             patcher.start()
             self.addCleanup(patcher.stop)

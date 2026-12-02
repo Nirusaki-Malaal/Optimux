@@ -156,8 +156,11 @@ class PolicyService:
             if command=='mode':
                 mode=request.get('mode')
                 if mode not in ('auto','manual'):raise ValueError('Mode must be auto or manual')
+                previous=self.config['mode']
                 config=copy.deepcopy(self.config);config['mode']=mode;self.commit_config(config)
-                self.status.update(state='refreshing',reason='Mode changed; refreshing observations',recommendation=None,countdown_seconds=None)
+                if mode=='auto' and previous!='auto':
+                    self.last_sample=None
+                self.status.update(state='refreshing',reason='Checking workloads for Auto' if mode=='auto' else 'Manual control; automatic policy is paused',desired_route=None,recommendation=None,countdown_seconds=None)
             elif command=='rule':
                 app=request.get('app_id');enabled=request.get('enabled',True)
                 if not isinstance(app,str) or not app or len(app)>200 or app in EXCLUDED:raise ValueError('Invalid/excluded application ID')
@@ -217,7 +220,7 @@ class PolicyService:
         # A sample collected before the executor finished must not masquerade
         # as an external reversal or resume policy against stale display state.
         if result['acted'] and sample.get('started_at',now)<result['finished_at']:return False
-        self.pending_completion=None;self.busy=False;self.submission_started=False
+        self.pending_completion=None;self.busy=False;self.submission_started=False;self.transition_target=None
         ok=result['ok']
         if result['acted'] and ok and (sample['route']!=result['target'] or sample['phase']!='idle'):
             ok=False;result['error']='Post-operation route changed or is unsettled'
@@ -252,10 +255,10 @@ class PolicyService:
             if select.select([self.compositor_fd],[],[],0)[0]: return
             try:
                 self.maintain_session()
-                with self.lock: rules=copy.deepcopy(self.config['rules'])
+                with self.lock: rules=copy.deepcopy(self.config['rules']);revision=self.revision
                 sample=self.observer.collect(rules)
                 with self.lock:
-                    if rules!=self.config['rules']: self.engine.reset_candidate();continue
+                    if revision!=self.revision or rules!=self.config['rules']: self.engine.reset_candidate();continue
                     own_completion=self.consume_completions(sample,time.monotonic())
                     if getattr(self,'persistence_error',None):sample['inhibitors'].append('Policy configuration could not be persisted')
                     if getattr(self,'recovery_gate',False):sample['inhibitors'].append('Previous automatic operation was interrupted or failed; verify the desktop and reset Auto')
@@ -264,6 +267,11 @@ class PolicyService:
                         config=copy.deepcopy(self.config);config['mode']='manual';self.commit_config(config)
                     self.last_sample=sample
                     decision=self.engine.decide(sample,self.config['mode'],time.monotonic())
+                    if self.busy and getattr(self,'transition_target',None):
+                        target=self.transition_target
+                        label=sample.get('gpu_labels',{}).get(target,target)
+                        decision.update(state='switching',desired_route=target,countdown_seconds=None,
+                                        reason=('Switching to ' if self.submission_started else 'Checking switch to ')+label)
                     decision.update(mode=self.config['mode'],rollout='live' if self.commissioned() else 'observe',execution_enabled=self.commissioned(),busy=self.busy,
                                     applications=sample['applications'],available_apps=sample['available_apps'],media_details=sample.get('media_details',[]),gpu_telemetry=sample.get('gpu_telemetry','unknown'),ac=sample['ac'],current_route=sample['route'],
                                     rule_count=len(rules),updated_at=time.time(),boot_id=Path('/proc/sys/kernel/random/boot_id').read_text().strip(),
@@ -271,7 +279,7 @@ class PolicyService:
                     if decision.get('recommendation') and not self.commissioned():
                         decision['reason']='Would switch to '+str(decision['recommendation'])+'; Auto is previewing only'
                     if decision.get('recommendation') and self.commissioned() and not self.busy:
-                        self.busy=True;target=decision['recommendation'];before=sample['panel_settings']
+                        self.busy=True;target=decision['recommendation'];self.transition_target=target;before=sample['panel_settings']
                         self.worker=threading.Thread(target=self.run_transition,args=(target,before,self.revision),daemon=False)
                         self.worker.start()
                         decision['busy']=True

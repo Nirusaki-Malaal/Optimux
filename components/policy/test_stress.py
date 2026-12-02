@@ -137,6 +137,51 @@ class RandomTraceTests(unittest.TestCase):
                 checks+=1
         self.assertEqual(checks,100000);self.assertGreater(recommendations,100)
 
+class ModeActivationTests(unittest.TestCase):
+    def test_auto_uses_fresh_route_instead_of_reclassifying_prior_manual_switch(self):
+        with tempfile.TemporaryDirectory() as directory:
+            s=bare_service(directory)
+            stale=dict(route='intel',phase='idle',generation='g',panel_settings=[1920,1200,165002,1.25],
+                       ac=True,inhibitors=[],demands=[],unknown_workload=False,applications=[],available_apps=[])
+            fresh=dict(stale,route='nvidia')
+            s.last_sample=copy.deepcopy(stale)
+            calls=[]
+            def collect(rules):
+                calls.append(rules)
+                if len(calls)==1:
+                    s.command({'command':'mode','mode':'auto'})
+                    return copy.deepcopy(stale)
+                s.stop.set()
+                return copy.deepcopy(fresh)
+            s.observer=Mock();s.observer.collect.side_effect=collect
+            s.events=Mock()
+            try:
+                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)):
+                    s.loop()
+                self.assertEqual(len(calls),2)
+                self.assertEqual(s.config['mode'],'auto')
+                self.assertEqual(s.status['current_route'],'nvidia')
+                self.assertEqual(s.status['desired_route'],'intel')
+                self.assertEqual(s.status['state'],'qualifying')
+                self.assertIsNone(s.worker)
+            finally:os.close(s.compositor_fd)
+
+    def test_later_external_route_change_still_restores_manual_mode(self):
+        with tempfile.TemporaryDirectory() as directory:
+            s=bare_service(directory);s.config['mode']='auto'
+            s.last_sample=dict(route='nvidia')
+            sample=dict(route='intel',phase='idle',generation='g',panel_settings=[1920,1200,165002,1.25],
+                        ac=True,inhibitors=[],demands=[],unknown_workload=False,applications=[],available_apps=[])
+            def collect(rules):
+                s.stop.set();return sample
+            s.observer=Mock();s.observer.collect.side_effect=collect;s.events=Mock()
+            try:
+                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)):
+                    s.loop()
+                self.assertEqual(s.config['mode'],'manual')
+                self.assertEqual(s.status['state'],'manual')
+            finally:os.close(s.compositor_fd)
+
 class LeaseTests(unittest.TestCase):
     def setUp(self):
         self.observer=service.Observer(None)

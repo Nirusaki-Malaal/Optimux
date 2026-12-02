@@ -254,6 +254,11 @@ impl Control {
                         GREEN,
                     )),
             )
+            .when(self.policy.as_ref().is_some_and(|p| p.mode == "auto"), |el| {
+                el.child(div().mt_3().text_size(px(15.)).text_color(rgb(GREEN)).child(
+                    backend::policy_transition_label(self.policy.as_ref().unwrap(), self.status.as_ref())
+                ))
+            })
             .child(
                 div()
                     .mt_3()
@@ -264,13 +269,7 @@ impl Control {
                             .as_ref()
                             .map(|p| {
                                 if p.mode == "auto" {
-                                    format!(
-                                        "{}{}",
-                                        p.reason,
-                                        p.countdown_seconds
-                                            .map(|n| format!(" · {:.0}s", n))
-                                            .unwrap_or_default()
-                                    )
+                                    p.reason.clone()
                                 } else {
                                     "Choose a GPU, or let Auto switch by workload.".into()
                                 }

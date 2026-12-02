@@ -73,9 +73,13 @@ class Engine:
         if self.candidate is None or self.candidate[0] != key:
             self.candidate = (key,now)
         dwell = self.timing.promote if target == discrete else self.timing.demote
-        remaining = max(0, dwell-(now-self.candidate[1]), self.timing.residence-(now-self.since))
+        demand_remaining = max(0, dwell-(now-self.candidate[1]))
+        residence_remaining = max(0, self.timing.residence-(now-self.since))
+        remaining = max(demand_remaining, residence_remaining)
         result['countdown_seconds'] = round(remaining,1)
         if remaining > 0:
-            return dict(result,state='qualifying',reason='Waiting for stable demand and minimum route residence',blockers=[])
+            intent = ('Workload needs '+labels.get(target,target)) if demand else ('No heavy workload; returning to '+labels.get(target,target))
+            wait = 'minimum GPU residence' if residence_remaining > demand_remaining else ('stable workload' if demand else 'idle confirmation')
+            return dict(result,state='qualifying',reason=intent+'; waiting for '+wait,blockers=[])
         result['recommendation'] = target
         return dict(result,state='ready',reason='Switching to '+labels.get(target,target),blockers=[])

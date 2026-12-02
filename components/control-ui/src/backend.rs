@@ -237,6 +237,38 @@ pub fn switch(target: &str, sender: Sender<Event>) {
 mod tests {
     use super::*;
     #[test]
+    fn auto_reports_target_and_wait_without_claiming_a_preview_is_switching() {
+        let mut policy = PolicyStatus {
+            mode: "auto".into(), state: "qualifying".into(), rollout: "live".into(),
+            current_route: "nvidia".into(), desired_route: Some("intel".into()),
+            countdown_seconds: Some(42.2), ..Default::default()
+        };
+        assert_eq!(policy_transition_label(&policy, None), "NVIDIA → Intel in 43s");
+        policy.rollout = "observe".into();
+        assert_eq!(policy_transition_label(&policy, None), "Preview: NVIDIA → Intel in 43s");
+        policy.rollout = "live".into();
+        policy.busy = true;
+        assert_eq!(policy_transition_label(&policy, None), "Switching NVIDIA → Intel");
+        policy.busy = false;
+        policy.state = "inhibited".into();
+        assert_eq!(policy_transition_label(&policy, None), "Using NVIDIA");
+        policy.state = "refreshing".into();
+        assert_eq!(policy_transition_label(&policy, None), "Checking workloads on NVIDIA");
+    }
+    #[test]
+    fn auto_transition_uses_hardware_labels_and_actual_current_route() {
+        let policy = PolicyStatus {
+            state: "qualifying".into(), rollout: "live".into(),
+            desired_route: Some("igpu".into()), countdown_seconds: Some(15.),
+            ..Default::default()
+        };
+        let display = Status {
+            route: "dgpu".into(), integrated_id: "igpu".into(), integrated_name: "AMD".into(),
+            discrete_id: "dgpu".into(), discrete_name: "RTX 4050".into(), ..Default::default()
+        };
+        assert_eq!(policy_transition_label(&policy, Some(&display)), "RTX 4050 → AMD in 15s");
+    }
+    #[test]
     fn handoff_error_does_not_masquerade_as_a_connection_failure() {
         let status = Status { error: Some("kernel recovered to intel after error -19".into()), ..Default::default() };
         assert_eq!(display_health(Some(&status), None), DisplayHealth::SwitchBlocked);
@@ -349,6 +381,7 @@ pub struct PolicyStatus {
     pub rollout: String,
     pub state: String,
     pub reason: String,
+    pub current_route: String,
     pub desired_route: Option<String>,
     pub countdown_seconds: Option<f64>,
     pub rule_count: usize,
@@ -370,6 +403,50 @@ pub struct DemandApp {
 }
 pub fn manual_controls_enabled(policy: Option<&PolicyStatus>, pending: bool) -> bool {
     !pending && policy.is_some_and(|p| p.mode == "manual" && !p.busy)
+}
+
+pub fn policy_transition_label(policy: &PolicyStatus, display: Option<&Status>) -> String {
+    let current_id = if policy.current_route.is_empty() {
+        display.map(|s| s.route.as_str()).unwrap_or("")
+    } else {
+        &policy.current_route
+    };
+    let label = |route: &str| -> String {
+        if let Some(s) = display {
+            if route == s.integrated_id && !s.integrated_name.is_empty() {
+                return s.integrated_name.clone();
+            }
+            if route == s.discrete_id && !s.discrete_name.is_empty() {
+                return s.discrete_name.clone();
+            }
+        }
+        match route {
+            "intel" => "Intel".into(),
+            "nvidia" => "NVIDIA".into(),
+            "" | "unknown" => "GPU pending".into(),
+            other => other.into(),
+        }
+    };
+    let current = label(current_id);
+    if policy.state == "refreshing" {
+        return format!("Checking workloads on {current}");
+    }
+    if let Some(target) = policy.desired_route.as_deref().filter(|target| {
+        !target.is_empty() && *target != current_id
+            && matches!(policy.state.as_str(), "qualifying" | "ready" | "switching")
+    }) {
+        let route = format!("{current} → {}", label(target));
+        let countdown = policy.countdown_seconds.filter(|n| n.is_finite() && *n > 0.)
+            .map(|n| format!(" in {:.0}s", n.ceil())).unwrap_or_default();
+        if policy.rollout != "live" {
+            return format!("Preview: {route}{countdown}");
+        }
+        if policy.busy || policy.state == "switching" {
+            return format!("Switching {route}");
+        }
+        return format!("{route}{countdown}");
+    }
+    format!("Using {current}")
 }
 
 pub fn policy_command(args: &[&str]) -> Result<PolicyStatus, String> {

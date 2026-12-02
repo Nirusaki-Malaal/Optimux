@@ -40,6 +40,24 @@ class PolicyTests(unittest.TestCase):
         self.s['demands']=['game'];self.advance(59)
         self.assertEqual(self.e.decide(self.s,'manual',60)['state'],'manual')
         self.assertIsNone(self.tick(61)['recommendation']);self.assertEqual(self.tick(61)['countdown_seconds'],2)
+    def test_manual_nvidia_to_auto_explains_idle_return_without_bypassing_residence(self):
+        self.s['route']='nvidia'
+        self.e.decide(self.s,'manual',0)
+        result=self.e.decide(self.s,'auto',1)
+        self.assertEqual(result['desired_route'],'intel')
+        self.assertEqual(result['countdown_seconds'],59)
+        self.assertIn('returning to Intel',result['reason'])
+        self.assertIn('minimum GPU residence',result['reason'])
+        self.assertIsNone(result['recommendation'])
+    def test_old_manual_route_still_requires_idle_confirmation_on_auto(self):
+        self.s['route']='nvidia'
+        for now in range(80):self.e.decide(self.s,'manual',now)
+        result=self.tick(80)
+        self.assertEqual(result['desired_route'],'intel')
+        self.assertEqual(result['countdown_seconds'],15)
+        self.assertIn('idle confirmation',result['reason'])
+        for now in range(81,95):self.assertIsNone(self.tick(now)['recommendation'])
+        self.assertEqual(self.tick(95)['recommendation'],'intel')
     def test_failure_backoff_and_circuit_breaker(self):
         self.e.finish(False,0);self.assertEqual(self.tick(1)['state'],'inhibited')
         self.e.finish(False,130);self.assertTrue(self.e.latched)
