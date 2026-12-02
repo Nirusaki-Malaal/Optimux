@@ -1,0 +1,26 @@
+{
+  "release": "0.1.0-alpha.13-tui.3",
+  "installed": true,
+  "interactive_pages": [
+    "overview",
+    "power",
+    "activity",
+    "updates",
+    "rules"
+  ],
+  "direct_command_pages": true,
+  "default_json_output": false,
+  "explicit_json_option": true,
+  "frontend_tests": 15,
+  "packaging_tests": 13,
+  "live_pty_tests": [
+    "power",
+    "driver_details",
+    "logs",
+    "file_navigation",
+    "updates",
+    "rules"
+  ],
+  "session_restarted": false,
+  "gpu_switch_submitted": false
+}

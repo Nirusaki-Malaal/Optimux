@@ -19,7 +19,7 @@ def status(root=Path('/')):
             continue
         state = read(device/'power/runtime_status')
         devices.append(dict(
-            pci=device.name, runtime_status=state, runtime_suspended=state == 'suspended',
+            pci=device.name, power_state=read(device/'power_state'), runtime_status=state, runtime_suspended=state == 'suspended',
             control=read(device/'power/control'),
             active_ms=read(device/'power/runtime_active_time'),
             suspended_ms=read(device/'power/runtime_suspended_time'),

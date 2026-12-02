@@ -1686,7 +1686,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "44ee4a3b9e191d72785c5708aa52726b9a75cf99b57c582d08f80c81a8af0883",
+      "sha256": "55f40ae423e87226ea36baf65b5d75d62fb7a9f890ce49dddc597b553b3aae2c",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -2386,13 +2386,14 @@
     {
       "source": "policy/terminal.py",
       "destination": "components/policy/terminal.py",
-      "sha256": "65b4a5da1f001f949b0923d6f7a2d64df9eed565ea916824e12b63cfb449a4ef",
+      "sha256": "aec0e43a2e788551dcf187899a49dad9370e8b20e411e63ade66eb8ef82e01e8",
       "original_import_sha256": "1fd7a209de80137d32c6f72663347f194e4d0145afe592c02dc01e98379ae866"
     },
     {
       "source": "policy/power_status.py",
       "destination": "components/policy/power_status.py",
-      "sha256": "66cce2bb5fe2ed0ea6c072588e00ebbfd63b9e4c9c48b2566845933f6bfabc90"
+      "sha256": "98c33182ed1a85caadd8da853cc905679a51ed7438fb19608c7aa746dec1333f",
+      "original_import_sha256": "66cce2bb5fe2ed0ea6c072588e00ebbfd63b9e4c9c48b2566845933f6bfabc90"
     },
     {
       "source": "release/terminal_launcher.py",
@@ -2403,6 +2404,11 @@
       "source": "tools/system/power_status.py",
       "destination": "tools/system/power_status.py",
       "sha256": "1b00debb753cf1e75b954db68caca77dcf7d35a7151ebe54b76430ac11a8a0f1"
+    },
+    {
+      "source": "policy/terminal_views.py",
+      "destination": "components/policy/terminal_views.py",
+      "sha256": "66754a27b11a0360bc40f97430b99ea80cf1386118bcd65d6236d3aca7c0e1c9"
     }
   ],
   "excluded": [

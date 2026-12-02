@@ -12,6 +12,7 @@ import threading
 import time
 
 from power_status import status as power_status
+from terminal_views import TITLES, rows, plain
 
 
 class Backend:
@@ -106,22 +107,30 @@ def enabled(action, snapshot, working=False):
     return True
 
 
-def dashboard(screen, backend):
+def dashboard(screen, backend, initial='status', initial_snapshot=None):
     curses.curs_set(0)
     screen.keypad(True)
     screen.timeout(100)
-    styles = dict(text=0, muted=curses.A_DIM, accent=curses.A_BOLD)
+    styles = dict(text=0, muted=curses.A_DIM, accent=curses.A_BOLD, good=curses.A_BOLD, warn=curses.A_BOLD, error=curses.A_BOLD)
     if curses.has_colors():
         curses.start_color()
         curses.use_default_colors()
         curses.init_pair(1, curses.COLOR_GREEN, -1)
         styles['accent'] |= curses.color_pair(1)
+        styles['good'] |= curses.color_pair(1)
+        for index, (role, color) in enumerate([('warn', curses.COLOR_YELLOW), ('error', curses.COLOR_RED)], 2):
+            curses.init_pair(index, color, -1)
+            styles[role] |= curses.color_pair(index)
     events = queue.Queue()
-    snapshot = dict(display={}, policy={}, power={})
+    snapshot = initial_snapshot or dict(display={}, policy={}, power={})
     selected = 0
     inflight = False
     last_refresh = 0
+    page = initial
     detail = None
+    technical = False
+    log_selection = 0
+    data_page = None
     scroll = 0
     message = 'Connecting to the current session…'
 
@@ -140,7 +149,7 @@ def dashboard(screen, backend):
                 elif action == 'power':
                     result = power_status()
                 elif action == 'rules':
-                    result = backend.policy(dict(command='status')).get('rules', [])
+                    result = backend.policy(dict(command='status'))
                 elif action == 'gui':
                     subprocess.Popen([str(backend.root/'bin/optimus-control')],
                                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
@@ -158,7 +167,7 @@ def dashboard(screen, backend):
         if 0 <= y < height and x < width-1:
             try:
                 limit = width-x-1
-                if detail is None and height >= 23 and width >= 70 and x == 3 and 5 <= y <= 15:
+                if page == 'status' and height >= 23 and width >= 70 and x == 3 and 5 <= y <= 15:
                     limit = width-38
                 screen.addnstr(y, x, str(text), max(0, limit), styles[style])
             except curses.error:
@@ -172,26 +181,40 @@ def dashboard(screen, backend):
                 message = error
             elif action in ('refresh', 'intel', 'nvidia', 'manual', 'auto'):
                 snapshot = result
+                if action != 'refresh':
+                    page = 'status'
                 message = '; '.join(result.get('errors', [])) or 'Session status refreshed.'
             elif action == 'gui':
                 message = result
             else:
-                detail = json.dumps(result, indent=2, ensure_ascii=False).splitlines()
-                scroll = 0
+                detail = result
+                data_page = action
+                message = 'Updated. R refreshes this page.'
         except queue.Empty:
             pass
-        if not inflight and detail is None and time.monotonic()-last_refresh > 3:
+        if not inflight and time.monotonic()-last_refresh > 3:
             last_refresh = time.monotonic()
-            submit('refresh')
+            submit('refresh' if page == 'status' else page)
         screen.erase()
         height, width = screen.getmaxyx()
         draw(1, 3, 'OPTIMUX', 'accent')
-        draw(2, 3, 'GPU control  /  current desktop session', 'muted')
+        draw(2, 3, 'GPU control  /  '+TITLES.get(page, 'Overview'), 'muted')
         draw(3, 3, '─'*max(0, width-6), 'muted')
-        if detail is not None:
-            for row, line in enumerate(detail[scroll:scroll+max(1, height-8)], 5):
-                draw(row, 3, line)
-            draw(height-2, 3, '↑↓ Scroll   Esc Back   Q Quit', 'muted')
+        x = 3
+        for number, (name, label) in enumerate(TITLES.items(), 1):
+            text = f'{number} {label}  '
+            draw(4, x, text, 'accent' if page == name else 'muted')
+            x += len(text)
+        if page != 'status':
+            content = rows(page, detail if data_page == page else None, width-6, technical, log_selection)
+            viewport = max(1, height-11)
+            scroll = min(scroll, max(0, len(content)-viewport))
+            for y, (style, line) in enumerate(content[scroll:scroll+viewport], 5):
+                draw(y, 3, line, style)
+            draw(height-5, 3, ('Updating… ' if inflight else '')+message, 'muted')
+            draw(height-4, 3, f'{scroll+1 if content else 0}–{min(len(content), scroll+viewport)} of {len(content)} lines', 'muted')
+            keys = '←→ Log file   ' if page == 'logs' else 'D Driver details   ' if page == 'power' else ''
+            draw(height-2, 3, keys+'↑↓ Scroll   PgUp/PgDn   R Refresh   Tab Pages   Esc Back   Q Quit', 'muted')
         elif height < 23 or width < 70:
             draw(5, 2, 'Resize to 70 × 23 or larger. Q exits.')
         else:
@@ -221,13 +244,41 @@ def dashboard(screen, backend):
             if not inflight:
                 return
             message = 'Waiting for the current operation to finish.'
-        elif detail is not None:
+        elif key in (ord('1'), ord('2'), ord('3'), ord('4'), ord('5')):
+            page = list(TITLES)[key-ord('1')]
+            scroll = 0
+            last_refresh = 0
+        elif key == 9:
+            pages = list(TITLES)
+            page = pages[(pages.index(page)+1) % len(pages)]
+            scroll = 0
+            last_refresh = 0
+        elif page != 'status':
             if key == 27:
-                detail = None
+                page = 'status'
+                scroll = 0
+                last_refresh = 0
             elif key in (curses.KEY_DOWN, ord('j')):
-                scroll = min(max(0, len(detail)-1), scroll+1)
+                scroll += 1
             elif key in (curses.KEY_UP, ord('k')):
                 scroll = max(0, scroll-1)
+            elif key == curses.KEY_NPAGE:
+                scroll += max(1, height-11)
+            elif key == curses.KEY_PPAGE:
+                scroll = max(0, scroll-max(1, height-11))
+            elif key in (curses.KEY_HOME, ord('g')):
+                scroll = 0
+            elif key in (curses.KEY_END, ord('G')):
+                scroll = max(0, len(content)-max(1, height-11))
+            elif page == 'logs' and key in (curses.KEY_LEFT, curses.KEY_RIGHT):
+                count = len(detail) if data_page == page and isinstance(detail, dict) else 0
+                if count:
+                    log_selection = (log_selection+(1 if key == curses.KEY_RIGHT else -1)) % count
+                    scroll = 0
+            elif page == 'power' and key in (ord('d'), ord('D')):
+                technical = not technical
+            elif key in (ord('r'), ord('R')) and not inflight:
+                submit(page)
         elif key in (curses.KEY_UP, ord('k')):
             selected = (selected-1) % len(ITEMS)
         elif key in (curses.KEY_DOWN, ord('j')):
@@ -235,6 +286,9 @@ def dashboard(screen, backend):
         elif key in (10, 13, curses.KEY_ENTER):
             action = ITEMS[selected][0]
             if enabled(action, snapshot, inflight):
+                if action in TITLES:
+                    page = action
+                    scroll = 0
                 submit(action)
             else:
                 message = 'Unavailable: check mode, handoff state and pending reboot.'
@@ -243,41 +297,73 @@ def dashboard(screen, backend):
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    as_json = '--json' in argv
+    if as_json:
+        argv.remove('--json')
     parser = argparse.ArgumentParser(prog='optimux', description='Optimux terminal control')
+    parser.add_argument('--json', action='store_true', help='Explicit machine-readable output')
     parser.add_argument('command', nargs='?', default='tui',
-                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'gui', 'policy', 'session'])
+                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'rules', 'gui', 'policy', 'session'])
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     root = Path(os.environ['OPTIMUS_CONTROL_ROOT'])
     backend = Backend(root)
     if args.command == 'session':
-        if args.arguments:
+        if args.arguments or as_json:
             parser.error('session takes no arguments')
         helper = root/'libexec/system-session'
         os.execv(sys.executable, [sys.executable, str(helper)])
+    if args.command == 'gui':
+        if args.arguments or as_json:
+            parser.error('gui takes no arguments')
+        os.execv(str(root/'bin/optimus-control'), [str(root/'bin/optimus-control')])
+    page = 'status'
+    value = None
     if args.command == 'policy':
-        os.execv(sys.executable, [sys.executable, str(root/'policy/service.py'), *args.arguments])
+        if args.arguments[:1] == ['daemon']:
+            os.execv(sys.executable, [sys.executable, str(root/'policy/service.py'), *args.arguments])
+        if not args.arguments or args.arguments == ['status']:
+            args.command = 'rules'
+            args.arguments = []
+        else:
+            backend.connect()
+            result = subprocess.run([sys.executable, str(root/'policy/service.py'), *args.arguments],
+                                    capture_output=True, text=True)
+            if result.returncode:
+                raise RuntimeError(result.stderr.strip() or 'Policy request failed')
+            if any(flag in args.arguments for flag in ('-h', '--help')):
+                print(result.stdout, end='')
+                return 0
+            value = json.loads(result.stdout)
+            page = 'rules'
     if args.command in ('switch', 'mode'):
         choices = ('intel', 'nvidia') if args.command == 'switch' else ('manual', 'auto')
         if len(args.arguments) != 1 or args.arguments[0] not in choices:
             parser.error(args.command+' requires one of: '+', '.join(choices))
-    elif args.arguments:
+        getattr(backend, args.command)(args.arguments[0])
+        value = backend.snapshot()
+    elif args.command != 'policy' and args.arguments:
         parser.error('Unexpected arguments: '+' '.join(args.arguments))
-    if args.command == 'tui':
-        if not sys.stdin.isatty() or not sys.stdout.isatty():
-            parser.error('The dashboard needs a terminal. Use optimux status or optimux power for JSON.')
+    if args.command == 'tui' and as_json:
+        parser.error('Choose a data command with --json, for example: optimux power --json')
+    if args.command in TITLES:
+        page = args.command
+    interactive = sys.stdin.isatty() and sys.stdout.isatty() and not as_json
+    if interactive:
         locale.setlocale(locale.LC_ALL, '')
-        curses.wrapper(lambda screen: dashboard(screen, backend))
+        curses.wrapper(lambda screen: dashboard(screen, backend, page, value if page == 'status' else None))
         return 0
-    if args.command == 'gui':
-        os.execv(str(root/'bin/optimus-control'), [str(root/'bin/optimus-control')])
-    if args.command in ('switch', 'mode'):
-        result = getattr(backend, args.command)(args.arguments[0])
-    elif args.command == 'status':
-        result = backend.snapshot()
-    elif args.command == 'power':
-        result = power_status()
-    else:
-        result = getattr(backend, args.command)()
-    print(json.dumps(result, indent=2, ensure_ascii=False))
-    return 1 if args.command == 'status' and result.get('errors') else 0
+    if args.command == 'tui':
+        parser.error('The dashboard needs a terminal. Use optimux status for a readable report.')
+    if value is None:
+        if page == 'status':
+            value = backend.snapshot()
+        elif page == 'power':
+            value = power_status()
+        elif page == 'rules':
+            value = backend.policy(dict(command='status'))
+        else:
+            value = getattr(backend, page)()
+    print(json.dumps(value, indent=2, ensure_ascii=False) if as_json else plain(page, value))
+    return 1 if page == 'status' and value.get('errors') else 0

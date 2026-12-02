@@ -68,12 +68,13 @@ NVIDIA workloads and display output keep the GPU available.
 Inspect power without opening NVIDIA device nodes:
 
 ```sh
-python3 tools/system/power_status.py
+optimux power
 ```
 
-`loaded_dynamic_power_management: "2"` confirms the explicit setting loaded.
-`runtime_status: "suspended"` confirms runtime suspension at that moment. Boot-image
-checks do not establish physical RTD3 support or validate suspend/wake on the GPU.
+The power screen shows whether the GPU is awake or sleeping, its PCI power
+state, time in each state and whether the installed driver needs a reboot.
+“Fine-grained idle PM: Selected” describes the loaded setting. “Sleeping” and
+`D3cold` show actual runtime suspension at that moment.
 
 On Linux 7.3, NVIDIA 620.73.04 also needs the filesystem-context backport in
 `components/drivers/nvidia/runtime-power`. Without it, driver probe can report
@@ -90,8 +91,9 @@ views use Esc to return. The dashboard opens without submitting a GPU switch.
 It uses the same compositor adapters, policy service and recovery helper as
 the graphical application. It does not require root or additional Python packages.
 
-`optimux status`, `optimux power`, `optimux logs` and `optimux updates` also work
-without an interactive terminal. `optimux policy` exposes the existing policy
+`optimux status`, `optimux power`, `optimux logs`, `optimux updates` and
+`optimux rules` open their terminal pages directly. Without a terminal they print
+readable reports; add `--json` when a script needs machine-readable output. `optimux policy` exposes the existing policy
 subcommands. A pending driver reboot is detected from staged and loaded module
 build IDs, separately from whether an idle GPU is currently suspended.
 
@@ -102,3 +104,9 @@ the old power-status wrapper. Use `optimux gui`, `optimux policy …` and
 `optimux power` for those functions. The display manager uses the private
 session helper; `optimux session` provides the explicit CLI entry point.
 Environment variable names remain unchanged.
+
+The power page shows readable state labels; D reveals driver identifiers.
+The activity page shows one log at a time with real line breaks, wrapping and
+error highlighting. Left/Right selects a file. Up/Down and Page Up/Down scroll;
+Home/End goes to the beginning/end. R refreshes the current page. Tab or 1–5
+switches between Overview, Power, Activity, Updates and Application rules.

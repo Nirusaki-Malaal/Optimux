@@ -160,14 +160,19 @@ GPU selection is disabled in Auto mode and while a driver reboot is pending.
 
 ```sh
 optimux                 # Dashboard
-optimux status          # Display, policy and power as JSON
-optimux power           # Passive idle-power check
+optimux status          # Overview screen
+optimux power           # Live power screen
 optimux mode manual
 optimux switch nvidia   # Or intel
-optimux logs
-optimux updates
+optimux logs            # Scrollable log viewer
+optimux updates         # Update status
+optimux rules           # Application rules
+optimux power --json    # Machine-readable output
 optimux gui
 ```
+
+Power, activity, updates and rules have their own terminal pages. Tab or 1–5
+switches pages; Esc returns to the overview. Raw JSON requires `--json`.
 
 Advanced policy commands remain available through `optimux policy`, for example
 `optimux policy rule APP_ID`. `optimux gui` opens the graphical application;
