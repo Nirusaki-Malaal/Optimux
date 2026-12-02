@@ -45,17 +45,22 @@ int __wrap_ioctl(int fd, unsigned long command, ...)
         result->operation = 8;
         result->route = DMUX_MANUAL_NVIDIA;
         result->pins_held = 1;
+        result->stage = 8;
+        result->generation = generation;
     } else if (command == DMUX_MANUAL_OBSERVE) {
         struct dmux_manual_observation *result = data;
         result->transaction = 12;
         result->operation = 8;
-        result->stage = 6;
+        result->stage = 8;
         result->route = DMUX_MANUAL_NVIDIA;
     } else if (command == DMUX_MANUAL_ACK) {
         const struct dmux_manual_observation *request = data;
         assert(request->transaction == 12 && request->operation == 8);
-        assert(request->stage == 6 && request->generation == generation);
-        assert(request->flags == DMUX_MANUAL_ADOPTED);
+        assert(request->stage == 8 && request->generation == generation);
+        if (request->flags != (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE) && request->flags != DMUX_MANUAL_NOT_VISIBLE) {
+            errno = EINVAL;
+            return -1;
+        }
     }
     return 0;
 }
@@ -84,6 +89,8 @@ int main(void)
     assert(optimux_handoff_observe(&client, &observation) == 0);
     assert(observation.flags == 0);
     observation.flags = DMUX_MANUAL_ADOPTED;
+    assert(optimux_handoff_ack(&client, &observation) == -EINVAL);
+    observation.flags = DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE;
     assert(optimux_handoff_ack(&client, &observation) == 0);
     observation.generation++;
     int count = calls;

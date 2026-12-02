@@ -1,0 +1,47 @@
+{
+  "recipe": "kwin-6.8.4-optimux-alpha4",
+  "kwin_tree": "f0fb86221bf4da4d1dddc8fe55d17109c1dc2f98",
+  "full_kwin_wayland_compile": true,
+  "logical_output_tests": {
+    "passed": true,
+    "cases": 3,
+    "repeated_rebinds": 100,
+    "presentation_doubled": true
+  },
+  "shared_client_tests": {
+    "passed": true,
+    "transport": true,
+    "transition_tracker": true,
+    "kernel_ioctl_responses": "explicit doubles",
+    "address_undefined_sanitizers": "pass for transition tracker"
+  },
+  "snapshot_preparation": {
+    "implementation": "pinned upstream KWin MultiGpuSwapchain",
+    "native_allocations": true,
+    "explicit_fences": true,
+    "retained_swapchain": true,
+    "source_release_fences": true,
+    "cpu_copy_path": false,
+    "hardware_tested": false
+  },
+  "prototype_pixel_test": {
+    "superseded": true,
+    "reason": "Custom pixel-copy implementation replaced with existing upstream copy component; prototype results do not verify final native path"
+  },
+  "native_handoff": false,
+  "installed_as_desktop": false,
+  "physical_switch_tested": false,
+  "remaining": [
+    "Connect retained native scanouts and shared transition tracker to the KWin switch controller",
+    "PRESENT/ABORT adoption and kernel resource release in one end-to-end lifecycle",
+    "Renderer migration and rollback, session pause, suspend/resume handling",
+    "Policy, GUI, packaging and installable candidate",
+    "Runtime quiescence, bidirectional physical switching and recovery validation"
+  ],
+  "next_chunk": "Wire frame capture, both scanout owners, coordinator BIND/SUBMIT and exact presentation tickets into the KWin controller, then validate failure/recovery before enabling the adapter",
+  "binaries": {
+    "kwin_wayland": "3c1cd923b8096c186587eda934055fb3011cabff4d784eea335d18c8325d042f",
+    "libkwin.so.6.8.4": "a3e9d29976cfbb8424421de5736ac892d81d0ffd25c1f65ca803b3882264a37b",
+    "testOutputRebind": "42db43cb58cb637b9cb6fd0d3c1075dc8aebee60b2f1daa7157928689e2b3955"
+  }
+}

@@ -22,3 +22,19 @@ ctest --test-dir build/handoff-client --output-on-failure
 ```
 
 Tests double ioctl responses and use real file descriptors. They do not test physical switching.
+
+## Transition tracking
+
+`optimux/transition.h` adds a compositor-independent transaction tracker over the
+same transport. Use it from one thread at a time. Zero-initialize its state,
+call `optimux_transition_begin`, then poll without repeating submission. An ADOPT result supplies the exact kernel
+ticket. After adopting its retained framebuffer and logical output, pass that
+ticket to `optimux_transition_adopted`. Visibility confirmation is a separate
+explicit call to `optimux_transition_confirm`; polling never acknowledges a
+visible image. Rejection permits a new restored-source ticket to be adopted.
+
+Keep both scanouts and the ordinary-commit exclusion until SETTLED. A HELD
+result, missing authority or failed status query requires recovery while retaining
+those resources. The tracker validates transaction identity and generation and
+rejects stale tickets. It does not implement rendering, session lifecycle or a
+physical visibility probe. The KWin controller still needs to connect it.

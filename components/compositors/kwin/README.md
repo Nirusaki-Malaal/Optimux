@@ -18,9 +18,17 @@ acquires both commit queues, checks internal connectors, compatible CRTCs, the
 source framebuffer, panel identity and leases, then releases every queue. It
 does not bind or change the MUX route.
 
-The controller still needs to prepare both scanouts, bind the coordinator, adopt
-its exact presentation tickets and connect renderer rollback, recovery and resume
-before KWin becomes selectable. These helpers are not a working switch path.
+`probeScanout` additionally tests one temporary GPU-only target snapshot without
+binding or switching. The target allocation uses the scanout GPU's allocator,
+KWin's existing `MultiGpuSwapchain`, modifier negotiation and explicit
+completion fences. Its upstream Vulkan/EGL paths handle copy and stride details.
+Unsupported native devices, formats or fences are rejected. The probe releases its
+temporary target before returning; framebuffer IDs are not reusable handles.
+
+The controller still needs to retain and submit both scanouts, bind the
+coordinator, and connect the shared transition tracker to exact presentation
+tickets. Renderer rollback, recovery and resume must also be connected before
+KWin becomes selectable. These helpers are not a working switch path.
 `available_targets` stays empty until that complete path is verified.
 
 Prepare the patch:
@@ -48,6 +56,7 @@ python components/compositors/kwin/build.py test --source kwin-optimux --build /
 The container has no desktop sockets, DRM devices or network during compilation/tests.
 The logical-output tests exercise KWin's real class with presentation doubled.
 They cover 100 backend changes, repeated rebinding to the same backend, signal
-connections and identity preservation when scale changes. These tests do not
-prove physical switching or runtime commit-queue admission. Workload qualification
+connections and identity preservation when scale changes. Native snapshot
+allocation and cross-GPU import still require hardware validation. These tests
+do not prove physical switching or runtime commit-queue admission. Workload qualification
 and process evidence live in the shared policy core rather than the KWin adapter.

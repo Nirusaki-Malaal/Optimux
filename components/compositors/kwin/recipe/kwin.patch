@@ -1,8 +1,8 @@
 diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
-index 714e288..1e838e9 100644
+index 714e288..cc2f7dd 100644
 --- a/autotests/CMakeLists.txt
 +++ b/autotests/CMakeLists.txt
-@@ -355,3 +355,8 @@ add_test(NAME kcm_kwinxwayland_smoketest COMMAND kcmshell6 --smoke-test kcm_kwin
+@@ -355,3 +355,9 @@ add_test(NAME kcm_kwinxwayland_smoketest COMMAND kcmshell6 --smoke-test kcm_kwin
  set_tests_properties(kcm_kwinxwayland_smoketest PROPERTIES
      ENVIRONMENT_MODIFICATION QT_PLUGIN_PATH=path_list_prepend:${CMAKE_BINARY_DIR}/bin
  )
@@ -11,6 +11,7 @@ index 714e288..1e838e9 100644
 +target_link_libraries(testOutputRebind kwin Qt::Test)
 +add_test(NAME kwin-testOutputRebind COMMAND testOutputRebind)
 +ecm_mark_as_test(testOutputRebind)
++
 diff --git a/autotests/test_output_rebind.cpp b/autotests/test_output_rebind.cpp
 new file mode 100644
 index 0000000..9bff457
@@ -123,7 +124,7 @@ index 0000000..9bff457
 +QTEST_GUILESS_MAIN(TestOutputRebind)
 +#include "test_output_rebind.moc"
 diff --git a/src/backends/drm/CMakeLists.txt b/src/backends/drm/CMakeLists.txt
-index 11a241f..6bb9439 100644
+index 11a241f..3fdf75f 100644
 --- a/src/backends/drm/CMakeLists.txt
 +++ b/src/backends/drm/CMakeLists.txt
 @@ -24,3 +24,15 @@ target_sources(kwin PRIVATE
@@ -138,7 +139,7 @@ index 11a241f..6bb9439 100644
 +        message(FATAL_ERROR "Set OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR to the shared handoff-client component")
 +    endif()
 +    add_subdirectory("${OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/optimux-handoff-client")
-+    target_sources(kwin PRIVATE drm_optimux_handoff.cpp)
++    target_sources(kwin PRIVATE drm_optimux_handoff.cpp drm_handoff_frame.cpp)
 +    target_compile_definitions(kwin PRIVATE KWIN_BUILD_OPTIMUX_HANDOFF=1)
 +    target_link_libraries(kwin PRIVATE Optimux::HandoffClient)
 +endif()
@@ -548,18 +549,119 @@ index c41be11..0aa26ac 100644
      const int m_fd;
      const std::unique_ptr<DrmDevice> m_drmDevice;
      bool m_atomicModeSetting;
+diff --git a/src/backends/drm/drm_handoff_frame.cpp b/src/backends/drm/drm_handoff_frame.cpp
+new file mode 100644
+index 0000000..4199608
+--- /dev/null
++++ b/src/backends/drm/drm_handoff_frame.cpp
+@@ -0,0 +1,62 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include "drm_handoff_frame.h"
++#include "drm_buffer.h"
++#include "drm_crtc.h"
++#include "drm_gpu.h"
++#include "drm_plane.h"
++#include "core/drmdevice.h"
++#include "core/graphicsbuffer.h"
++#include "core/renderdevice.h"
++#include "core/syncobjtimeline.h"
++#include "multigpuswapchain.h"
++#include "opengl/eglcontext.h"
++#include "opengl/egldisplay.h"
++#include <QScopeGuard>
++
++namespace KWin
++{
++std::expected<PreparedHandoffFrame, QString>
++prepareHandoffFrame(DrmGpu *target, DrmCrtc *crtc, const std::shared_ptr<DrmFramebuffer> &source)
++{
++    if (!target || !target->handoffBlocked() || !crtc || crtc->gpu() != target || !crtc->primaryPlane()
++        || !source || !source->buffer() || !source->buffer()->dmabufAttributes()) {
++        return std::unexpected(QStringLiteral("Admission, a compatible CRTC and a retained DMA-BUF source are required"));
++    }
++    auto sourceGpu = source->data()->m_gpu;
++    auto sourceDevice = sourceGpu ? sourceGpu->renderDevice() : nullptr;
++    auto targetDevice = target->renderDevice();
++    if (!sourceDevice || !targetDevice || sourceDevice->isInReset() || targetDevice->isInReset()
++        || sourceDevice->isSoftwareDevice() || targetDevice->isSoftwareDevice()
++        || !sourceDevice->eglDisplay()->supportsNativeFence() || !targetDevice->eglDisplay()->supportsNativeFence()
++        || !source->syncFd().isValid()) {
++        return std::unexpected(QStringLiteral("Native render devices and an explicit source completion fence are required"));
++    }
++    auto previous = EglContext::currentContext();
++    auto previousOwner = previous ? previous->shared_from_this() : nullptr;
++    const auto restore = qScopeGuard([&]() {
++        if (previousOwner) {
++            (void)previousOwner->makeCurrent();
++        } else if (auto current = EglContext::currentContext()) {
++            current->doneCurrent();
++        }
++    });
++    auto allocation = MultiGpuSwapchain::createForScanout(sourceDevice, target->drmDevice(),
++        source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
++        crtc->primaryPlane()->formats());
++    if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) {
++        return std::unexpected(QStringLiteral("No GPU-only scanout copy supports this source and target format"));
++    }
++    auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
++    auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
++    sourceRelease->setBuffer(source->buffer());
++    auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
++    if (!copy || !copy->buffer || !copy->sync.isValid()) {
++        return std::unexpected(QStringLiteral("Fenced GPU snapshot copy failed"));
++    }
++    auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
++    if (!framebuffer) {
++        return std::unexpected(QStringLiteral("Target framebuffer import failed"));
++    }
++    return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
++}
++}
+diff --git a/src/backends/drm/drm_handoff_frame.h b/src/backends/drm/drm_handoff_frame.h
+new file mode 100644
+index 0000000..c3c0b16
+--- /dev/null
++++ b/src/backends/drm/drm_handoff_frame.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#pragma once
++#include <expected>
++#include <memory>
++#include <QString>
++
++namespace KWin
++{
++class DrmGpu;
++class DrmCrtc;
++class DrmFramebuffer;
++class MultiGpuSwapchain;
++class SyncReleasePoint;
++
++struct PreparedHandoffFrame
++{
++    std::shared_ptr<MultiGpuSwapchain> storage;
++    std::shared_ptr<DrmFramebuffer> framebuffer;
++    std::shared_ptr<SyncReleasePoint> releasePoint;
++};
++
++// The caller retains storage and framebuffer, and waits for isReadable()
++// before coordinator BIND. This uses KWin's existing GPU copy negotiation.
++std::expected<PreparedHandoffFrame, QString>
++prepareHandoffFrame(DrmGpu *target, DrmCrtc *crtc, const std::shared_ptr<DrmFramebuffer> &source);
++}
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
-index 0000000..6baad55
+index 0000000..d80e5a9
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,183 @@
+@@ -0,0 +1,212 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
 +#include "drm_connector.h"
 +#include "drm_crtc.h"
 +#include "drm_pipeline.h"
++#include "drm_handoff_frame.h"
 +#include "utils/edid.h"
 +#include "drm_gpu.h"
 +#include "drm_logging.h"
@@ -666,6 +768,16 @@ index 0000000..6baad55
 +}
 +QString DrmOptimuxHandoff::preflight() const
 +{
++    return inspect(false);
++}
++
++QString DrmOptimuxHandoff::probeScanout() const
++{
++    return inspect(true);
++}
++
++QString DrmOptimuxHandoff::inspect(bool prepareFrame) const
++{
 +    QJsonObject result = QJsonDocument::fromJson(status().toUtf8()).object();
 +    result.insert(QStringLiteral("admission_ready"), false);
 +    result.insert(QStringLiteral("route_changed"), false);
@@ -726,6 +838,24 @@ index 0000000..6baad55
 +            return finish(QStringLiteral("The internal connectors identify different panels"));
 +        }
 +    }
++    if (prepareFrame) {
++        DrmGpu *target = nullptr;
++        for (auto gpu : acquired) {
++            if (gpu != source->connector()->gpu()) { target = gpu; }
++        }
++        if (!target) {
++            return finish(QStringLiteral("Target GPU disappeared"));
++        }
++        const auto targetCrtc = target->handoffCrtc(target->handoffConnector().get());
++        auto frame = prepareHandoffFrame(target, targetCrtc, source->pipeline()->crtc()->current());
++        if (!frame) {
++            return finish(frame.error());
++        }
++        result.insert(QStringLiteral("snapshot_copy_submitted"), true);
++        result.insert(QStringLiteral("snapshot_readable"), frame->framebuffer->isReadable());
++        result.insert(QStringLiteral("snapshot_cpu_copies"), 0);
++        // This probe drops its temporary target; it never binds or submits.
++    }
 +    result.insert(QStringLiteral("admission_ready"), true);
 +    result.insert(QStringLiteral("endpoints"), endpoints);
 +    result.insert(QStringLiteral("source_framebuffer"), int(source->pipeline()->crtc()->current()->framebufferId()));
@@ -739,10 +869,10 @@ index 0000000..6baad55
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
 new file mode 100644
-index 0000000..9e20d7e
+index 0000000..5aa3de4
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.h
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,30 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +
@@ -765,8 +895,10 @@ index 0000000..9e20d7e
 +public Q_SLOTS:
 +    QString status() const;
 +    QString preflight() const;
++    QString probeScanout() const;
 +
 +private:
++    QString inspect(bool prepareFrame) const;
 +    DrmBackend *const m_backend;
 +    bool m_registered = false;
 +};
