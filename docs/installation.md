@@ -54,3 +54,23 @@ python3 installer/cli.py --prefix /custom/path
 
 The supported hardware profile remains Acer PHN16-71 BIOS V1.20. Other machines
 need validated platform and module packages before live panel switching.
+
+## Idle NVIDIA power
+
+Intel owning the panel does not mean the NVIDIA GPU is suspended. On the tested
+laptop, the driver reported RTD3 disabled with its default parameter. The explicit
+setting in `components/packaging/integration/90-optimux-runtime-power.conf` selects
+fine-grained runtime power management (`NVreg_DynamicPowerManagement=0x02`).
+It takes effect when the driver is loaded again. Early-loaded drivers also need
+that configuration in their initramfs. This setting permits idle suspend; active
+NVIDIA workloads and display output keep the GPU available.
+
+Inspect power without opening NVIDIA device nodes:
+
+```sh
+python3 tools/system/power_status.py
+```
+
+`loaded_dynamic_power_management: "2"` confirms the explicit setting loaded.
+`runtime_status: "suspended"` confirms runtime suspension at that moment. Boot-image
+checks do not establish physical RTD3 support or validate suspend/wake on the GPU.
