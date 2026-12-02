@@ -21,6 +21,13 @@ from platform_profiles import session_profile
 profile=session_profile(ROOT,config)
 env.pop('OPTIMUX_PLATFORM_PROFILE',None)
 if profile:env['OPTIMUX_PLATFORM_PROFILE']=str(profile)
+if sys.argv[1:2]==['--terminal']:
+    os.environ.update(env)
+    from terminal import main
+    try:raise SystemExit(main(sys.argv[2:]) or 0)
+    except (OSError, ValueError, RuntimeError) as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(1)
 from adapters import load
 adapter=load(config['backend']);env.update(adapter.discover(base,env.get('WAYLAND_DISPLAY')))
 env.setdefault('XDG_RUNTIME_DIR',str(base))

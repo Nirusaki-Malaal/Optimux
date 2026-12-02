@@ -1,0 +1,15 @@
+{
+  "command": "optimux",
+  "release": "0.1.0-alpha.13-tui.1",
+  "installed": true,
+  "frontend_tests": 7,
+  "packaging_tests": 13,
+  "installer_tests": 9,
+  "pty_navigation_power_resize_passed": true,
+  "live_status_passed": true,
+  "route_preserved": "intel",
+  "mode_preserved": "manual",
+  "gpu_switch_submitted": false,
+  "physical_rtd3_verified": false,
+  "driver_reboot_pending": true
+}

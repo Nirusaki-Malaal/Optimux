@@ -81,3 +81,16 @@ On Linux 7.3, NVIDIA 620.73.04 also needs the filesystem-context backport in
 the reviewed [upstream fix](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1512)
 before external-module compilation. A reboot is needed to load the rebuilt
 modules; no kernel-image or compositor build is required for this fix.
+
+## Session dashboard
+
+Run `optimux` in a terminal after installing the updated control component.
+Arrow keys select actions, Enter opens them and Q exits. Power, log and update
+views use Esc to return. The dashboard opens without submitting a GPU switch.
+It uses the same compositor adapters, policy service and recovery helper as
+the graphical application. It does not require root or additional Python packages.
+
+`optimux status`, `optimux power`, `optimux logs` and `optimux updates` also work
+without an interactive terminal. `optimux policy` exposes the existing policy
+subcommands. A pending driver reboot is detected from staged and loaded module
+build IDs, separately from whether an idle GPU is currently suspended.

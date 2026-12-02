@@ -1686,7 +1686,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "ea68b92bf1d774ff0e353928cd37f00b132d0386b9ab92dc029786eacad2b6db",
+      "sha256": "27a1be001e38d0802b39c9cbe2c5b0aa5a2955a5fef79ab122db9c2d657c1408",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -1703,7 +1703,8 @@
     {
       "source": "release/integrate.py",
       "destination": "components/packaging/integrate.py",
-      "sha256": "0c8f4a1dee314b3bde9a297415b883c1bbac0a78c0ebafcfd384d53455cccf79"
+      "sha256": "4a90d9c1f99f10b0e493d4d045afebfcefa90460c3cd3a33574972a9e1b43ccb",
+      "original_import_sha256": "0c8f4a1dee314b3bde9a297415b883c1bbac0a78c0ebafcfd384d53455cccf79"
     },
     {
       "source": "release/integration/optimus-build.conf",
@@ -1718,7 +1719,7 @@
     {
       "source": "release/launcher.py",
       "destination": "components/packaging/launcher.py",
-      "sha256": "fcfe081403164b6932b8d253159fcaef17ff044d7718f57f065980027d1a5634",
+      "sha256": "eb758d7d4f0ae2d9b7a458d7d6de9154edb4994609e5762eb4dcab98dd4d19bc",
       "original_import_sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
     },
     {
@@ -2381,6 +2382,26 @@
       "destination": "components/policy/test_resume.py",
       "sha256": "efd9d4734d3b882a61fb6c25631c129b65f1d8968c793d0606b616ef6463ebb1",
       "original_import_sha256": "5d21561ca87dff4eb63e9a5fe3622818df5c465813800fb59345d2d7f94dba5b"
+    },
+    {
+      "source": "policy/terminal.py",
+      "destination": "components/policy/terminal.py",
+      "sha256": "1fd7a209de80137d32c6f72663347f194e4d0145afe592c02dc01e98379ae866"
+    },
+    {
+      "source": "policy/power_status.py",
+      "destination": "components/policy/power_status.py",
+      "sha256": "66cce2bb5fe2ed0ea6c072588e00ebbfd63b9e4c9c48b2566845933f6bfabc90"
+    },
+    {
+      "source": "release/terminal_launcher.py",
+      "destination": "components/packaging/terminal_launcher.py",
+      "sha256": "bf33af8908d3c40e1cdec977a86366e9a2a9aa183676da8eaf52548604268387"
+    },
+    {
+      "source": "tools/system/power_status.py",
+      "destination": "tools/system/power_status.py",
+      "sha256": "1b00debb753cf1e75b954db68caca77dcf7d35a7151ebe54b76430ac11a8a0f1"
     }
   ],
   "excluded": [

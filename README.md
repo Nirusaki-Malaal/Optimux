@@ -152,6 +152,28 @@ Launch **Optimux** from the desktop menu after installing GUI + policy.
 See the [installation guide](docs/installation.md) for custom paths and
 noninteractive commands.
 
+## Terminal control
+
+Run `optimux` to open the session dashboard. It brings GPU selection, Auto/Manual
+mode, power diagnostics, application rules, logs and update status into one menu.
+GPU selection is disabled in Auto mode and while a driver reboot is pending.
+
+```sh
+optimux                 # Dashboard
+optimux status          # Display, policy and power as JSON
+optimux power           # Passive idle-power check
+optimux mode manual
+optimux switch nvidia   # Or intel
+optimux logs
+optimux updates
+optimux gui
+```
+
+Advanced policy commands remain available through `optimux policy`, for example
+`optimux policy rule APP_ID`. Existing `optimus-control` and `optimus-policy`
+commands remain compatible. The dashboard is included in new control builds;
+previously published archives need an updated control component.
+
 ## License
 
 Optimux's original code is licensed under [GPL-3.0](LICENSE). Bundled upstream
