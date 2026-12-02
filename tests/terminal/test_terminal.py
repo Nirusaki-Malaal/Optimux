@@ -73,6 +73,21 @@ class TerminalTests(unittest.TestCase):
             note.write_bytes(struct.pack('<III', 4, 2, 3)+b'GNU\0'+bytes.fromhex('abcd'))
             self.assertFalse(status(root)['reboot_required'])
 
+    def test_activity_includes_the_latest_two_desktop_sessions(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = root/'optimux/sessions'
+            logs.mkdir(parents=True)
+            for index in range(3):
+                path = logs/f'boot-{index}.log'
+                path.write_text(f'panel resume stage {index}')
+                terminal.os.utime(path, (index+1, index+1))
+            with patch.dict(terminal.os.environ, {'XDG_STATE_HOME': tmp}):
+                result = terminal.Backend(ROOT).logs()
+            self.assertEqual(len(result), 2)
+            self.assertTrue(any('boot-2.log' in path for path in result))
+            self.assertFalse(any('boot-0.log' in path for path in result))
+
     def test_missing_build_id_is_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(status(Path(tmp))['reboot_required'])

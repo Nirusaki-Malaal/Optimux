@@ -1,15 +1,15 @@
 {
   "schema": 1,
-  "id": "niri-26.04-optimus-alpha5",
+  "id": "niri-26.04-optimus-alpha6",
   "arch": "x86_64",
   "distribution": "archlinux",
   "sources": {
     "niri": {
       "repository": "https://github.com/niri-wm/niri.git",
       "base_commit": "541d1389cda14ca9d97c76b16ce2dd5e241b0ce8",
-      "patched_tree": "f3180a39e3376800dcdbf66886b411624ebe43d5",
+      "patched_tree": "0c33de3d0d67a444bbdec5c12268c72cfeb60b3a",
       "patch": "niri.patch",
-      "patch_sha256": "12b4fa67c325f0795e775c7ef5385ab39312238b07d1be788924867d4dcf78a5"
+      "patch_sha256": "efe90e9e152326dd5a4998afb42fe757d29ff7d4b84e2ff6410cc74091a8ec37"
     },
     "smithay": {
       "repository": "https://github.com/Smithay/smithay.git",
@@ -30,7 +30,8 @@
     "requires_patched_driver_modules": true,
     "stock_kernel_switching_verified": false,
     "resume_reauthorization": true,
-    "sleep_coordination": true
+    "sleep_coordination": true,
+    "resume_surface_recreation": true
   },
   "container": "archlinux:base-devel@sha256:949ecb1661609ab7e8f6854ba03efd62792e7a796313738e94b040c095c20d91"
 }

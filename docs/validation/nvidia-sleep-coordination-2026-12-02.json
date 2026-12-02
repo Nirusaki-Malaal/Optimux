@@ -1,0 +1,13 @@
+{
+  "test": "sleep_inhibitor_survives_until_event_loop_acknowledges",
+  "source_sha256": "b8abcf1ca57095c33630fb727f7104f7c2cc5a7367213e5e7d463ced627a18df",
+  "test_kind": "source-extracted protocol test using actual private D-Bus and Unix FD passing",
+  "test_double": "private login1 Manager implementation; no host sleep operation",
+  "passed": true,
+  "gpu_display_path_executed": false,
+  "physical_wake_verified": false,
+  "first_ci_run": 46906872570,
+  "first_ci_passed": true,
+  "candidate": "niri-26.04-optimus-alpha6",
+  "suspend_triggered": false
+}

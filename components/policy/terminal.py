@@ -67,12 +67,20 @@ class Backend:
     def logs(self):
         state = Path(os.environ.get('XDG_STATE_HOME', Path.home()/'.local/state'))
         result = {}
+        paths = []
         for directory in ('optimus-policy', 'optimus-control'):
-            for path in sorted((state/directory).glob('*.log')):
+            paths.extend(sorted((state/directory).glob('*.log')))
+        sessions = sorted((state/'optimux/sessions').glob('*.log'),
+                          key=lambda path: path.stat().st_mtime, reverse=True)
+        paths.extend(sessions[:2])
+        for path in paths:
+            try:
                 with path.open('rb') as stream:
                     stream.seek(0, 2)
                     stream.seek(max(0, stream.tell()-16000))
                     result[str(path)] = stream.read().decode(errors='replace')
+            except OSError as error:
+                result[str(path)] = 'Cannot read log: '+str(error)
         return result or {'logs': 'No log files found.'}
 
     def updates(self):

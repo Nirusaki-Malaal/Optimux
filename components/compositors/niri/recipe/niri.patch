@@ -5078,10 +5078,10 @@ index 0000000..c7a8924
 +}
 diff --git a/src/backend/tty/panel_handoff.rs b/src/backend/tty/panel_handoff.rs
 new file mode 100644
-index 0000000..5479fd0
+index 0000000..65265ec
 --- /dev/null
 +++ b/src/backend/tty/panel_handoff.rs
-@@ -0,0 +1,1047 @@
+@@ -0,0 +1,1059 @@
 +//! Manual panel handoff integration. Physical first-frame confirmation is
 +//! deliberately separate from kernel submission and compositor adoption.
 +use super::*;
@@ -5232,6 +5232,8 @@ index 0000000..5479fd0
 +        niri_ipc::PanelSwitchStatus {
 +            phase: if self.frozen && self.error.is_some() {
 +                "held"
++            } else if self.sleep_signal_pending {
++                "sleeping"
 +            } else if self.resume_pending {
 +                "resuming"
 +            } else if self.pending.is_some() && !self.confirmed {
@@ -5596,8 +5598,8 @@ index 0000000..5479fd0
 +        let panel = self.manual_panel.as_ref().unwrap();
 +        ensure!(!panel.frozen, "the previous handoff is unsettled");
 +        ensure!(
-+            !panel.resume_pending,
-+            "panel resume is still being revalidated"
++            !panel.resume_pending && !panel.sleep_signal_pending && !panel.sleep_prepared,
++            "panel sleep or resume coordination is in progress"
 +        );
 +        ensure!(
 +            target != panel.current,
@@ -5799,11 +5801,16 @@ index 0000000..5479fd0
 +                );
 +            }
 +            let endpoint = panel.endpoints[panel.current];
-+            let device = self
-+                .devices
-+                .get_mut(&endpoint.node)
-+                .context("resume GPU disappeared")?;
-+            device.drm.get_connector(endpoint.connector, true).context("probe resumed panel connector")?;
++            let connector = self.devices.get(&endpoint.node)
++                .context("resume GPU disappeared")?.drm
++                .get_connector(endpoint.connector, true)
++                .context("probe resumed panel connector")?;
++            if !self.devices[&endpoint.node].surfaces.contains_key(&endpoint.crtc) {
++                self.connect_panel_surface(niri, endpoint.node, connector, endpoint.crtc,
++                    Some(panel.output.clone()), Some(panel.mode))
++                    .context("recreate panel surface removed while sleeping")?;
++            }
++            let device = self.devices.get_mut(&endpoint.node).context("resume GPU disappeared")?;
 +            if !panel.resume_state_restored {
 +                let surface = device
 +                    .surfaces
@@ -5858,6 +5865,11 @@ index 0000000..5479fd0
 +            }
 +        }
 +        let retry = panel.resume_pending && resume_retry_allowed(panel.resume_attempts, panel.resume_started.map(|time| time.elapsed()).unwrap_or_default());
++        if panel.resume_pending && !retry {
++            panel.resume_pending = false;
++            panel.sleep_prepared = false;
++            panel.resume_started = None;
++        }
 +        self.manual_panel = Some(panel);
 +        retry
 +    }
@@ -6157,7 +6169,7 @@ index df69aa1..f4ed404 100644
      Workspaces,
      /// List open windows.
 diff --git a/src/dbus/freedesktop_login1.rs b/src/dbus/freedesktop_login1.rs
-index 5964d45..ef3e038 100644
+index 5964d45..0aa6c7e 100644
 --- a/src/dbus/freedesktop_login1.rs
 +++ b/src/dbus/freedesktop_login1.rs
 @@ -4,6 +4,10 @@ use zbus::names::InterfaceName;
@@ -6179,7 +6191,7 @@ index 5964d45..ef3e038 100644
      let async_conn = conn.inner().clone();
      let future = async move {
          let proxy = fdo::PropertiesProxy::new(
-@@ -103,3 +108,32 @@ pub fn start(
+@@ -103,3 +108,119 @@ pub fn start(
  
      Ok(conn)
  }
@@ -6187,6 +6199,7 @@ index 5964d45..ef3e038 100644
 +fn watch_sleep(conn: &zbus::blocking::Connection, to_niri: calloop::channel::Sender<Login1ToNiri>) {
 +    let bus = conn.inner().clone();
 +    let future = async move {
++        let mut waiting_for_resume = false;
 +        let result = async {
 +            let manager = zbus::Proxy::new(&bus, "org.freedesktop.login1",
 +                "/org/freedesktop/login1", "org.freedesktop.login1.Manager").await?;
@@ -6195,6 +6208,7 @@ index 5964d45..ef3e038 100644
 +                &("sleep", "niri", "Quiesce the panel before system sleep", "delay")).await.ok();
 +            while let Some(signal) = signals.next().await {
 +                let (preparing,): (bool,) = signal.body().deserialize()?;
++                waiting_for_resume = preparing;
 +                let held = if preparing { inhibitor.take() } else { None };
 +                if to_niri.send(Login1ToNiri::PreparingForSleep { preparing, inhibitor: held }).is_err() {
 +                    break;
@@ -6209,8 +6223,93 @@ index 5964d45..ef3e038 100644
 +        if let Err(error) = result {
 +            warn!(?error, "login1 sleep coordination unavailable; keeping clock wake fallback");
 +        }
++        if waiting_for_resume {
++            let _ = to_niri.send(Login1ToNiri::PreparingForSleep { preparing: false, inhibitor: None });
++        }
 +    };
 +    conn.inner().executor().spawn(future, "coordinate panel system sleep").detach();
++}
++
++#[cfg(test)]
++mod sleep_signal_tests {
++    use super::*;
++    use std::io::{BufRead, BufReader, Read};
++    use std::os::unix::net::UnixStream;
++    use std::process::{Child, Command, Stdio};
++    use std::sync::{Arc, Mutex};
++    use std::time::{Duration, Instant};
++
++    struct PrivateBus(Child);
++    impl Drop for PrivateBus {
++        fn drop(&mut self) {
++            let _ = self.0.kill();
++            let _ = self.0.wait();
++        }
++    }
++
++    struct TestLoginManager(Arc<Mutex<Vec<UnixStream>>>);
++    #[zbus::interface(name = "org.freedesktop.login1.Manager")]
++    impl TestLoginManager {
++        fn inhibit(&self, _what: &str, _who: &str, _why: &str, _mode: &str)
++            -> zbus::fdo::Result<zbus::zvariant::OwnedFd>
++        {
++            let (observer, lease) = UnixStream::pair()
++                .map_err(|error| zbus::fdo::Error::Failed(error.to_string()))?;
++            observer.set_nonblocking(true)
++                .map_err(|error| zbus::fdo::Error::Failed(error.to_string()))?;
++            self.0.lock().unwrap().push(observer);
++            Ok(std::os::fd::OwnedFd::from(lease).into())
++        }
++    }
++
++    fn wait_for(mut ready: impl FnMut() -> bool) {
++        let until = Instant::now() + Duration::from_secs(5);
++        while !ready() {
++            assert!(Instant::now() < until, "private login1 test timed out");
++            std::thread::sleep(Duration::from_millis(10));
++        }
++    }
++
++    #[test]
++    fn sleep_inhibitor_survives_until_event_loop_acknowledges() {
++        // A real private D-Bus transport with a test login manager, no host sleep.
++        let child = Command::new("dbus-daemon")
++            .args(["--session", "--nofork", "--print-address=1"])
++            .stdout(Stdio::piped()).spawn().unwrap();
++        let mut bus = PrivateBus(child);
++        let mut address = String::new();
++        BufReader::new(bus.0.stdout.take().unwrap()).read_line(&mut address).unwrap();
++        let observers = Arc::new(Mutex::new(Vec::new()));
++        let server = zbus::blocking::connection::Builder::address(address.trim()).unwrap()
++            .name("org.freedesktop.login1").unwrap()
++            .serve_at("/org/freedesktop/login1", TestLoginManager(observers.clone())).unwrap()
++            .build().unwrap();
++        let client = zbus::blocking::connection::Builder::address(address.trim()).unwrap()
++            .build().unwrap();
++        let (sender, receiver) = calloop::channel::channel();
++        watch_sleep(&client, sender);
++        wait_for(|| observers.lock().unwrap().len() == 1);
++        server.emit_signal(None::<&str>, "/org/freedesktop/login1",
++            "org.freedesktop.login1.Manager", "PrepareForSleep", &(true,)).unwrap();
++        let mut message = None;
++        wait_for(|| { message = receiver.try_recv().ok(); message.is_some() });
++        assert!(matches!(&message, Some(Login1ToNiri::PreparingForSleep {
++            preparing: true, inhibitor: Some(_)
++        })));
++        let mut byte = [0];
++        let error = observers.lock().unwrap()[0].read(&mut byte).unwrap_err();
++        assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
++        drop(message);
++        wait_for(|| matches!(observers.lock().unwrap()[0].read(&mut byte), Ok(0)));
++        server.emit_signal(None::<&str>, "/org/freedesktop/login1",
++            "org.freedesktop.login1.Manager", "PrepareForSleep", &(false,)).unwrap();
++        let mut resumed = None;
++        wait_for(|| { resumed = receiver.try_recv().ok(); resumed.is_some() });
++        assert!(matches!(resumed, Some(Login1ToNiri::PreparingForSleep {
++            preparing: false, inhibitor: None
++        })));
++        wait_for(|| observers.lock().unwrap().len() == 2);
++    }
 +}
 diff --git a/src/handlers/image_copy_capture.rs b/src/handlers/image_copy_capture.rs
 index 36f29cc..8c77737 100644
