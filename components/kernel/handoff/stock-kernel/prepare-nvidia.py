@@ -22,6 +22,8 @@ def prepare(root, sdk):
         raise ValueError('Stock port already prepared')
     power = HERE.parents[2] / 'drivers/nvidia/runtime-power/apply.py'
     power_status = runpy.run_path(str(power))['apply'](root)
+    panel = HERE.parents[2] / 'drivers/nvidia/panel-recovery/apply.py'
+    panel_status = runpy.run_path(str(panel))['apply'](root)
     changed = {}
     for path in directory.glob('*'):
         if path.suffix not in ('.c', '.h'):
@@ -94,7 +96,7 @@ NVIDIA_DRM_CFLAGS += -DOPTIMUS_HAS_ATOMIC_COMMIT
 endif''')
     path.write_text(text)
     receipt.write_text(json.dumps(dict(schema=1, source_version=(root/'version.mk').read_text().splitlines()[0],
-        runtime_power_backport=power_status, prior_contexts=changed, sdk_sha256={name:hashlib.sha256((directory/name).read_bytes()).hexdigest()
+        runtime_power_backport=power_status, panel_recovery=panel_status, prior_contexts=changed, sdk_sha256={name:hashlib.sha256((directory/name).read_bytes()).hexdigest()
         for name in ['authority.h','registry.h','optimux-stock-compat.h']},
         built=False, installed=False, hardware_verified=False), indent=2)+'\n')
 

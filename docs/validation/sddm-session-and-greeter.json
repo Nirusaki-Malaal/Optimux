@@ -1,0 +1,21 @@
+{
+  "candidate": "/opt/optimux/stock-7.3.6-greeter1",
+  "previous_runtime": "/opt/optimux/stock-7.3.6-wake3",
+  "login_root_cause": "Higher-priority /usr/local/share/wayland-sessions/niri.desktop referenced removed public command; SDDM exited 127",
+  "login_entry_repaired": true,
+  "logout_observation": "Weston selected NVIDIA and found internal eDP disconnected; no enabled output",
+  "panel_link_recovery_staged": true,
+  "driver_modules_built": true,
+  "driver_hot_reloaded": false,
+  "kernel_recompiled": false,
+  "boot_image_audit_passed": true,
+  "module_files": 55,
+  "disposable_vm_root_boot_passed": true,
+  "regression_test": "Source-extracted NVKMS body with explicit DP/RM doubles; not a hardware test",
+  "physical_sddm_login_verified": false,
+  "physical_nvidia_logout_verified": false,
+  "rtd3_backport_preserved": true,
+  "niri_wake_candidate_preserved": true,
+  "current_session_stopped": false,
+  "reboot_required": true
+}

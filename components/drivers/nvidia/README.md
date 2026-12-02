@@ -4,6 +4,7 @@ This directory contains the Optimux NVIDIA patch series and changed-source
 overlays. It is not a complete NVIDIA driver checkout.
 
 - `patches/`: incremental changes and source provenance.
+- `panel-recovery/`: disconnected native-MUX panel link recovery.
 - `runtime-power/`: reviewed Linux 7.3 RTD3 backport and runtime reproducer.
 - `overrides/`: modified source files and host regression tests.
 - `UPSTREAM.md`: original NVIDIA build and compatibility documentation.

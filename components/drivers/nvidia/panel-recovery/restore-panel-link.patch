@@ -1,0 +1,50 @@
+diff --git a/src/nvidia-modeset/src/nvkms.c b/src/nvidia-modeset/src/nvkms.c
+--- a/src/nvidia-modeset/src/nvkms.c
++++ b/src/nvidia-modeset/src/nvkms.c
+@@ -4257,7 +4257,16 @@
+     }
+     /* An atomic check or publication can fail after the link request was issued. */
+     if (panel->pConnectorEvo->muxAuxState == NVKMS_MUX_AUX_DISCRETE) {
+-        return nvRmMuxState(panel) == MUX_STATE_DISCRETE;
++        if (nvRmMuxState(panel) != MUX_STATE_DISCRETE) {
++            return FALSE;
++        }
++        /* Display ownership alone does not prove the DP link survived a
++         * modeset-owner teardown or system sleep. Keep connected links alone.
++         */
++        if (nvDpyIdIsInDpyIdList(panel->id, panel->pDispEvo->connectedDisplays)) {
++            return TRUE;
++        }
++        return nvRmMuxEnableDiscreteLink(panel);
+     }
+     if (panel->pConnectorEvo->muxAuxState != NVKMS_MUX_AUX_AWAIT_DISCRETE) {
+         return FALSE;
+diff --git a/kernel-open/nvidia-drm/nvidia-drm-connector.c b/kernel-open/nvidia-drm/nvidia-drm-connector.c
+--- a/kernel-open/nvidia-drm/nvidia-drm-connector.c
++++ b/kernel-open/nvidia-drm/nvidia-drm-connector.c
+@@ -221,6 +221,25 @@
+         return false;
+     }
+ 
++#if defined(OPTIMUS_DRIVER_HANDOFF)
++    /* A new modeset owner may find the retained NVIDIA route with its sink
++     * powered down. Restore only the verified internal, discrete-owned link.
++     */
++    if (!pDetectParams->connected && nv_connector->internal &&
++        connector->force != DRM_FORCE_OFF) {
++        struct NvKmsKapiDisplayMuxInfo mux = { };
++
++        if (nvKms->getDisplayMuxInfo(nv_dev->pDevice, nv_encoder->hDisplay, &mux) &&
++            mux.initialized && mux.acpiId != 0 &&
++            mux.state == NVKMS_KAPI_DISPLAY_MUX_STATE_DISCRETE &&
++            nvKms->enableDisplayMuxLink(nv_dev->pDevice, nv_encoder->hDisplay)) {
++            if (!nvKms->getDynamicDisplayInfo(nv_dev->pDevice, pDetectParams)) {
++                return false;
++            }
++        }
++    }
++#endif
++
+     dev->mode_config.max_width  = pDetectParams->maxWidthInPixels;
+     dev->mode_config.max_height = pDetectParams->maxHeightInPixels;
+ 

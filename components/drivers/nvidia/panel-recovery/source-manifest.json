@@ -1,0 +1,10 @@
+{
+  "src/nvidia-modeset/src/nvkms.c": {
+    "before": "eb3777c513991dbecd079422b0ea6e511ba46ecaf3d8105152061c23a2518225",
+    "after": "09c07fc7e8b9d4083e116f1baec46ca7d0fcbdc2f84200570f6cc901725cc57b"
+  },
+  "kernel-open/nvidia-drm/nvidia-drm-connector.c": {
+    "before": "7eddfa458d3f090a4b3cc35f7fce61d8b406a27634084c7335597977946ac2a5",
+    "after": "07921cd357eed1a29674d20e1c5939ca365bb77a1026b991fbd1b142793db20f"
+  }
+}

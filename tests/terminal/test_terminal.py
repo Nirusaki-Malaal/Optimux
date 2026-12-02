@@ -88,6 +88,20 @@ class TerminalTests(unittest.TestCase):
             self.assertTrue(any('boot-2.log' in path for path in result))
             self.assertFalse(any('boot-0.log' in path for path in result))
 
+    def test_modeset_update_requires_reboot_even_if_core_driver_is_unchanged(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest = root/'opt/optimux/system/manifest.json'
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(json.dumps({'modules': {'nvidia': {'elf_build_id': 'abcd'}, 'nvidia-drm': {'elf_build_id': '5678'}}}))
+            for module, value in [('nvidia', 'abcd'), ('nvidia_drm', '1234')]:
+                note = root/f'sys/module/{module}/notes/.note.gnu.build-id'
+                note.parent.mkdir(parents=True)
+                note.write_bytes(struct.pack('<III', 4, 2, 3)+b'GNU\0'+bytes.fromhex(value))
+            value = status(root)
+            self.assertTrue(value['reboot_required'])
+            self.assertEqual(value['pending_modules'], ['nvidia-drm'])
+
     def test_missing_build_id_is_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(status(Path(tmp))['reboot_required'])

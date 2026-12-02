@@ -60,6 +60,8 @@ def rows(page, data, width, technical=False, selection=0):
         heading('Driver')
         pending = data.get('reboot_required')
         pair('Installed driver', 'Reboot needed' if pending else 'Loaded and up to date' if pending is False else 'Version check unavailable', 'warn' if pending else 'text')
+        if data.get('pending_modules'):
+            pair('Modules pending reboot', ', '.join(data['pending_modules']), 'warn')
         pair('Fine-grained idle PM', 'Selected' if data.get('fine_grained_explicitly_selected') else 'Not explicitly selected')
         add('An awake GPU may be rendering, displaying content or waiting for idle suspend.', 'muted')
         add('These checks do not open GPU device nodes.', 'muted')

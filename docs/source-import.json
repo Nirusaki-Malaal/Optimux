@@ -638,7 +638,8 @@
     {
       "source": "kernel-handoff/stock-kernel/prepare-nvidia.py",
       "destination": "components/kernel/handoff/stock-kernel/prepare-nvidia.py",
-      "sha256": "6cc8307ecf25c566c3e00e192faa918286091438bd25c78f1f005a1246bce511"
+      "sha256": "5c7b7ad3b565cfd3ef8bd456a9660ef08d17a1d49fa2b7722db0ba1ab510e647",
+      "original_import_sha256": "6cc8307ecf25c566c3e00e192faa918286091438bd25c78f1f005a1246bce511"
     },
     {
       "source": "kernel-handoff/stock-kernel/registry.c",
@@ -1703,7 +1704,7 @@
     {
       "source": "release/integrate.py",
       "destination": "components/packaging/integrate.py",
-      "sha256": "9bda7d77bf8fbdcef30ac241fd6f58be583341e74c41c8e8e6e11a787c8faa23",
+      "sha256": "b288b8be0c6244d1a045a0b88ce0f1e80ee3a4fbd30298b3e547af770ba3c6c2",
       "original_import_sha256": "0c8f4a1dee314b3bde9a297415b883c1bbac0a78c0ebafcfd384d53455cccf79"
     },
     {
@@ -2392,7 +2393,7 @@
     {
       "source": "policy/power_status.py",
       "destination": "components/policy/power_status.py",
-      "sha256": "98c33182ed1a85caadd8da853cc905679a51ed7438fb19608c7aa746dec1333f",
+      "sha256": "d21107a7c4c88de8225374a7781664a7c67f2fa70c8bfcf89822483eb8bbb0c0",
       "original_import_sha256": "66cce2bb5fe2ed0ea6c072588e00ebbfd63b9e4c9c48b2566845933f6bfabc90"
     },
     {
@@ -2408,7 +2409,8 @@
     {
       "source": "policy/terminal_views.py",
       "destination": "components/policy/terminal_views.py",
-      "sha256": "66754a27b11a0360bc40f97430b99ea80cf1386118bcd65d6236d3aca7c0e1c9"
+      "sha256": "e3d2e67dd27c65586c08c787fe39a0aa7475985df8f16fd109e881573e6c0960",
+      "original_import_sha256": "66754a27b11a0360bc40f97430b99ea80cf1386118bcd65d6236d3aca7c0e1c9"
     }
   ],
   "excluded": [
