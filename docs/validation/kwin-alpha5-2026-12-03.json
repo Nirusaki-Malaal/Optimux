@@ -1,0 +1,45 @@
+{
+  "recipe": "kwin-6.8.4-optimux-alpha5",
+  "kwin_tree": "3e048d7b46a69c1b0d1bb253aa814d7765b14a89",
+  "patch_sha256": "93950e8e9a55e772413c101da8badd3fe04bedee863bcd6c777497d7bf356919",
+  "full_kwin_wayland_compile": true,
+  "patch_preparation_verified": true,
+  "controller": {
+    "connected": true,
+    "default_enabled": false,
+    "retained_composed_frame_capture": true,
+    "queue_and_render_loop_quiescence": true,
+    "bind_submit": true,
+    "shared_transition_tracker": true,
+    "present_abort_adoption": true,
+    "renderer_migration": true,
+    "colour_state_restoration": true,
+    "first_live_native_frame_gate": true,
+    "physical_tested": false
+  },
+  "regression_checks": {
+    "logical_output_cases": 3,
+    "controller_cases": 3,
+    "controller_scope": "Actual production class with Noop session and no DRM devices; opt-out, unavailable session/devices and stale-confirmation checks",
+    "hardware_success_simulated": false
+  },
+  "native_handoff_verified": false,
+  "installed_as_desktop": false,
+  "remaining": [
+    "Privacy blanking and cancellation during an active lock/suspend request",
+    "Resume endpoint reauthorization and recovery retries",
+    "Safe controller/process teardown with an active kernel binding",
+    "Recovery when native rendering fails after kernel settlement",
+    "Separate software adoption from physical-observer confirmation before Auto integration",
+    "Compositor-independent policy adapter and control UI integration",
+    "Installable candidate packaging",
+    "Authorized physical Intel/NVIDIA round trips, input/presentation/recovery and suspend/resume verification"
+  ],
+  "next_chunk": "Finish lock/suspend cancellation, binding lifetime and resume recovery before selecting KWin from the policy/UI",
+  "binaries": {
+    "kwin_wayland": "3c1cd923b8096c186587eda934055fb3011cabff4d784eea335d18c8325d042f",
+    "libkwin.so.6.8.4": "ab2d44dab7bbde4334e2864cb0707663d499278efe80291eee350563bd87c5a7",
+    "testOutputRebind": "42db43cb58cb637b9cb6fd0d3c1075dc8aebee60b2f1daa7157928689e2b3955",
+    "testOptimuxController": "5f7a52857277f2fd280154d4a965abf18da331f91f0ae7246bf8ca43cc44bed8"
+  }
+}

@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "kwin-6.8.4-optimux-alpha4",
+  "id": "kwin-6.8.4-optimux-alpha5",
   "sources": {
     "kwin": {
       "repository": "https://invent.kde.org/plasma/kwin.git",
       "tag": "v6.8.4",
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
-      "patched_tree": "f0fb86221bf4da4d1dddc8fe55d17109c1dc2f98",
+      "patched_tree": "3e048d7b46a69c1b0d1bb253aa814d7765b14a89",
       "patch": "kwin.patch",
-      "patch_sha256": "02760f6849984b19f443dcdd851055d8717558b9c2fe9e154f698cf938a150cf"
+      "patch_sha256": "93950e8e9a55e772413c101da8badd3fe04bedee863bcd6c777497d7bf356919"
     }
   },
   "protocol": {
@@ -20,7 +20,9 @@
     "discovery": true,
     "native_handoff": false,
     "preflight": true,
-    "scanout_probe": true
+    "scanout_probe": true,
+    "manual_controller": "experimental",
+    "operator_confirmation_required": true
   },
   "shared_components": [
     "handoff-client",
@@ -34,7 +36,8 @@
     },
     "sdk": "Dockerfile",
     "test_targets": [
-      "testOutputRebind"
+      "testOutputRebind",
+      "testOptimuxController"
     ]
   }
 }

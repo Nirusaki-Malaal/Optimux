@@ -1,8 +1,8 @@
 diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
-index 714e288..cc2f7dd 100644
+index 714e288..c84b855 100644
 --- a/autotests/CMakeLists.txt
 +++ b/autotests/CMakeLists.txt
-@@ -355,3 +355,9 @@ add_test(NAME kcm_kwinxwayland_smoketest COMMAND kcmshell6 --smoke-test kcm_kwin
+@@ -355,3 +355,16 @@ add_test(NAME kcm_kwinxwayland_smoketest COMMAND kcmshell6 --smoke-test kcm_kwin
  set_tests_properties(kcm_kwinxwayland_smoketest PROPERTIES
      ENVIRONMENT_MODIFICATION QT_PLUGIN_PATH=path_list_prepend:${CMAKE_BINARY_DIR}/bin
  )
@@ -12,6 +12,79 @@ index 714e288..cc2f7dd 100644
 +add_test(NAME kwin-testOutputRebind COMMAND testOutputRebind)
 +ecm_mark_as_test(testOutputRebind)
 +
++
++if(KWIN_BUILD_OPTIMUX_HANDOFF)
++    add_executable(testOptimuxController test_optimux_controller.cpp)
++    target_link_libraries(testOptimuxController kwin Qt::Test)
++    add_test(NAME kwin-testOptimuxController COMMAND testOptimuxController)
++    ecm_mark_as_test(testOptimuxController)
++endif()
+diff --git a/autotests/test_optimux_controller.cpp b/autotests/test_optimux_controller.cpp
+new file mode 100644
+index 0000000..e186211
+--- /dev/null
++++ b/autotests/test_optimux_controller.cpp
+@@ -0,0 +1,60 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Actual DRM backend/controller with a Noop session and no DRM devices. */
++#include "backends/drm/drm_optimux_handoff.h"
++#include "backends/drm/drm_backend.h"
++#include "core/session.h"
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QJsonArray>
++#include <QTest>
++
++using namespace KWin;
++class TestOptimuxController : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void noDevicesNeverAdvertisesHandoff()
++    {
++        qunsetenv("KWIN_OPTIMUX_MANUAL_TEST");
++        auto session = Session::create(Session::Type::Noop);
++        DrmBackend backend(session.get());
++        DrmOptimuxHandoff controller(&backend);
++        auto result = QJsonDocument::fromJson(controller.status().toUtf8()).object();
++        QVERIFY(!result.value("drm_pair_ready").toBool());
++        QVERIFY(!result.value("physical_verified").toBool());
++        QVERIFY(result.value("available_targets").toArray().isEmpty());
++        result = QJsonDocument::fromJson(controller.preflight().toUtf8()).object();
++        QVERIFY(!result.value("admission_ready").toBool());
++        QVERIFY(!result.value("route_changed").toBool());
++    }
++    void defaultOptOutAndStaleConfirmationCannotSubmit()
++    {
++        qunsetenv("KWIN_OPTIMUX_MANUAL_TEST");
++        auto session = Session::create(Session::Type::Noop);
++        DrmBackend backend(session.get());
++        DrmOptimuxHandoff controller(&backend);
++        auto result = QJsonDocument::fromJson(controller.switchGpu("nvidia",0x2000).toUtf8()).object();
++        QVERIFY(!result.value("busy").toBool());
++        QVERIFY(!result.value("bound").toBool());
++        QVERIFY(!result.value("error").toString().isEmpty());
++        result = QJsonDocument::fromJson(controller.confirm(1,1,true).toUtf8()).object();
++        QVERIFY(!result.value("busy").toBool());
++        QVERIFY(!result.value("bound").toBool());
++        result = QJsonDocument::fromJson(controller.unbind().toUtf8()).object();
++        QCOMPARE(result.value("phase").toString(),QStringLiteral("unbound"));
++    }
++    void experimentalFlagDoesNotBypassMissingWaylandSession()
++    {
++        qputenv("KWIN_OPTIMUX_MANUAL_TEST","1");
++        auto session = Session::create(Session::Type::Noop);
++        DrmBackend backend(session.get());
++        DrmOptimuxHandoff controller(&backend);
++        auto result = QJsonDocument::fromJson(controller.switchGpu("nvidia",0x2000).toUtf8()).object();
++        QVERIFY(!result.value("busy").toBool());
++        QVERIFY(!result.value("bound").toBool());
++        QVERIFY(!result.value("error").toString().isEmpty());
++        qunsetenv("KWIN_OPTIMUX_MANUAL_TEST");
++    }
++};
++QTEST_GUILESS_MAIN(TestOptimuxController)
++#include "test_optimux_controller.moc"
 diff --git a/autotests/test_output_rebind.cpp b/autotests/test_output_rebind.cpp
 new file mode 100644
 index 0000000..9bff457
@@ -124,7 +197,7 @@ index 0000000..9bff457
 +QTEST_GUILESS_MAIN(TestOutputRebind)
 +#include "test_output_rebind.moc"
 diff --git a/src/backends/drm/CMakeLists.txt b/src/backends/drm/CMakeLists.txt
-index 11a241f..3fdf75f 100644
+index 11a241f..b579e1c 100644
 --- a/src/backends/drm/CMakeLists.txt
 +++ b/src/backends/drm/CMakeLists.txt
 @@ -24,3 +24,15 @@ target_sources(kwin PRIVATE
@@ -139,7 +212,7 @@ index 11a241f..3fdf75f 100644
 +        message(FATAL_ERROR "Set OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR to the shared handoff-client component")
 +    endif()
 +    add_subdirectory("${OPTIMUX_HANDOFF_CLIENT_SOURCE_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/optimux-handoff-client")
-+    target_sources(kwin PRIVATE drm_optimux_handoff.cpp drm_handoff_frame.cpp)
++    target_sources(kwin PRIVATE drm_optimux_handoff.cpp drm_optimux_controller.cpp drm_handoff_frame.cpp)
 +    target_compile_definitions(kwin PRIVATE KWIN_BUILD_OPTIMUX_HANDOFF=1)
 +    target_link_libraries(kwin PRIVATE Optimux::HandoffClient)
 +endif()
@@ -348,8 +421,25 @@ index 94ecee4..03a2b50 100644
      bool m_vrr = false;
      bool m_tearing = false;
      std::chrono::nanoseconds m_safetyMargin{0};
+diff --git a/src/backends/drm/drm_egl_layer.cpp b/src/backends/drm/drm_egl_layer.cpp
+index f7c02b7..39c1ceb 100644
+--- a/src/backends/drm/drm_egl_layer.cpp
++++ b/src/backends/drm/drm_egl_layer.cpp
+@@ -71,7 +71,11 @@ std::optional<OutputLayerBeginFrameInfo> EglGbmLayer::beginFrame(OutputFrame *fr
+ 
+ bool EglGbmLayer::endFrame(const Region &renderedDeviceRegion, const Region &damagedDeviceRegion, OutputFrame *frame)
+ {
+-    return m_surface.endRendering(damagedDeviceRegion, frame);
++    const bool rendered = m_surface.endRendering(damagedDeviceRegion, frame);
++    if (rendered && m_type == OutputLayerType::Primary && drmOutput()->handoffCapture()) {
++        Q_EMIT drmOutput()->handoffFramePrepared(m_surface.currentBuffer());
++    }
++    return rendered;
+ }
+ 
+ bool EglGbmLayer::preparePresentationTest()
 diff --git a/src/backends/drm/drm_gpu.cpp b/src/backends/drm/drm_gpu.cpp
-index 9845d25..b011a70 100644
+index 9845d25..ffff193 100644
 --- a/src/backends/drm/drm_gpu.cpp
 +++ b/src/backends/drm/drm_gpu.cpp
 @@ -39,6 +39,7 @@
@@ -451,8 +541,8 @@ index 9845d25..b011a70 100644
 +        m_drmOutputs.append(output);
 +    }
 +    output->pipeline()->adoptHandoffState(crtc, selectedMode, buffer, active);
-+    output->adoptHandoffState(settings, selectedMode, active);
 +    assignOutputLayers();
++    output->adoptHandoffState(settings, selectedMode, active);
 +    output->pipeline()->applyPendingChanges();
 +    return output;
 +}
@@ -470,7 +560,7 @@ index 9845d25..b011a70 100644
 +bool DrmGpu::tryBeginHandoff()
 +{
 +    Q_ASSERT(QThread::currentThread() == thread());
-+    if (!atomicModeSetting() || m_handoffBlocked) {
++    if (!atomicModeSetting() || m_handoffBlocked || m_inModeset || m_delayedModesetTimer.isActive() || needsModeset()) {
 +        return false;
 +    }
 +    QList<QPointer<DrmCommitThread>> acquired;
@@ -510,6 +600,22 @@ index 9845d25..b011a70 100644
  bool DrmGpu::isIdle() const
  {
      return std::ranges::none_of(m_pipelines, [](DrmPipeline *pipeline) {
+@@ -780,6 +917,7 @@ bool DrmGpu::needsModeset() const
+ 
+ void DrmGpu::maybeModeset(DrmPipeline *pipeline, const std::shared_ptr<OutputFrame> &frame)
+ {
++    if (handoffBlocked()) { return; }
+     if (pipeline && frame) {
+         m_pendingModesetFrames.emplace(pipeline, frame);
+     }
+@@ -811,6 +949,7 @@ void DrmGpu::maybeModeset(DrmPipeline *pipeline, const std::shared_ptr<OutputFra
+ 
+ void DrmGpu::doModeset()
+ {
++    if (handoffBlocked()) { return; }
+     auto pipelines = m_pipelines;
+     for (const DrmOutput *output : std::as_const(m_drmOutputs)) {
+         if (output->lease()) {
 diff --git a/src/backends/drm/drm_gpu.h b/src/backends/drm/drm_gpu.h
 index c41be11..0aa26ac 100644
 --- a/src/backends/drm/drm_gpu.h
@@ -649,15 +755,389 @@ index 0000000..c3c0b16
 +std::expected<PreparedHandoffFrame, QString>
 +prepareHandoffFrame(DrmGpu *target, DrmCrtc *crtc, const std::shared_ptr<DrmFramebuffer> &source);
 +}
-diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
+diff --git a/src/backends/drm/drm_optimux_controller.cpp b/src/backends/drm/drm_optimux_controller.cpp
 new file mode 100644
-index 0000000..d80e5a9
+index 0000000..5e67b50
 --- /dev/null
-+++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,212 @@
++++ b/src/backends/drm/drm_optimux_controller.cpp
+@@ -0,0 +1,367 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
++#include "drm_connector.h"
++#include "drm_crtc.h"
++#include "drm_gpu.h"
++#include "drm_output.h"
++#include "drm_pipeline.h"
++#include "drm_pointer.h"
++#include "drm_handoff_frame.h"
++#include "compositor.h"
++#include "workspace.h"
++#include "wayland_server.h"
++#include "core/renderloop.h"
++#include "core/session.h"
++#include "core/drmdevice.h"
++#include <optimux/transition.h>
++#include <QDBusConnection>
++#include <QElapsedTimer>
++#include <QJsonObject>
++#include <QJsonDocument>
++#include <QPointer>
++#include <QRandomGenerator>
++#include <QTimer>
++#include <array>
++#include <algorithm>
++#include <optional>
++#include <cstring>
++#include <cerrno>
++#include <xf86drm.h>
++
++namespace KWin
++{
++struct DrmOptimuxHandoff::State
++{
++    optimux_handoff_client client{.fd = -1};
++    optimux_transition transition{};
++    std::array<QPointer<DrmGpu>, 2> gpu;
++    std::array<std::shared_ptr<DrmConnector>, 2> connector;
++    std::array<DrmCrtc *, 2> crtc{};
++    std::array<std::shared_ptr<DrmFramebuffer>, 2> frame;
++    std::optional<PreparedHandoffFrame> copied;
++    std::array<dmux_manual_scanout, 2> scanout{};
++    QPointer<DrmOutput> active;
++    drmModeModeInfo mode{};
++    QString phase = QStringLiteral("unbound");
++    QString error;
++    QElapsedTimer deadline;
++    uint displayMask = 0;
++    unsigned source = 0, target = 0, current = 0;
++    QMetaObject::Connection captureConnection;
++    QList<std::shared_ptr<DrmFramebuffer>> captures;
++    QList<QPointer<RenderLoop>> inhibited;
++    bool bound = false, admitted = false, submitted = false, paused = false;
++};
++
++static QString failure(int error)
++{
++    return QString::fromLocal8Bit(std::strerror(-error));
++}
++
++DrmOptimuxHandoff::DrmOptimuxHandoff(DrmBackend *backend)
++    : QObject(backend)
++    , m_backend(backend)
++    , m_state(std::make_unique<State>())
++{
++    m_registered = QDBusConnection::sessionBus().registerObject(QStringLiteral("/org/optimux/Handoff"), this,
++                                                               QDBusConnection::ExportAllSlots);
++    m_timer.setInterval(25);
++    connect(&m_timer, &QTimer::timeout, this, &DrmOptimuxHandoff::poll);
++    connect(backend->session(), &Session::activeChanged, this, [this](bool active) {
++        m_state->paused = !active;
++        if (active && m_state->submitted) { m_timer.start(); }
++    });
++    connect(backend->session(), &Session::aboutToSleep, this, [this]() {
++        m_state->paused = true;
++        if (!m_state->submitted && m_state->phase != QStringLiteral("unbound")) {
++            failPreparation(QStringLiteral("Preparation canceled for system sleep"));
++        }
++    });
++    connect(backend->session(), &Session::awoke, this, [this]() {
++        m_state->paused = !m_backend->session()->isActive();
++        if (m_state->submitted) { m_timer.start(); }
++    });
++}
++
++DrmOptimuxHandoff::~DrmOptimuxHandoff()
++{
++    m_timer.stop();
++    if (m_registered) {
++        QDBusConnection::sessionBus().unregisterObject(QStringLiteral("/org/optimux/Handoff"));
++    }
++    if (m_state->bound && !m_state->submitted) {
++        (void)optimux_handoff_unbind(&m_state->client);
++    }
++    optimux_handoff_close(&m_state->client);
++    // Backend teardown retains queue exclusion when an in-flight operation
++    // has not proved quiescence. Driver-owned framebuffer references survive.
++    if (!m_state->submitted) { releaseAdmission(); }
++}
++
++QJsonObject DrmOptimuxHandoff::controllerStatus() const
++{
++    const auto &s = *m_state;
++    return QJsonObject{
++        {QStringLiteral("phase"), s.phase},
++        {QStringLiteral("error"), s.error},
++        {QStringLiteral("bound"), s.bound},
++        {QStringLiteral("busy"), s.submitted || s.admitted || s.phase == QStringLiteral("capturing") || s.phase == QStringLiteral("presenting")},
++        {QStringLiteral("transaction"), QString::number(s.transition.status.transaction)},
++        {QStringLiteral("operation"), QString::number(s.transition.status.operation)},
++        {QStringLiteral("confirmation_required"), s.transition.phase == OPTIMUX_TRANSITION_CONFIRM},
++        {QStringLiteral("pending_transaction"), QString::number(s.transition.ticket_valid ? s.transition.ticket.transaction : 0)},
++        {QStringLiteral("pending_operation"), QString::number(s.transition.ticket_valid ? s.transition.ticket.operation : 0)},
++        {QStringLiteral("physical_verified"), false},
++        {QStringLiteral("experimental_enabled"), qEnvironmentVariableIntValue("KWIN_OPTIMUX_MANUAL_TEST") == 1},
++    };
++}
++
++void DrmOptimuxHandoff::releaseAdmission()
++{
++    for (auto &gpu : m_state->gpu) {
++        if (gpu) {
++            if (m_state->admitted) { gpu->endHandoff(); }
++        }
++    }
++    for (auto &gpu : m_state->gpu) {
++        if (gpu) {
++            for (auto output : gpu->drmOutputs()) { output->setHandoffCapture(false); }
++        }
++    }
++    m_state->admitted = false;
++    disconnect(m_state->captureConnection);
++    m_state->captures.clear();
++    for (auto &loop : m_state->inhibited) { if (loop) { loop->uninhibit(); } }
++    m_state->inhibited.clear();
++    m_backend->finishHandoffUpdates();
++}
++
++void DrmOptimuxHandoff::failPreparation(const QString &error)
++{
++    m_state->error = error;
++    if (m_state->submitted) { return; }
++    m_timer.stop();
++    releaseAdmission();
++    m_state->phase = m_state->bound ? QStringLiteral("idle") : QStringLiteral("unbound");
++}
++
++QString DrmOptimuxHandoff::switchGpu(const QString &target, uint displayMask)
++{
++    auto &s = *m_state;
++    if (qEnvironmentVariableIntValue("KWIN_OPTIMUX_MANUAL_TEST") != 1) {
++        s.error = QStringLiteral("Native switching is disabled pending physical validation");
++        return status();
++    }
++    if (s.submitted || s.admitted || s.phase == QStringLiteral("capturing") || s.phase == QStringLiteral("presenting")) { return status(); }
++    if (!displayMask || (s.bound && s.displayMask != displayMask)
++        || (target != QStringLiteral("intel") && target != QStringLiteral("nvidia"))
++        || !m_backend->session()->isActive() || s.paused || (!waylandServer() || waylandServer()->isScreenLocked())) {
++        s.error = QStringLiteral("Invalid target/display mask or inactive/locked session");
++        return status();
++    }
++    const auto preflightResult = QJsonDocument::fromJson(preflight().toUtf8()).object();
++    if (!preflightResult.value(QStringLiteral("admission_ready")).toBool()) {
++        s.error = preflightResult.value(QStringLiteral("preflight_error")).toString();
++        return status();
++    }
++    for (auto &gpu : m_backend->gpus()) {
++        const auto pci = gpu->drmDevice()->pciDeviceInfo();
++        const unsigned role = pci->vendor_id == 0x8086 ? 0 : 1;
++        s.gpu[role] = gpu.get();
++        s.connector[role] = gpu->handoffConnector();
++        s.crtc[role] = gpu->handoffCrtc(s.connector[role].get());
++        for (auto output : gpu->drmOutputs()) {
++            if (output->isInternal() && output->isEnabled()) {
++                s.active = output;
++                s.source = role;
++                s.current = role;
++            }
++        }
++    }
++    s.target = target == QStringLiteral("intel") ? 0 : 1;
++    if (s.target == s.source) { s.error.clear(); return status(); }
++    if (!s.active || !s.active->pipeline()->mode() || !s.crtc[s.source] || !s.crtc[s.target]) {
++        s.error = QStringLiteral("The native source scanout disappeared");
++        return status();
++    }
++    s.error.clear(); s.displayMask = displayMask;
++    s.mode = *s.active->pipeline()->mode()->nativeMode();
++    s.captures.clear();
++    disconnect(s.captureConnection);
++    s.captureConnection = connect(s.active, &DrmOutput::handoffFramePrepared, this,
++        [this](const std::shared_ptr<DrmFramebuffer> &frame) {
++            if (m_state->phase != QStringLiteral("capturing") || !frame) { return; }
++            m_state->captures.append(frame);
++            while (m_state->captures.size() > 8) { m_state->captures.removeFirst(); }
++        });
++    s.active->setHandoffCapture(true);
++    s.phase = QStringLiteral("capturing"); s.deadline.restart(); m_timer.start();
++    s.active->renderLoop()->scheduleRepaint();
++    return status();
++}
++
++bool DrmOptimuxHandoff::adopt(unsigned route)
++{
++    auto &s = *m_state;
++    if (route > 1 || !s.active || !s.gpu[route] || !s.gpu[1-route]) { return false; }
++    DrmUniquePtr<drmModeCrtc> live{drmModeGetCrtc(s.gpu[route]->fd(), s.crtc[route]->id())};
++    if (!live || !live->mode_valid || live->buffer_id != s.frame[route]->framebufferId()) { return false; }
++    auto previous = s.active.data();
++    Compositor::self()->prepareHandoffOutput(previous);
++    auto next = s.gpu[route]->adoptHandoffOutput(s.connector[route], s.crtc[route], s.mode, s.frame[route], previous, true);
++    if (!next) { return false; }
++    DrmOutput *other = nullptr;
++    for (auto output : s.gpu[1-route]->drmOutputs()) {
++        if (output->connector()->id() == s.connector[1-route]->id()) { other = output; }
++    }
++    if (other && !s.gpu[1-route]->adoptHandoffOutput(s.connector[1-route], s.crtc[1-route], s.mode,
++                                                  s.frame[1-route], next, false)) { return false; }
++    if (previous != next) {
++        if (!workspace()->rebindOutput(previous, next)) { return false; }
++        s.active = next;
++        m_backend->publishHandoffOutput(previous, next);
++    }
++    s.current = route;
++    if (!s.inhibited.contains(next->renderLoop())) {
++        next->renderLoop()->inhibit(); s.inhibited.append(next->renderLoop());
++    }
++    if (!Compositor::self()->switchPrimaryRenderDevice(s.gpu[route]->renderDevice())) { return false; }
++    Compositor::self()->refreshHandoffOutputs();
++    return true;
++}
++
++void DrmOptimuxHandoff::poll()
++{
++    auto &s = *m_state;
++    if (s.paused || !m_backend->session()->isActive()) { return; }
++    if ((!waylandServer() || waylandServer()->isScreenLocked())) {
++        if (!s.submitted) { failPreparation(QStringLiteral("Session locked during preparation")); return; }
++        // Privacy blanking and suspend cancellation are a separate acceptance
++        // gate. Do not permit this experimental path to acknowledge a lock.
++        s.error = QStringLiteral("Session locked during the experimental handoff; confirmation is disabled");
++        return;
++    }
++    if (s.phase == QStringLiteral("presenting")) {
++        auto gpu = s.gpu[s.current];
++        const auto frame = gpu && s.crtc[s.current] ? s.crtc[s.current]->current() : nullptr;
++        if (frame && frame->framebufferId() != s.frame[s.current]->framebufferId()
++            && Compositor::self()->primaryDevice() == gpu->renderDevice()) {
++            s.phase = QStringLiteral("idle"); m_timer.stop();
++        } else if (s.deadline.elapsed() > 3000) {
++            s.phase = QStringLiteral("display-error");
++            s.error = QStringLiteral("No live native frame arrived after the retained snapshot"); m_timer.stop();
++        }
++        return;
++    }
++    if (s.phase == QStringLiteral("capturing")) {
++        if (!s.active || !s.gpu[0] || !s.gpu[1] || s.gpu[0]->isRemoved() || s.gpu[1]->isRemoved()) {
++            failPreparation(QStringLiteral("Source or target device disappeared")); return;
++        }
++        if (s.deadline.elapsed() > 3000) { failPreparation(QStringLiteral("Composed snapshot timed out")); return; }
++        if (!s.active->pipeline()->mode() || !(*s.active->pipeline()->mode() == s.mode)) {
++            failPreparation(QStringLiteral("Source mode changed while capturing")); return;
++        }
++        const auto source = s.crtc[s.source]->current();
++        if (!source || !source->isReadable()) { return; }
++        const bool composed = std::ranges::any_of(s.captures, [&source](const auto &frame) {
++            return frame->framebufferId() == source->framebufferId();
++        });
++        if (!composed) { return; }
++        if (!s.inhibited.contains(s.active->renderLoop())) {
++            s.active->renderLoop()->inhibit(); s.inhibited.append(s.active->renderLoop());
++        }
++        if (!s.gpu[0]->tryBeginHandoff()) { return; }
++        if (!s.gpu[1]->tryBeginHandoff()) { s.gpu[0]->endHandoff(); return; }
++        s.admitted = true;
++        disconnect(s.captureConnection);
++        s.frame[s.source] = source;
++        auto copied = prepareHandoffFrame(s.gpu[s.target], s.crtc[s.target], source);
++        if (!copied) { failPreparation(copied.error()); return; }
++        s.copied = std::move(*copied); s.frame[s.target] = s.copied->framebuffer;
++        s.phase = QStringLiteral("preparing"); s.deadline.restart();
++    }
++    if (s.phase == QStringLiteral("preparing")) {
++        if (s.deadline.elapsed() > 3000) { failPreparation(QStringLiteral("GPU snapshot completion timed out")); return; }
++        if (!s.frame[0]->isReadable() || !s.frame[1]->isReadable()) { return; }
++        static_assert(sizeof(s.scanout[0].mode) == sizeof(s.mode));
++        for (unsigned role = 0; role < 2; ++role) {
++            s.scanout[role] = {};
++            s.scanout[role].crtc_id = s.crtc[role]->id();
++            s.scanout[role].framebuffer_id = s.frame[role]->framebufferId();
++            std::memcpy(&s.scanout[role].mode, &s.mode, sizeof(s.mode));
++        }
++        int ret = 0;
++        if (!s.bound) {
++            optimux_handoff_close(&s.client);
++            const int files[2] = {s.gpu[0]->fd(), s.gpu[1]->fd()};
++            auto generation = QRandomGenerator::global()->generate64();
++            ret = optimux_handoff_open(&s.client, nullptr, files, generation ? generation : 1);
++            if (!ret) {
++                const __u32 connectors[2] = {s.connector[0]->id(), s.connector[1]->id()};
++                ret = optimux_handoff_bind(&s.client, s.displayMask, connectors, s.scanout.data());
++                s.bound = !ret;
++            }
++        } else {
++            ret = optimux_handoff_reauthorize(&s.client, s.source + 1, s.scanout.data());
++        }
++        if (ret) { failPreparation(failure(ret)); return; }
++        for (unsigned role = 0; role < 2; ++role) { s.gpu[role]->manageHandoffConnector(s.connector[role]->id()); }
++        ret = optimux_transition_begin(&s.transition, &s.client, s.source + 1, s.target + 1, s.scanout.data());
++        if (ret) { failPreparation(failure(ret)); return; }
++        s.submitted = true; s.phase = QStringLiteral("switching");
++    }
++    if (!s.submitted) { return; }
++    int ret = optimux_transition_poll(&s.transition);
++    if (ret) { s.error = failure(ret); if (s.transition.phase == OPTIMUX_TRANSITION_HELD) { s.phase = QStringLiteral("held"); } return; }
++    if (!s.transition.status.done && s.transition.status.stage == 5 && s.target == 1) {
++        s.connector[1]->updateProperties();
++    }
++    if (s.transition.phase == OPTIMUX_TRANSITION_ADOPT) {
++        if (!adopt(s.transition.ticket.route - 1)) {
++            s.error = QStringLiteral("Native output or renderer adoption failed; requesting kernel rollback");
++            (void)optimux_transition_confirm(&s.transition, 0); return;
++        }
++        ret = optimux_transition_adopted(&s.transition, &s.transition.ticket);
++        if (ret) { s.error = failure(ret); return; }
++        s.phase = QStringLiteral("awaiting-confirmation");
++    }
++    if (s.transition.phase == OPTIMUX_TRANSITION_SETTLED) {
++        if (s.transition.status.route - 1 != s.current && !adopt(s.transition.status.route - 1)) {
++            s.error = QStringLiteral("Kernel settled but the compositor could not adopt its final route");
++            s.phase = QStringLiteral("held"); return;
++        }
++        if (s.transition.status.error) { s.error = failure(s.transition.status.error); }
++        s.submitted = false; s.phase = QStringLiteral("presenting"); s.deadline.restart(); releaseAdmission();
++        if (s.active) { s.active->renderLoop()->scheduleRepaint(); }
++    }
++}
++
++QString DrmOptimuxHandoff::confirm(qulonglong transaction, qulonglong operation, bool visible)
++{
++    auto &s = *m_state;
++    if (!s.submitted || s.paused || !m_backend->session()->isActive() || (!waylandServer() || waylandServer()->isScreenLocked())
++        || !s.transition.ticket_valid || transaction != s.transition.ticket.transaction || operation != s.transition.ticket.operation) {
++        s.error = QStringLiteral("No matching active presentation ticket"); return status();
++    }
++    const int ret = optimux_transition_confirm(&s.transition, visible ? 1 : 0);
++    if (ret) { s.error = failure(ret); } else { s.phase = QStringLiteral("switching"); }
++    return status();
++}
++
++QString DrmOptimuxHandoff::unbind()
++{
++    auto &s = *m_state;
++    if (s.submitted || s.admitted || s.phase == QStringLiteral("capturing") || s.phase == QStringLiteral("presenting")) {
++        s.error = QStringLiteral("Wait for handoff recovery before unbinding"); return status();
++    }
++    if (s.bound) {
++        const int ret = optimux_handoff_unbind(&s.client);
++        if (ret) { s.error = failure(ret); return status(); }
++    }
++    for (auto &gpu : s.gpu) { if (gpu) { gpu->manageHandoffConnector(0); } }
++    optimux_handoff_close(&s.client); m_state = std::make_unique<State>();
++    m_backend->clearHandoffOutputFilter();
++    return status();
++}
++}
+diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
+new file mode 100644
+index 0000000..5655eb9
+--- /dev/null
++++ b/src/backends/drm/drm_optimux_handoff.cpp
+@@ -0,0 +1,195 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++#include "drm_optimux_handoff.h"
++#include "drm_backend.h"
++#include "compositor.h"
 +#include "drm_connector.h"
 +#include "drm_crtc.h"
 +#include "drm_pipeline.h"
@@ -682,26 +1162,6 @@ index 0000000..d80e5a9
 +
 +namespace KWin
 +{
-+static constexpr auto objectPath = "/org/optimux/Handoff";
-+
-+DrmOptimuxHandoff::DrmOptimuxHandoff(DrmBackend *backend)
-+    : QObject(backend)
-+    , m_backend(backend)
-+{
-+    m_registered = QDBusConnection::sessionBus().registerObject(QString::fromLatin1(objectPath), this,
-+                                                               QDBusConnection::ExportAllSlots);
-+    if (!m_registered) {
-+        qCWarning(KWIN_DRM) << "Cannot register the Optimux handoff bridge";
-+    }
-+}
-+
-+DrmOptimuxHandoff::~DrmOptimuxHandoff()
-+{
-+    if (m_registered) {
-+        QDBusConnection::sessionBus().unregisterObject(QString::fromLatin1(objectPath));
-+    }
-+}
-+
 +QString DrmOptimuxHandoff::status() const
 +{
 +    QJsonArray devices;
@@ -731,7 +1191,7 @@ index 0000000..d80e5a9
 +            if (output->isEnabled()) {
 +                activePanels++;
 +                currentRoute = role == 0 ? QStringLiteral("intel") : role == 1 ? QStringLiteral("nvidia") : QStringLiteral("unknown");
-+                const auto renderer = gpu->renderDevice();
++                const auto renderer = Compositor::self() ? Compositor::self()->primaryDevice() : nullptr;
 +                native = renderer && renderer->drmDevice() && gpu->drmDevice()->equals(renderer->drmDevice());
 +            }
 +        }
@@ -750,7 +1210,7 @@ index 0000000..d80e5a9
 +        }
 +    }
 +    // Discovery must not bind the kernel or claim native output adoption.
-+    const QJsonObject result{
++    QJsonObject result{
 +        {QStringLiteral("api_version"), 1},
 +        {QStringLiteral("backend"), QStringLiteral("kwin")},
 +        {QStringLiteral("phase"), QStringLiteral("unsupported")},
@@ -764,6 +1224,8 @@ index 0000000..d80e5a9
 +        {QStringLiteral("limitation"), QStringLiteral("Native target scanout preparation, coordinator ticket adoption and recovery are not connected")},
 +        {QStringLiteral("devices"), devices},
 +    };
++    const auto controller = controllerStatus();
++    for (auto it = controller.begin(); it != controller.end(); ++it) { result.insert(it.key(), it.value()); }
 +    return QString::fromUtf8(QJsonDocument(result).toJson(QJsonDocument::Compact));
 +}
 +QString DrmOptimuxHandoff::preflight() const
@@ -869,21 +1331,25 @@ index 0000000..d80e5a9
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
 new file mode 100644
-index 0000000..5aa3de4
+index 0000000..96b7e24
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,45 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +
++#include "kwin_export.h"
 +#include <QObject>
 +#include <QString>
++#include <QJsonObject>
++#include <QTimer>
++#include <memory>
 +
 +namespace KWin
 +{
 +class DrmBackend;
 +
-+class DrmOptimuxHandoff : public QObject
++class KWIN_EXPORT DrmOptimuxHandoff : public QObject
 +{
 +    Q_OBJECT
 +    Q_CLASSINFO("D-Bus Interface", "org.optimux.Handoff1")
@@ -896,24 +1362,44 @@ index 0000000..5aa3de4
 +    QString status() const;
 +    QString preflight() const;
 +    QString probeScanout() const;
++    QString switchGpu(const QString &target, uint displayMask);
++    QString confirm(qulonglong transaction, qulonglong operation, bool visible);
++    QString unbind();
 +
 +private:
-+    QString inspect(bool prepareFrame) const;
 +    DrmBackend *const m_backend;
++    struct State;
++    QJsonObject controllerStatus() const;
++    void poll();
++    bool adopt(unsigned route);
++    void releaseAdmission();
++    void failPreparation(const QString &error);
++    std::unique_ptr<State> m_state;
++    QTimer m_timer;
++    QString inspect(bool prepareFrame) const;
 +    bool m_registered = false;
 +};
 +}
 diff --git a/src/backends/drm/drm_output.cpp b/src/backends/drm/drm_output.cpp
-index 5e8cf94..32172f8 100644
+index 5e8cf94..6e4547b 100644
 --- a/src/backends/drm/drm_output.cpp
 +++ b/src/backends/drm/drm_output.cpp
-@@ -356,6 +356,30 @@ std::expected<void, OutputError> DrmOutput::present(const QList<OutputLayer *> &
+@@ -356,6 +356,48 @@ std::expected<void, OutputError> DrmOutput::present(const QList<OutputLayer *> &
      return ret;
  }
  
 +void DrmOutput::setHandoffCapture(bool capture)
 +{
++    if (m_handoffCapture == capture && capture) { return; }
 +    m_handoffCapture = capture;
++    State next = m_state;
++    tryKmsColorOffloading(next);
++    setState(next);
++}
++
++bool DrmOutput::handoffCapture() const
++{
++    return m_handoffCapture;
 +}
 +
 +void DrmOutput::adoptHandoffState(const DrmOutput *source, const std::shared_ptr<DrmConnectorMode> &mode, bool active)
@@ -931,6 +1417,15 @@ index 5e8cf94..32172f8 100644
 +    next.enabled = active;
 +    m_sRgbChannelFactors = source->m_sRgbChannelFactors;
 +    m_needsShadowBuffer = source->m_needsShadowBuffer;
++    m_pipeline->setOverscan(next.overscan);
++    m_pipeline->setRgbRange(next.rgbRange);
++    m_pipeline->setIccProfile(source->m_pipeline->iccProfile());
++    m_pipeline->setHighDynamicRange(next.highDynamicRange);
++    m_pipeline->setWideColorGamut(next.wideColorGamut);
++    m_pipeline->setPresentationMode(source->m_pipeline->presentationMode());
++    m_pipeline->setContentType(source->m_pipeline->contentType());
++    m_pipeline->setMaxBpc(next.maxBitsPerColor ? next.maxBitsPerColor : decideAutomaticBpcLimit().value_or(10));
++    tryKmsColorOffloading(next);
 +    setState(next);
 +    m_renderLoop->setRefreshRate(mode->refreshRate());
 +}
@@ -938,7 +1433,32 @@ index 5e8cf94..32172f8 100644
  void DrmOutput::repairPresentation()
  {
      // read back drm properties, most likely our info is out of date somehow
-@@ -915,7 +939,7 @@ void DrmOutput::maybeScheduleRepaints(const State &next)
+@@ -367,6 +409,7 @@ void DrmOutput::repairPresentation()
+ 
+ bool DrmOutput::recommendsOverlayUse() const
+ {
++    if (m_handoffCapture) { return false; }
+     // Two drivers are known to have issues with overlays:
+     // - amdgpu on some hardware has really slow atomic tests when overlays are involved
+     // - Nvidia has more severe issues
+@@ -790,7 +833,7 @@ void DrmOutput::tryKmsColorOffloading(State &next)
+     const auto &iccProfile = hdr ? next.hdrIccProfile : next.iccProfile;
+     const ColorProfileSource profileSource = hdr ? next.hdrColorProfileSource : next.colorProfileSource;
+     const bool usesICC = profileSource == ColorProfileSource::ICC && iccProfile;
+-    if (next.colorPowerTradeoff == ColorPowerTradeoff::PreferAccuracy) {
++    if (m_handoffCapture || next.colorPowerTradeoff == ColorPowerTradeoff::PreferAccuracy) {
+         next.layerBlendingColor = encoding;
+         m_pipeline->setCrtcColorPipeline(ColorPipeline{});
+         m_pipeline->applyPendingChanges();
+@@ -857,6 +900,7 @@ bool DrmOutput::setPostBlendPipeline(const ColorPipeline &pipeline, const std::s
+         || !m_gpu->colorPipelineSupported()
+         || m_pipeline->layers().empty()
+         || m_lease
++        || m_handoffCapture
+         || m_needsShadowBuffer) {
+         return false;
+     }
+@@ -915,7 +959,7 @@ void DrmOutput::maybeScheduleRepaints(const State &next)
  
  bool DrmOutput::needsShadowBuffer() const
  {
@@ -948,27 +1468,41 @@ index 5e8cf94..32172f8 100644
  
  void DrmOutput::removePipeline()
 diff --git a/src/backends/drm/drm_output.h b/src/backends/drm/drm_output.h
-index d687da0..f7e7cb2 100644
+index d687da0..4bfa161 100644
 --- a/src/backends/drm/drm_output.h
 +++ b/src/backends/drm/drm_output.h
-@@ -26,6 +26,7 @@ namespace KWin
+@@ -26,8 +26,10 @@ namespace KWin
  {
  
  class DrmConnector;
 +class DrmConnectorMode;
  class DrmGpu;
  class DrmPipeline;
++class DrmFramebuffer;
  class DumbSwapchain;
-@@ -71,6 +72,8 @@ public:
+ class DrmLease;
+ class OutputChangeSet;
+@@ -71,6 +73,9 @@ public:
       * @returns whether or not the renderer should apply channel factors
       */
      bool needsShadowBuffer() const;
 +    void setHandoffCapture(bool capture);
++    bool handoffCapture() const;
 +    void adoptHandoffState(const DrmOutput *source, const std::shared_ptr<DrmConnectorMode> &mode, bool active);
  
      void removePipeline();
      void maybeUpdateDpmsState();
-@@ -100,6 +103,7 @@ private:
+@@ -79,6 +84,9 @@ public:
+     Colorimetry wireColor(const State &next) const;
+     TransferFunction::Type wireTransfer(const State &next) const;
+ 
++Q_SIGNALS:
++    void handoffFramePrepared(const std::shared_ptr<DrmFramebuffer> &frame);
++
+ private:
+     void tryKmsColorOffloading(State &next);
+     double calculateMaxArtificialHdrHeadroom(const State &next) const;
+@@ -100,6 +108,7 @@ private:
  
      QVector3D m_sRgbChannelFactors = {1, 1, 1};
      bool m_needsShadowBuffer = false;

@@ -25,11 +25,19 @@ completion fences. Its upstream Vulkan/EGL paths handle copy and stride details.
 Unsupported native devices, formats or fences are rejected. The probe releases its
 temporary target before returning; framebuffer IDs are not reusable handles.
 
-The controller still needs to retain and submit both scanouts, bind the
-coordinator, and connect the shared transition tracker to exact presentation
-tickets. Renderer rollback, recovery and resume must also be connected before
-KWin becomes selectable. These helpers are not a working switch path.
-`available_targets` stays empty until that complete path is verified.
+The experimental controller now connects composed-frame capture, both retained
+scanouts, BIND/SUBMIT, exact presentation tickets, logical-output adoption and
+renderer replacement. Commit queues and render loops stay excluded until kernel
+settlement. It then waits for a live native frame before reporting idle. A rejected
+adoption or negative operator confirmation asks the kernel to restore the source;
+the restored-source ticket goes through the same adoption path.
+
+Switching remains disabled by default and `available_targets` stays empty. The
+internal test controller requires explicit operator confirmation for each visible
+presentation. It does not manufacture physical visibility. Locks during an active
+transaction, sleep/resume recovery, teardown and the first-live-frame timeout path
+still need complete recovery handling before an installable switching candidate.
+The policy adapter and control UI are not connected yet.
 
 Prepare the patch:
 
@@ -58,5 +66,7 @@ The logical-output tests exercise KWin's real class with presentation doubled.
 They cover 100 backend changes, repeated rebinding to the same backend, signal
 connections and identity preservation when scale changes. Native snapshot
 allocation and cross-GPU import still require hardware validation. These tests
-do not prove physical switching or runtime commit-queue admission. Workload qualification
+do not prove physical switching or runtime commit-queue admission. The controller
+tests run its real default opt-out and missing-device/session paths with a Noop
+session and no DRM devices; they do not simulate a successful hardware handoff. Workload qualification
 and process evidence live in the shared policy core rather than the KWin adapter.
