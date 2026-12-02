@@ -10,10 +10,11 @@ outputs, rendering device and coordinator access. It does not bind the coordinat
 change the route, or enable Auto. Policy, telemetry and GUI remain separate components.
 The current library/kernel ABI supports an Intel/NVIDIA pair.
 
-Native switching is not implemented. KWin's logical output has a fixed backend
-output, while the panel must move between two DRM outputs without losing its identity.
-Native adoption, commit queue quiescence, recovery and resume integration must land
-before registering KWin as a selectable policy adapter. `available_targets` stays empty.
+Native switching is not enabled. The patch now includes logical-output rebinding
+that preserves the output name, UUID and geometry, plus commit-queue admission gates.
+The controller still needs to prepare both scanouts, bind the coordinator, adopt its
+presentation tickets and handle recovery/resume before KWin becomes selectable.
+`available_targets` stays empty until that complete path is verified.
 
 Prepare the patch:
 
@@ -27,3 +28,17 @@ cmake -S kwin-optimux -B build/kwin \
 
 The last command needs KWin's KDE Frameworks, Qt and graphics development dependencies.
 Do not replace a working compositor with this discovery-only candidate.
+
+The isolated SDK keeps KDE build dependencies off the running desktop:
+
+```sh
+python components/compositors/kwin/build.py sdk
+python components/compositors/kwin/build.py configure --source kwin-optimux --build /tmp/optimux-kwin-build
+python components/compositors/kwin/build.py build --source kwin-optimux --build /tmp/optimux-kwin-build
+python components/compositors/kwin/build.py test --source kwin-optimux --build /tmp/optimux-kwin-build
+```
+
+The container has no desktop sockets, DRM devices or network during compilation/tests.
+The logical-output test exercises KWin's real class with presentation doubled; its
+100 backend changes do not prove physical panel switching. Workload qualification
+and process evidence live in the shared policy core rather than the KWin adapter.

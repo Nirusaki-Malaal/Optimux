@@ -7,6 +7,9 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: kwin-bridge-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   contracts:
     runs-on: ubuntu-24.04
@@ -31,3 +34,39 @@ jobs:
           subprocess.run(['git', 'clone', '--depth', '1', '--branch', recipe['tag'], recipe['repository'], 'kwin-source'], check=True)
           subprocess.run(['python3', 'components/compositors/kwin/prepare.py', '--source', 'kwin-source', '--output', 'kwin-patched'], check=True)
           PY
+  compile:
+    needs: contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare the pinned source
+        run: |
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          recipe = json.loads(Path('components/compositors/kwin/recipe/manifest.json').read_text())['sources']['kwin']
+          subprocess.run(['git', 'clone', '--depth', '1', '--branch', recipe['tag'], recipe['repository'], 'kwin-source'], check=True)
+          subprocess.run(['python3', 'components/compositors/kwin/prepare.py', '--source', 'kwin-source', '--output', 'kwin-patched'], check=True)
+          PY
+      - name: Build the isolated KDE SDK
+        run: python3 components/compositors/kwin/build.py sdk > sdk-build.log 2>&1 || { tail -120 sdk-build.log; exit 1; }
+      - name: Configure and compile KWin Wayland
+        run: |
+          python3 components/compositors/kwin/build.py configure --source kwin-patched --build kwin-build > kwin-configure.log 2>&1 || { tail -120 kwin-configure.log; exit 1; }
+          python3 components/compositors/kwin/build.py build --source kwin-patched --build kwin-build --jobs 2 > kwin-build.log 2>&1 || { tail -120 kwin-build.log; exit 1; }
+          tail -15 kwin-build.log
+      - name: Test logical output continuity
+        run: python3 components/compositors/kwin/build.py test --source kwin-patched --build kwin-build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: kwin-build-diagnostics
+          path: |
+            sdk-build.log
+            kwin-configure.log
+            kwin-build.log
+            kwin-build/Testing/Temporary/LastTest.log
+          if-no-files-found: ignore

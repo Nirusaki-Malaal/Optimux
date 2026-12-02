@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "id": "kwin-6.8.4-optimux-alpha1",
+  "id": "kwin-6.8.4-optimux-alpha2",
   "sources": {
     "kwin": {
       "repository": "https://invent.kde.org/plasma/kwin.git",
       "tag": "v6.8.4",
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
-      "patched_tree": "e268135dd0d5e68c47323dcb446e41386c1671d2",
+      "patched_tree": "3cb2c73286dc15a7dd6b5696cce7f6b22afcba71",
       "patch": "kwin.patch",
-      "patch_sha256": "96ac5f22e43d41271c03cb3c56ba1e13104f2b293a5209c0f98292bbac51c4d3"
+      "patch_sha256": "7dbb4671df4b55d3c68f2b083e1540dfc9461f4cc255b9ff7d029241c500ca52"
     }
   },
   "protocol": {
@@ -29,6 +29,10 @@
     "kernel_build": false,
     "cmake_options": {
       "KWIN_BUILD_OPTIMUX_HANDOFF": true
-    }
+    },
+    "sdk": "Dockerfile",
+    "test_targets": [
+      "testOutputRebind"
+    ]
   }
 }

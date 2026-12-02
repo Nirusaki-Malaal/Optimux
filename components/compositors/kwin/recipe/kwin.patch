@@ -1,3 +1,89 @@
+diff --git a/autotests/CMakeLists.txt b/autotests/CMakeLists.txt
+index 714e288..1e838e9 100644
+--- a/autotests/CMakeLists.txt
++++ b/autotests/CMakeLists.txt
+@@ -355,3 +355,8 @@ add_test(NAME kcm_kwinxwayland_smoketest COMMAND kcmshell6 --smoke-test kcm_kwin
+ set_tests_properties(kcm_kwinxwayland_smoketest PROPERTIES
+     ENVIRONMENT_MODIFICATION QT_PLUGIN_PATH=path_list_prepend:${CMAKE_BINARY_DIR}/bin
+ )
++
++add_executable(testOutputRebind test_output_rebind.cpp)
++target_link_libraries(testOutputRebind kwin Qt::Test)
++add_test(NAME kwin-testOutputRebind COMMAND testOutputRebind)
++ecm_mark_as_test(testOutputRebind)
+diff --git a/autotests/test_output_rebind.cpp b/autotests/test_output_rebind.cpp
+new file mode 100644
+index 0000000..576c4f5
+--- /dev/null
++++ b/autotests/test_output_rebind.cpp
+@@ -0,0 +1,67 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* Tests the actual LogicalOutput class with backend presentation doubled. */
++#include "core/backendoutput.h"
++#include "core/output.h"
++#include <QSignalSpy>
++#include <QTest>
++
++using namespace KWin;
++
++class HandoffTestOutput : public BackendOutput
++{
++public:
++    HandoffTestOutput(const QString &name, const QString &id)
++    {
++        Information info;
++        info.name = name;
++        info.internal = true;
++        info.physicalSize = QSize(340, 220);
++        setInformation(info);
++        State state;
++        state.currentMode = std::make_shared<OutputMode>(OutputModeline(QSize(1920, 1200), 165002));
++        state.modes = {state.currentMode};
++        state.scale = 1.25;
++        state.uuid = id;
++        state.enabled = true;
++        setState(state);
++    }
++    std::expected<void, OutputError> testPresentation(const std::shared_ptr<OutputFrame> &) override { return {}; }
++    std::expected<void, OutputError> present(const QList<OutputLayer *> &, const std::shared_ptr<OutputFrame> &) override { return {}; }
++    void colorChanged() { Q_EMIT blendingColorChanged(); }
++};
++
++class TestOutputRebind : public QObject
++{
++    Q_OBJECT
++private Q_SLOTS:
++    void identityAndGeometrySurviveRepeatedHandoff()
++    {
++        HandoffTestOutput intel(QStringLiteral("eDP-1"), QStringLiteral("intel-panel-id"));
++        HandoffTestOutput nvidia(QStringLiteral("eDP-2"), QStringLiteral("nvidia-panel-id"));
++        LogicalOutput logical(&intel);
++        logical.copyInfoFrom(&intel);
++        const auto geometry = logical.geometryF();
++        const auto scale = logical.scale();
++        QSignalSpy geometryChanges(&logical, &LogicalOutput::geometryChanged);
++        QSignalSpy colorChanges(&logical, &LogicalOutput::blendingColorChanged);
++        for (int i = 0; i < 100; ++i) {
++            auto current = i % 2 ? &intel : &nvidia;
++            auto inactive = i % 2 ? &nvidia : &intel;
++            logical.rebindBackendOutput(current);
++            QCOMPARE(logical.backendOutput(), current);
++            QCOMPARE(logical.name(), QStringLiteral("eDP-1"));
++            QCOMPARE(logical.uuid(), QStringLiteral("intel-panel-id"));
++            QCOMPARE(logical.geometryF(), geometry);
++            QCOMPARE(logical.scale(), scale);
++            QCOMPARE(logical.refreshRate(), 165002u);
++            inactive->colorChanged();
++            QCOMPARE(colorChanges.count(), i);
++            current->colorChanged();
++            QCOMPARE(colorChanges.count(), i + 1);
++        }
++        QCOMPARE(geometryChanges.count(), 0);
++    }
++};
++
++QTEST_GUILESS_MAIN(TestOutputRebind)
++#include "test_output_rebind.moc"
 diff --git a/src/backends/drm/CMakeLists.txt b/src/backends/drm/CMakeLists.txt
 index 11a241f..6bb9439 100644
 --- a/src/backends/drm/CMakeLists.txt
@@ -54,6 +140,179 @@ index 13e99ca..9834fd3 100644
      QList<BackendOutput *> m_outputs;
  
      QStringList m_explicitGpus;
+diff --git a/src/backends/drm/drm_commit.cpp b/src/backends/drm/drm_commit.cpp
+index 9bae7bb..489aeb4 100644
+--- a/src/backends/drm/drm_commit.cpp
++++ b/src/backends/drm/drm_commit.cpp
+@@ -185,6 +185,12 @@ std::expected<void, OutputError> DrmAtomicCommit::commitModeset()
+ 
+ std::expected<void, OutputError> DrmAtomicCommit::doCommit(uint32_t flags)
+ {
++    if (m_gpu->handoffBlocked()) {
++        return std::unexpected(OutputError{
++            .code = OutputErrorCode::InvalidApiUsage,
++            .message = QStringLiteral("Panel handoff owns the DRM device"),
++        });
++    }
+     std::vector<uint32_t> objects;
+     std::vector<uint32_t> propertyCounts;
+     std::vector<uint32_t> propertyIds;
+diff --git a/src/backends/drm/drm_commit_thread.cpp b/src/backends/drm/drm_commit_thread.cpp
+index 76fcea7..0c39d10 100644
+--- a/src/backends/drm/drm_commit_thread.cpp
++++ b/src/backends/drm/drm_commit_thread.cpp
+@@ -333,9 +333,12 @@ DrmCommitThread::~DrmCommitThread()
+     }
+ }
+ 
+-void DrmCommitThread::addCommit(std::unique_ptr<DrmAtomicCommit> &&commit)
++bool DrmCommitThread::addCommit(std::unique_ptr<DrmAtomicCommit> &&commit)
+ {
+     std::unique_lock lock(m_mutex);
++    if (m_handoffBlocked) {
++        return false;
++    }
+     m_commits.push_back(std::move(commit));
+     const auto now = std::chrono::steady_clock::now();
+     TimePoint newTarget;
+@@ -349,6 +352,24 @@ void DrmCommitThread::addCommit(std::unique_ptr<DrmAtomicCommit> &&commit)
+     m_targetPageflipTime = std::max(m_targetPageflipTime, newTarget);
+     m_commits.back()->setDeadline(m_targetPageflipTime - m_safetyMargin);
+     m_commitPending.notify_all();
++    return true;
++}
++
++bool DrmCommitThread::tryAcquireHandoff()
++{
++    std::unique_lock lock(m_mutex);
++    if (m_handoffBlocked || m_committed || !m_commits.empty()) {
++        return false;
++    }
++    m_handoffBlocked = true;
++    return true;
++}
++
++void DrmCommitThread::releaseHandoff()
++{
++    std::unique_lock lock(m_mutex);
++    m_handoffBlocked = false;
++    m_commitPending.notify_all();
+ }
+ 
+ void DrmCommitThread::setPendingCommit(std::unique_ptr<DrmLegacyCommit> &&commit)
+diff --git a/src/backends/drm/drm_commit_thread.h b/src/backends/drm/drm_commit_thread.h
+index 94ecee4..03a2b50 100644
+--- a/src/backends/drm/drm_commit_thread.h
++++ b/src/backends/drm/drm_commit_thread.h
+@@ -32,7 +32,9 @@ public:
+     explicit DrmCommitThread(DrmGpu *gpu, const QString &name);
+     ~DrmCommitThread();
+ 
+-    void addCommit(std::unique_ptr<DrmAtomicCommit> &&commit);
++    bool addCommit(std::unique_ptr<DrmAtomicCommit> &&commit);
++    bool tryAcquireHandoff();
++    void releaseHandoff();
+     void setPendingCommit(std::unique_ptr<DrmLegacyCommit> &&commit);
+ 
+     /**
+@@ -64,6 +66,7 @@ private:
+     TimePoint m_lastCommitTime;
+     std::chrono::nanoseconds m_minVblankInterval;
+     std::vector<std::unique_ptr<DrmAtomicCommit>> m_commitsToDelete;
++    bool m_handoffBlocked = false;
+     bool m_vrr = false;
+     bool m_tearing = false;
+     std::chrono::nanoseconds m_safetyMargin{0};
+diff --git a/src/backends/drm/drm_gpu.cpp b/src/backends/drm/drm_gpu.cpp
+index 9845d25..bb13c2e 100644
+--- a/src/backends/drm/drm_gpu.cpp
++++ b/src/backends/drm/drm_gpu.cpp
+@@ -39,6 +39,7 @@
+ #include <poll.h>
+ #include <ranges>
+ #include <unistd.h>
++#include <utility>
+ #include <xf86drm.h>
+ #include <xf86drmMode.h>
+ 
+@@ -555,6 +556,46 @@ DrmOutput *DrmGpu::findOutput(quint32 connector)
+     return nullptr;
+ }
+ 
++bool DrmGpu::tryBeginHandoff()
++{
++    Q_ASSERT(QThread::currentThread() == thread());
++    if (!atomicModeSetting() || m_handoffBlocked) {
++        return false;
++    }
++    QList<QPointer<DrmCommitThread>> acquired;
++    for (DrmPipeline *pipeline : pipelines()) {
++        DrmCommitThread *queue = pipeline->commitThread();
++        if (!queue->tryAcquireHandoff()) {
++            for (const auto &previous : acquired) {
++                previous->releaseHandoff();
++            }
++            return false;
++        }
++        acquired.append(queue);
++    }
++    m_handoffCommitThreads = acquired;
++    m_handoffBlocked = true;
++    return true;
++}
++
++void DrmGpu::endHandoff()
++{
++    Q_ASSERT(QThread::currentThread() == thread());
++    if (!m_handoffBlocked.exchange(false)) {
++        return;
++    }
++    for (const auto &queue : std::exchange(m_handoffCommitThreads, {})) {
++        if (queue) {
++            queue->releaseHandoff();
++        }
++    }
++}
++
++bool DrmGpu::handoffBlocked() const
++{
++    return m_handoffBlocked;
++}
++
+ bool DrmGpu::isIdle() const
+ {
+     return std::ranges::none_of(m_pipelines, [](DrmPipeline *pipeline) {
+diff --git a/src/backends/drm/drm_gpu.h b/src/backends/drm/drm_gpu.h
+index c41be11..f15626d 100644
+--- a/src/backends/drm/drm_gpu.h
++++ b/src/backends/drm/drm_gpu.h
+@@ -21,6 +21,7 @@
+ #include <QSocketNotifier>
+ #include <QTimer>
+ 
++#include <atomic>
+ #include <chrono>
+ #include <epoxy/egl.h>
+ #include <sys/types.h>
+@@ -122,6 +123,9 @@ public:
+     FileDescriptor createNonMasterFd() const;
+     std::unique_ptr<DrmLease> leaseOutputs(const QList<DrmOutput *> &outputs);
+     bool isIdle() const;
++    bool tryBeginHandoff();
++    void endHandoff();
++    bool handoffBlocked() const;
+     void dispatchEvents();
+ 
+     void addDefunctCommit(std::unique_ptr<DrmCommit> &&commit);
+@@ -147,6 +151,8 @@ private:
+ 
+     static void pageFlipHandler(int fd, unsigned int sequence, unsigned int sec, unsigned int usec, unsigned int crtc_id, void *user_data);
+ 
++    std::atomic_bool m_handoffBlocked = false;
++    QList<QPointer<DrmCommitThread>> m_handoffCommitThreads;
+     const int m_fd;
+     const std::unique_ptr<DrmDevice> m_drmDevice;
+     bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
 index 0000000..858fcab
@@ -199,3 +458,171 @@ index 0000000..86dbbe3
 +    bool m_registered = false;
 +};
 +}
+diff --git a/src/backends/drm/drm_pipeline.cpp b/src/backends/drm/drm_pipeline.cpp
+index 3a69f8d..6f7f000 100644
+--- a/src/backends/drm/drm_pipeline.cpp
++++ b/src/backends/drm/drm_pipeline.cpp
+@@ -95,7 +95,12 @@ std::expected<void, OutputError> DrmPipeline::present(const QList<OutputLayer *>
+             }
+         }
+         m_next.needsModesetProperties = m_pending.needsModesetProperties = false;
+-        m_commitThread->addCommit(std::move(partialUpdate));
++        if (!m_commitThread->addCommit(std::move(partialUpdate))) {
++            return std::unexpected(OutputError{
++                .code = OutputErrorCode::InvalidApiUsage,
++                .message = QStringLiteral("Panel handoff owns the commit queue"),
++            });
++        }
+         return {};
+     } else {
+         return presentLegacy(layersToUpdate, frame);
+@@ -519,7 +524,12 @@ std::expected<void, OutputError> DrmPipeline::presentAsync(OutputLayer *layer, s
+             return err;
+         }
+         partialUpdate->setAllowedVrrDelay(allowedVrrDelay);
+-        m_commitThread->addCommit(std::move(partialUpdate));
++        if (!m_commitThread->addCommit(std::move(partialUpdate))) {
++            return std::unexpected(OutputError{
++                .code = OutputErrorCode::InvalidApiUsage,
++                .message = QStringLiteral("Panel handoff owns the commit queue"),
++            });
++        }
+         return {};
+     } else {
+         return setCursorLegacy(drmLayer);
+diff --git a/src/core/output.cpp b/src/core/output.cpp
+index 04ed52b..90b7ac0 100644
+--- a/src/core/output.cpp
++++ b/src/core/output.cpp
+@@ -464,9 +464,28 @@ LogicalOutput::LogicalOutput(BackendOutput *backendOutput)
+     : m_backendOutput(backendOutput)
+ {
+     QJSEngine::setObjectOwnership(this, QJSEngine::CppOwnership);
+-    connect(backendOutput, &BackendOutput::blendingColorChanged, this, &LogicalOutput::blendingColorChanged);
+-    // Workspace will emit "changed" when all the properties have been updated
+-    connect(backendOutput, &BackendOutput::aboutToChange, this, &LogicalOutput::aboutToChange);
++    connectBackendOutput();
++}
++
++void LogicalOutput::connectBackendOutput()
++{
++    connect(m_backendOutput, &BackendOutput::blendingColorChanged, this, &LogicalOutput::blendingColorChanged);
++    connect(m_backendOutput, &BackendOutput::aboutToChange, this, &LogicalOutput::aboutToChange);
++}
++
++void LogicalOutput::rebindBackendOutput(BackendOutput *output)
++{
++    Q_ASSERT(output);
++    if (output == m_backendOutput) {
++        return;
++    }
++    if (!m_handoffName) {
++        m_handoffName = name();
++        m_handoffUuid = uuid();
++    }
++    disconnect(m_backendOutput, nullptr, this, nullptr);
++    m_backendOutput = output;
++    connectBackendOutput();
+ }
+ 
+ LogicalOutput::~LogicalOutput()
+@@ -572,7 +591,7 @@ BackendOutput *LogicalOutput::backendOutput() const
+ 
+ QString LogicalOutput::name() const
+ {
+-    return m_backendOutput->name();
++    return m_handoffName.value_or(m_backendOutput->name());
+ }
+ 
+ QString LogicalOutput::description() const
+@@ -597,7 +616,7 @@ QString LogicalOutput::serialNumber() const
+ 
+ QString LogicalOutput::uuid() const
+ {
+-    return m_backendOutput->uuid();
++    return m_handoffUuid.value_or(m_backendOutput->uuid());
+ }
+ 
+ bool LogicalOutput::isPlaceholder() const
+diff --git a/src/core/output.h b/src/core/output.h
+index c78a80a..4e2f08e 100644
+--- a/src/core/output.h
++++ b/src/core/output.h
+@@ -26,6 +26,7 @@
+ 
+ class TestXdgOutput;
+ class TestWaylandOutput;
++class TestOutputRebind;
+ 
+ namespace KWin
+ {
+@@ -511,11 +512,16 @@ Q_SIGNALS:
+     void descriptionChanged();
+ 
+ protected:
+-    BackendOutput *const m_backendOutput;
++    BackendOutput *m_backendOutput;
++    std::optional<QString> m_handoffName;
++    std::optional<QString> m_handoffUuid;
+     int m_refCount = 1;
+ 
+     // only Workspace is meant to change these properties
+     friend class Workspace;
++    friend class ::TestOutputRebind;
++    void rebindBackendOutput(BackendOutput *output);
++    void connectBackendOutput();
+     void setData(const QPoint logicalPosition, const QSize &modeSize,
+                  uint32_t refreshRate, OutputTransform transform, double scale,
+                  const QString &description);
+diff --git a/src/workspace.cpp b/src/workspace.cpp
+index 7f906db..f4cfd14 100644
+--- a/src/workspace.cpp
++++ b/src/workspace.cpp
+@@ -1328,6 +1328,35 @@ static bool wantsToManage(const BackendOutput *output)
+     return output->isEnabled() && !output->isNonDesktop();
+ }
+ 
++bool Workspace::rebindOutput(BackendOutput *source, BackendOutput *target)
++{
++    if (!source || !target || source == target || !source->isInternal() || !target->isInternal()
++        || !target->isEnabled() || !source->replicationSource().isEmpty() || !target->replicationSource().isEmpty()
++        || !source->edid().isValid() || source->edid().raw() != target->edid().raw()) {
++        return false;
++    }
++    const auto it = std::ranges::find_if(m_outputs, [source](LogicalOutput *output) {
++        return output->backendOutput() == source;
++    });
++    if (it == m_outputs.end() || std::ranges::any_of(m_outputs, [target](LogicalOutput *output) {
++            return output->backendOutput() == target;
++        })) {
++        return false;
++    }
++    LogicalOutput *logical = *it;
++    if (logical->modeSize() != target->modeSize() || logical->refreshRate() != target->refreshRate()
++        || logical->scale() != target->scale() || logical->transform() != target->transform()
++        || source->position() != target->position()) {
++        return false;
++    }
++    target->ref();
++    logical->rebindBackendOutput(target);
++    Q_EMIT logical->changed();
++    Q_EMIT outputsChanged();
++    source->unref();
++    return true;
++}
++
+ LogicalOutput *Workspace::findOutput(const BackendOutput *backendOutput) const
+ {
+     if (!wantsToManage(backendOutput)) {
+diff --git a/src/workspace.h b/src/workspace.h
+index 2cabd22..7975d4c 100644
+--- a/src/workspace.h
++++ b/src/workspace.h
+@@ -329,6 +329,7 @@ public:
+ 
+     QString outputLayoutId() const;
+     QList<LogicalOutput *> outputs() const;
++    bool rebindOutput(BackendOutput *source, BackendOutput *target);
+     LogicalOutput *outputAt(const QPointF &pos) const;
+ 
+     /**

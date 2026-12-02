@@ -22,6 +22,8 @@ recorded separately. Existing application GPU contexts are not migrated by a
 panel ownership change.
 
 Workload qualification, timing, leases and recovery backoff stay in the policy core.
+`observations.py` shares qualification and leases; `processes.py` shares process
+identity and DRM activity evidence. Adapters provide window visibility and session facts.
 The GUI consumes policy status instead of compositor commands. Native bridges own
 their rendering and logical-output adoption; they import the handoff client for
 binding, submission, observations and resume reauthorization. The existing niri Rust
