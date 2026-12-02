@@ -156,7 +156,7 @@ class ModeActivationTests(unittest.TestCase):
             s.observer=Mock();s.observer.collect.side_effect=collect
             s.events=Mock()
             try:
-                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)):
+                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)),patch.object(service,'paths',return_value=Path(directory)/'fixture.sock'):
                     s.loop()
                 self.assertEqual(len(calls),2)
                 self.assertEqual(s.config['mode'],'auto')
@@ -176,7 +176,7 @@ class ModeActivationTests(unittest.TestCase):
                 s.stop.set();return sample
             s.observer=Mock();s.observer.collect.side_effect=collect;s.events=Mock()
             try:
-                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)):
+                with patch.object(service,'atomic_json'),patch.object(service,'state_dir',return_value=Path(directory)),patch.object(service,'paths',return_value=Path(directory)/'fixture.sock'):
                     s.loop()
                 self.assertEqual(s.config['mode'],'manual')
                 self.assertEqual(s.status['state'],'manual')
