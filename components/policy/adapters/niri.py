@@ -1,6 +1,5 @@
 """Niri observation adapter, isolated from the shared policy coordinator."""
 from . import niri_executor as executor
-import fnmatch
 import fcntl
 import hashlib
 import json
@@ -13,6 +12,8 @@ import sys
 import threading
 import time
 from sensors import create_workloads
+from observations import WorkloadTracker
+from processes import process_info, nvidia_render_evidence
 from x11 import X11Resolver
 from runtime import NIRI,HELPER
 from constants import EXCLUDED
@@ -76,41 +77,11 @@ class Events:
             self.stop.wait(1)
 
 
-def process_info(pid):
-    proc=Path('/proc')/str(pid)
-    if proc.stat().st_uid!=os.getuid(): raise PermissionError('Foreign process')
-    stat=(proc/'stat').read_text().rsplit(')',1)[1].split()
-    if len(stat)<20:raise OSError('Incomplete process identity')
-    if stat[0] in ('Z','X'):raise FileNotFoundError('Process has exited')
-    return dict(pid=pid,start=stat[19],ppid=int(stat[1]),exe=str((proc/'exe').resolve(strict=True)))
 
-
-def nvidia_render_evidence(pid,proc_root=Path("/proc"),pci_root=Path("/sys/bus/pci/devices")):
-    """A render node handle alone is NOT verified GPU rendering evidence."""
-    counters={}
-    for file in (proc_root/str(pid)/'fdinfo').iterdir():
-        try:
-            fields=dict(line.split(':',1) for line in file.read_text().splitlines() if ':' in line)
-            pdev=fields.get('drm-pdev','').strip()
-            vendor=pci_root/pdev/'vendor'
-            if not pdev or vendor.read_text().strip()!='0x10de': continue
-            client=fields.get('drm-client-id')
-            if not client: continue
-            for key,value in fields.items():
-                if key in ('drm-engine-gr','drm-engine-gfx','drm-engine-render','drm-engine-3d'):
-                    values=value.strip().split()
-                    if not values or len(values)>2 or (len(values)==2 and values[1]!='ns'):continue
-                    counter=int(values[0])
-                    if counter<0:continue
-                    identity=(pdev,client.strip(),key)
-                    counters[identity]=max(counter,counters.get(identity,0))
-        except (OSError,ValueError): continue
-    return counters
-
-
-class Observer:
+class Observer(WorkloadTracker):
     def __init__(self,events):
-        self.events=events;self.leases={};self.counters={};self.lock=threading.RLock();self.workloads=create_workloads(process_info);self.general_verified=set();self.general_qualified=set();self.x11=X11Resolver(process_info)
+        super().__init__(lambda pid: process_info(pid), lambda pid: nvidia_render_evidence(pid), create_workloads(lambda pid: process_info(pid)))
+        self.events=events;self.lock=threading.RLock();self.x11=X11Resolver(process_info)
     def collect(self,rules):
         with self.lock:return self._collect(rules)
     def _collect(self,rules):
@@ -163,54 +134,14 @@ class Observer:
                     ac_values.append((supply/'online').read_text().strip()=='1')
             except OSError: pass
         ac=any(ac_values) if ac_values else None
-        general=self.workloads.observe(windows)
-        self.general_verified=general["verified_pids"]
-        self.general_qualified=general['qualified_pids']
-        leases,unknown=self.observe_leases(windows,rules)
-        unknown=unknown or general["unknown"]
+        workload=self.observe_workloads(windows,rules)
         panel_settings=None
         if len(internal)==1:
             o=internal[0][1];m=o['modes'][o['current_mode']]
             panel_settings=[m['width'],m['height'],m['refresh_rate'],o['logical']['scale']]
         generation=hashlib.sha256(json.dumps([os.environ['NIRI_SOCKET'],sorted(n for n,_ in active if not n.startswith('eDP-'))]).encode()).hexdigest()
         return dict(started_at=started_at,route=route,panel_settings=panel_settings,phase=handoff['phase'],generation=generation,ac=ac,inhibitors=blockers,
-                    demands=sorted({l['app_id'] for l in leases if l['verified']}|set(general['demands'])),unknown_workload=unknown,
-                    media_details=general['details'],gpu_telemetry=general['telemetry'],
-                    applications=[dict(app_id=l['app_id'],pid=l['pid'],renderer_verified=l['verified']) for l in leases],
-                    available_apps=sorted({w.get('app_id') for w in windows if w.get('app_id') and w['app_id'] not in EXCLUDED}))
-
-    def observe_leases(self,windows,rules):
-        # Leases outlive window focus/minimization, but never outlive the same PID/start time.
-        unknown=False
-        for key,lease in list(self.leases.items()):
-            try:
-                info=process_info(lease['pid'])
-                if info['start']!=lease['start'] or info['exe']!=lease['exe']:
-                    del self.leases[key];self.counters.pop(key,None)
-            except FileNotFoundError: del self.leases[key]
-            except OSError: unknown=True
-        for window in windows:
-            app=window.get('app_id') or ''
-            rule=next((r for r in rules if r.get('enabled',True) and fnmatch.fnmatchcase(app,r['app_id'])),None)
-            if not rule or app in EXCLUDED:continue
-            if not window.get('pid'):
-                unknown=True;continue
-            pid=window['pid']
-            try:
-                info=process_info(pid);key=(pid,info['start'])
-                if rule.get('executable') and info['exe']!=rule['executable']: continue
-                visible=window.get('layout',{}).get('tile_pos_in_workspace_view') is not None
-                counters=nvidia_render_evidence(pid);old=self.counters.get(key,{})
-                proven=any(k in old and value>old[k] for k,value in counters.items())
-                self.counters[key]={k:max(value,old.get(k,value)) for k,value in counters.items()}
-                previous=self.leases.get(key,{})
-                self.leases[key]=dict(info,app_id=app,verified=previous.get('verified',False) or ((proven or pid in self.general_verified) and visible))
-            except OSError: unknown=True
-        self.counters={key:value for key,value in self.counters.items() if key in self.leases}
-        enabled=lambda lease:any(r.get('enabled',True) and fnmatch.fnmatchcase(lease['app_id'],r['app_id']) and (not r.get('executable') or r['executable']==lease['exe']) for r in rules)
-        leases=[lease for lease in self.leases.values() if enabled(lease)]
-        unknown=unknown or any(not lease['verified'] and lease['pid'] not in self.general_qualified for lease in leases)
-        return leases,unknown
+                    **workload)
 
 
 def endpoint_name():

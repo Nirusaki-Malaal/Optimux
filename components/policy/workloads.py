@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import time
+from observations import window_is_visible
 
 BASE=Path(__file__).resolve().parent
 EXCLUDED={'niri','noctalia','optimus-control','dev.optimus.Control','steam','steamwebhelper'}
@@ -67,7 +68,7 @@ class Workloads:
             node=info(pid)
             if node is None:continue
             if pid not in anchors:anchors[pid]=dict(pid=pid,info=node,app=app,visible=False,clients=[],members={pid:node['start']})
-            anchors[pid]['visible']|=window.get('layout',{}).get('tile_pos_in_workspace_view') is not None
+            anchors[pid]['visible']|=window_is_visible(window)
         def anchor_for(pid):
             seen=set()
             for _ in range(64):
