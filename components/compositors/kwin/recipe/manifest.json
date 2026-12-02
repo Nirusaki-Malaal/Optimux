@@ -6,9 +6,9 @@
       "repository": "https://invent.kde.org/plasma/kwin.git",
       "tag": "v6.8.4",
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
-      "patched_tree": "df6c90d48bebef5c2a69d719c3219e0d92265b84",
+      "patched_tree": "e268135dd0d5e68c47323dcb446e41386c1671d2",
       "patch": "kwin.patch",
-      "patch_sha256": "f86ab84ff0ff9f66a3bd4c6529ba55cee389199e9038aae457a3ffe3c2cfcde1"
+      "patch_sha256": "96ac5f22e43d41271c03cb3c56ba1e13104f2b293a5209c0f98292bbac51c4d3"
     }
   },
   "protocol": {

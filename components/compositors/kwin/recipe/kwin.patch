@@ -43,24 +43,14 @@ index 896c260..dc4cfa0 100644
  
  DrmBackend::~DrmBackend() = default;
 diff --git a/src/backends/drm/drm_backend.h b/src/backends/drm/drm_backend.h
-index 13e99ca..d13cb4b 100644
+index 13e99ca..9834fd3 100644
 --- a/src/backends/drm/drm_backend.h
 +++ b/src/backends/drm/drm_backend.h
-@@ -27,6 +27,7 @@ class UdevDevice;
- 
- class Cursor;
- class DrmAuthHandle;
-+class DrmOptimuxHandoff;
- class DrmGpu;
- class DrmVirtualOutput;
- class DrmRenderBackend;
-@@ -83,6 +84,9 @@ private:
+@@ -83,6 +83,7 @@ private:
      std::unique_ptr<UdevMonitor> m_udevMonitor;
      std::unique_ptr<QSocketNotifier> m_socketNotifier;
      Session *m_session;
-+#if defined(KWIN_BUILD_OPTIMUX_HANDOFF)
-+    std::unique_ptr<DrmOptimuxHandoff> m_optimuxHandoff;
-+#endif
++    std::unique_ptr<QObject> m_optimuxHandoff;
      QList<BackendOutput *> m_outputs;
  
      QStringList m_explicitGpus;
