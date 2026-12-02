@@ -74,3 +74,10 @@ python3 tools/system/power_status.py
 `loaded_dynamic_power_management: "2"` confirms the explicit setting loaded.
 `runtime_status: "suspended"` confirms runtime suspension at that moment. Boot-image
 checks do not establish physical RTD3 support or validate suspend/wake on the GPU.
+
+On Linux 7.3, NVIDIA 620.73.04 also needs the filesystem-context backport in
+`components/drivers/nvidia/runtime-power`. Without it, driver probe can report
+`Not supported` even with `0x02` selected. Stock-kernel source preparation applies
+the reviewed [upstream fix](https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1512)
+before external-module compilation. A reboot is needed to load the rebuilt
+modules; no kernel-image or compositor build is required for this fix.

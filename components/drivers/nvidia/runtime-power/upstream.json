@@ -1,0 +1,8 @@
+{
+  "repository": "https://github.com/NVIDIA/open-gpu-kernel-modules",
+  "pull_request": 1512,
+  "commit": "c66b7b8abd779011b34ea6285487f0d1f5aa1f5a",
+  "tested_version": "620.73.04",
+  "tested_upstream_commit": "a4b95f6a2db0bba10ccaccef79190a3c18dcf14a",
+  "patch_sha256": "7b42376f3d4a922c7129231d173ef5c0ff8a924abe3b121bb908dd7464f0ce8b"
+}

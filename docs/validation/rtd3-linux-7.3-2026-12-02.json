@@ -1,0 +1,20 @@
+{
+  "schema": 1,
+  "boot_id_before": "870de5d9-d272-4f48-b799-f81d6a4d7b46",
+  "old_runtime": "/opt/optimux/stock-7.3.6-suspend2",
+  "candidate": "/opt/optimux/stock-7.3.6-rtd3-1",
+  "upstream_fix": "https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1512",
+  "upstream_evidence": "https://github.com/NVIDIA/open-gpu-kernel-modules/pull/1512#issuecomment-7347524073",
+  "module_build_passed": true,
+  "kthread_reproducer_before": "FAIL: ENOENT",
+  "kthread_reproducer_after": "PASS",
+  "module_image_audit_passed": true,
+  "module_files": 55,
+  "disposable_vm_root_boot_passed": true,
+  "kernel_recompiled": false,
+  "compositor_recompiled": false,
+  "driver_hot_reloaded": false,
+  "physical_runtime_suspend_verified": false,
+  "reboot_required": true,
+  "activated": true
+}

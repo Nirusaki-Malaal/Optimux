@@ -1,0 +1,16 @@
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: caller context
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: upstream_check=PASS
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: super_id=sysfs private_present=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: sf_file_matches=1 sf_op_null=1 sf_private_present=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: of_file_matches=1 of_seq_matches=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: kthread context
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: upstream_check=FAIL
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: unscoped_open_error=-2
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: caller context
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: upstream_check=PASS
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: super_id=sysfs private_present=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: sf_file_matches=1 sf_op_null=1 sf_private_present=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: of_file_matches=1 of_seq_matches=1
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: kthread context
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: upstream_check=PASS
+Dec 02 19:20:51 nirusaki kernel: optimux_rtd3_probe: unscoped_open_error=-2
