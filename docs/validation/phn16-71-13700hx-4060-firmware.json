@@ -1,0 +1,67 @@
+{
+  "target": {
+    "model": "Acer Predator PHN16-71",
+    "cpu": "Intel Core i7-13700HX",
+    "gpu": "NVIDIA RTX 4060",
+    "compositor": "KWin Wayland"
+  },
+  "stage": "offline-firmware-analysis",
+  "downloaded_bios_version": "1.18",
+  "downloaded_from": "https://www.acer.com/us-en/support/product-support/Predator_PHN16-71/downloads",
+  "model_source": "https://www.acer.com/ph-en/predator/laptops/helios/helios-neo-16/pdp/NH.QLUSP.003",
+  "archive_sha256": "651d65080cfa4cec3890f4da9686943648617185148e0b4677b855c810244d27",
+  "checksum_valid_acpi_tables": 36,
+  "reference": "Running maintainer PHN16-71 firmware tables, not tester RTX 4060 hardware",
+  "method_comparisons": [
+    {
+      "method": "MXDS",
+      "normalized_asl_identical": true,
+      "offline_sha256": "8849c96d3deb31924625edb4e8a65769038dfd3cb05e4df6d41829db300db139",
+      "reference_sha256": "8849c96d3deb31924625edb4e8a65769038dfd3cb05e4df6d41829db300db139"
+    },
+    {
+      "method": "MXDM",
+      "normalized_asl_identical": true,
+      "offline_sha256": "94f5c31c7550019ab1e5d36d6d070a49e4f7bd5ea1f19aab24ba56d5b89a485d",
+      "reference_sha256": "94f5c31c7550019ab1e5d36d6d070a49e4f7bd5ea1f19aab24ba56d5b89a485d"
+    },
+    {
+      "method": "MXID",
+      "normalized_asl_identical": true,
+      "offline_sha256": "47ff664dae080efa0385b86585c2b6d8fa12c98cc5442b78fad9fcd3af5c499d",
+      "reference_sha256": "47ff664dae080efa0385b86585c2b6d8fa12c98cc5442b78fad9fcd3af5c499d"
+    },
+    {
+      "method": "LRST",
+      "normalized_asl_identical": true,
+      "offline_sha256": "5d8ccacdfa5262a10919305d5424071caa7c6493ce3bebc1dfc29a71f28cdd94",
+      "reference_sha256": "5d8ccacdfa5262a10919305d5424071caa7c6493ce3bebc1dfc29a71f28cdd94"
+    },
+    {
+      "method": "GGOV",
+      "normalized_asl_identical": true,
+      "offline_sha256": "c9dd3449aede3bc58fbef88e847b47cfb708949cb04250228429c16e58d9037e",
+      "reference_sha256": "c9dd3449aede3bc58fbef88e847b47cfb708949cb04250228429c16e58d9037e"
+    },
+    {
+      "method": "SGOV",
+      "normalized_asl_identical": true,
+      "offline_sha256": "c2adf26cfda5b627eaae2cf18e92528f4183b90427d1b53122fc358eea350c8d",
+      "reference_sha256": "c2adf26cfda5b627eaae2cf18e92528f4183b90427d1b53122fc358eea350c8d"
+    }
+  ],
+  "observations": [
+    "Optimus SSDT body of length 13190 matches running maintainer table exactly after the 36-byte ACPI header",
+    "NVIDIA SSDT body of length 28470 has 24 differing bytes versus running maintainer table",
+    "DSDT body has 35 differing bytes versus running maintainer table"
+  ],
+  "limitations": [
+    "Model-family update package is not proof of the exact tester SKU BIOS or live ACPI tables",
+    "Runtime NVS values, selected firmware tables, panel identity and physical wiring remain unverified",
+    "Normalized ASL method comparison is static and excludes whitespace/comments; it does not execute firmware",
+    "KWin native handoff remains experimental and unvalidated on this tester hardware"
+  ],
+  "production_profile_added": false,
+  "hardware_switch_tested": false,
+  "firmware_flashed": false
+}
