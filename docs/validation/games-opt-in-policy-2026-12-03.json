@@ -1,0 +1,14 @@
+{
+  "policy": "games-and-explicit-app-rules",
+  "automatic_video_triggers": false,
+  "automatic_generic_gpu_load_triggers": false,
+  "installed_release": "0.1.0-alpha.13-policy-games.1",
+  "policy_tests": 81,
+  "installer_tests": 9,
+  "terminal_tests": 19,
+  "sleep_diagnostic_tests": 4,
+  "obsolete_files_removed": 46,
+  "physical_gpu_switch_triggered": false,
+  "suspend_triggered": false,
+  "sleep_wake_fixed": false
+}

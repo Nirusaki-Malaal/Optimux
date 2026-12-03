@@ -79,7 +79,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
         'policy/confirm_report.py':source/'policy/confirm_report.py','policy/confirm_roundtrip.py':source/'policy/confirm_roundtrip.py',
         'manifests/adapters/niri.json':b'{"id":"niri","api_version":1,"module":"adapters.niri"}\n'},['policy-core'])
     component('telemetry-intel-nvidia',{'policy/sensors/intel_nvidia.py':source/'policy/sensors/intel_nvidia.py',
-        'policy/intel_media.py':source/'policy/intel_media.py','policy/nvml_probe.py':source/'policy/nvml_probe.py',
+        'policy/nvml_probe.py':source/'policy/nvml_probe.py',
         'vendor/pynvml.py':nvml/'pynvml.py',
         'manifests/sensors/intel-nvidia.json':b'{"id":"intel-nvidia","api_version":1,"module":"sensors.intel_nvidia"}\n'},['policy-core'])
     component('x11-provenance',{'libexec/x11-probe':x11},['policy-core'])

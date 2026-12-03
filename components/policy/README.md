@@ -15,7 +15,10 @@ optimux policy rule steam_app_570 --remove
 ## Decision rules
 
 - App leases use PID and process start time. PID reuse cannot inherit a lease.
-- Graphics demand requires engine activity; an open render-node handle is insufficient.
+- Automatic demand comes from detected games or explicitly selected app rules.
+- Video playback, resolution, decoder activity and generic GPU utilization do not
+  trigger promotion. Switching the panel cannot migrate an existing decoder.
+- Explicit app rules require rendering evidence; an open render-node handle is insufficient.
 - Missing telemetry remains unknown. It is not treated as an idle GPU.
 - Shell, compositor and switch UI processes are excluded from demand.
 - Qualification takes 2 seconds. Return delay is 15 seconds, minimum residence

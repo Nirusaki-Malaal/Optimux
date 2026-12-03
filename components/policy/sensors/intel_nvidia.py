@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 import subprocess
 import sys
-from intel_media import IntelMedia
 from workloads import Workloads
 API_VERSION=1
 
@@ -14,4 +13,4 @@ def discrete_gpu(now):
 
 
 def create(process_info):
-    return Workloads(process_info,gpu_probe=discrete_gpu,media_probe=IntelMedia())
+    return Workloads(process_info,gpu_probe=discrete_gpu)

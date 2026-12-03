@@ -44,6 +44,14 @@ class SharedObservationTests(unittest.TestCase):
         self.assertTrue(tracker.observe_workloads([window], rules)['unknown_workload'])
         self.assertFalse(window_is_visible(dict(visible='true')))
 
+    def test_explicitly_selected_player_remains_a_valid_app_rule(self):
+        tracker, _ = self.tracker()
+        window = dict(app_id='vlc', pid=42, visible=True)
+        self.assertEqual(tracker.observe_workloads([window], [])['demands'], [])
+        tracker.observe_workloads([window], [dict(app_id='vlc')])
+        self.assertEqual(tracker.observe_workloads([window], [dict(app_id='vlc')])['demands'], ['vlc'])
+        self.assertEqual(tracker.observe_workloads([window], [])['demands'], [])
+
     def test_reused_pid_cannot_inherit_a_renderer_lease(self):
         tracker, state = self.tracker()
         window = dict(app_id='fixture.game', pid=42, visible=True)
