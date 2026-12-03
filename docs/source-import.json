@@ -5,7 +5,7 @@
     {
       "source": "policy/README.md",
       "destination": "components/policy/README.md",
-      "sha256": "925f9bb11a5deb9cac5eb4efcc1b9fb40ac5480dc9e5b06320d38ed82ae832c1",
+      "sha256": "ff7714bddcc1b3e190808344768b99843368f86d3f529a12d863e4197375ec60",
       "original_import_sha256": "070735128f4d39680cb40d14ea77a722b66aca046cf545a07357f10c80072440"
     },
     {
@@ -72,16 +72,6 @@
       "sha256": "eb14d61a2a9918b32e306167396a23ab0bd352502041b8ab124a6b2c6ab398eb"
     },
     {
-      "source": "policy/intel_media.py",
-      "destination": "components/policy/intel_media.py",
-      "sha256": "9aac24964662cbadea70ba47eacd4bc263f5335c5f8426a77af01f8f86d44830"
-    },
-    {
-      "source": "policy/mpv-telemetry.lua",
-      "destination": "components/policy/mpv-telemetry.lua",
-      "sha256": "ba4bda0baad8cb2d9d8a6f889a2bfba74f50b3d9717cbb55970699dc144d3bcf"
-    },
-    {
       "source": "policy/nvml_probe.py",
       "destination": "components/policy/nvml_probe.py",
       "sha256": "b81550dea0f9a6d48546148f4e1d9c76f459948d1633da7359df1126043662ec"
@@ -110,7 +100,8 @@
     {
       "source": "policy/sensors/intel_nvidia.py",
       "destination": "components/policy/sensors/intel_nvidia.py",
-      "sha256": "23558cea99e423e95db51de02bd594c7d1b0cc2615cd2bbc947ab9c4b87e42fa"
+      "sha256": "c6616e6ac8b6598e4e9b6168f495a6c2e04ffac659bb9f63b763a918a7c3d8ca",
+      "original_import_sha256": "23558cea99e423e95db51de02bd594c7d1b0cc2615cd2bbc947ab9c4b87e42fa"
     },
     {
       "source": "policy/service.py",
@@ -144,7 +135,8 @@
     {
       "source": "policy/test_workloads.py",
       "destination": "components/policy/test_workloads.py",
-      "sha256": "c06005d1c670b30500309f3c1fc4fd67ac0d85f8365cc94f0af84c9c7cdf119d"
+      "sha256": "6298c6a9cf7fe05472a472f26dd50b6d56231fd1ec93e9a0e03e073375f916c5",
+      "original_import_sha256": "c06005d1c670b30500309f3c1fc4fd67ac0d85f8365cc94f0af84c9c7cdf119d"
     },
     {
       "source": "policy/test_x11.py",
@@ -157,19 +149,9 @@
       "sha256": "3d6c56368b7650499467c01bd3bcb72bc9976aa3f81af6d65d0b079b3780f1c4"
     },
     {
-      "source": "policy/validate_live.py",
-      "destination": "components/policy/validate_live.py",
-      "sha256": "c9c11a22da9e311c8b5bc2c7e0527591cca208b3e8ac86e877d6fbdc177a231b"
-    },
-    {
-      "source": "policy/validate_media.py",
-      "destination": "components/policy/validate_media.py",
-      "sha256": "0c36d8a54533dd276a9c939ee27779ee051ed8fd6c5c1c1715a17a0a8af3b76d"
-    },
-    {
       "source": "policy/workloads.py",
       "destination": "components/policy/workloads.py",
-      "sha256": "08de6adf8c58f30793fb2e8bda72078e0cdc5f0b8013cc0f197e7c1f0c688962",
+      "sha256": "6723a09fb70adf09b9f3c3ab76d62ea6b7ce5ac40777db1146ee0551a18ee1d4",
       "original_import_sha256": "731a948a64789c6f9e3efc5aa498987c7d7c829929fd14b366a7ab679e659a8d"
     },
     {
@@ -636,16 +618,6 @@
       "sha256": "eace748a57da34f1de54dba597eb758c73018383b50d1725c1cfff57ddfffb6a"
     },
     {
-      "source": "patches-nvidia/build_followup.py",
-      "destination": "components/drivers/nvidia/patches/build_followup.py",
-      "sha256": "d911b14becc1520293ca5e5fff727e5d3ef507900fadc6328be0e1319f44951b"
-    },
-    {
-      "source": "patches-nvidia/build_series.py",
-      "destination": "components/drivers/nvidia/patches/build_series.py",
-      "sha256": "d713c22de638874d42b5a43f68bf2af3e08efa2dc6fe98e89cab8d14d8838441"
-    },
-    {
       "source": "patches-nvidia/restore_baseline.py",
       "destination": "components/drivers/nvidia/patches/restore_baseline.py",
       "sha256": "2b42e68835b5dc92b81dbf3da2e4ecd6450494f216a334e36e4c1f05a459fa3f"
@@ -665,188 +637,6 @@
       "source": "patches-nvidia/verify_series.py",
       "destination": "components/drivers/nvidia/patches/verify_series.py",
       "sha256": "25f00a50497a76f4f4b937366adae028ab4c97cb9710a451aed8a6d76baf6a2a"
-    },
-    {
-      "source": "patches/0001-rendering-topology-diagnostics.patch",
-      "destination": "history/compositors/niri/0001-rendering-topology-diagnostics.patch",
-      "sha256": "2e508d0f91459cbfd4fcf6757094323ef474437b01413dcf734501501dd144b9"
-    },
-    {
-      "source": "patches/0002-renderer-context-and-snapshot-safety.patch",
-      "destination": "history/compositors/niri/0002-renderer-context-and-snapshot-safety.patch",
-      "sha256": "2cb820f72c58a75bc5d33b55b656d1a336057084dfcbd564ae87dc81b04e5136"
-    },
-    {
-      "source": "patches/0003-experimental-coordinator-and-ci.patch",
-      "destination": "history/compositors/niri/0003-experimental-coordinator-and-ci.patch",
-      "sha256": "1cd4c6d07b94dd35af44d10314f4b49201929059dfdc7c706d354dd3b521a6c5"
-    },
-    {
-      "source": "patches/0004-renderer-resources-on-all-gpus.patch",
-      "destination": "history/compositors/niri/0004-renderer-resources-on-all-gpus.patch",
-      "sha256": "5fd2a0bfdd480a26440e120813aca6f673b6cf65f4b75668972d4000a7bcd4e5"
-    },
-    {
-      "source": "patches/0005-portable-compositor-captures.patch",
-      "destination": "history/compositors/niri/0005-portable-compositor-captures.patch",
-      "sha256": "6807da68eb25b9463a426de7d923f1493ddb1e41cf878ced3e6c34b23e6f8456"
-    },
-    {
-      "source": "patches/0006-output-local-composition.patch",
-      "destination": "history/compositors/niri/0006-output-local-composition.patch",
-      "sha256": "1f3e61881bd2714f880f3b95a9ba5441770caa087b11d05fdf884e6198ca2226"
-    },
-    {
-      "source": "patches/0007-output-local-image-copy-capture.patch",
-      "destination": "history/compositors/niri/0007-output-local-image-copy-capture.patch",
-      "sha256": "08ec1a90a3448f70090352ef83bbaa854099c0a755f77dda3d1fce08ad2910b7"
-    },
-    {
-      "source": "patches/0008-separate-logical-output-from-kms-route.patch",
-      "destination": "history/compositors/niri/0008-separate-logical-output-from-kms-route.patch",
-      "sha256": "e18a1f73973ecec53cd9545279819d62980d9a2702661c200fed10e60d993be6"
-    },
-    {
-      "source": "patches/0009-workload-policy-for-handoff-coordinator.patch",
-      "destination": "history/compositors/niri/0009-workload-policy-for-handoff-coordinator.patch",
-      "sha256": "6a260f076786e6ceaa946b4a21849c1033fa2fef42dde0fc32238571aac83dec"
-    },
-    {
-      "source": "patches/0010-manual-panel-switch-control-and-compositor.patch",
-      "destination": "history/compositors/niri/0010-manual-panel-switch-control-and-compositor.patch",
-      "sha256": "8e4f48011f57c9f350fe80b2850f5756dea07e5f5f1798ca76cd3b6e9a0ae1f0"
-    },
-    {
-      "source": "patches/0011-reject-missing-panel-frames-and-track-recovery-tickets.patch",
-      "destination": "history/compositors/niri/0011-reject-missing-panel-frames-and-track-recovery-tickets.patch",
-      "sha256": "370a23f1fd20b2c4d471e573c51b7fd3d62fad0e9f7d9cc4f94c3b55d83492ba"
-    },
-    {
-      "source": "patches/0012-probe-nvidia-connector-during-guarded-link-enable.patch",
-      "destination": "history/compositors/niri/0012-probe-nvidia-connector-during-guarded-link-enable.patch",
-      "sha256": "a8f063bac1894ae94a3fb9021e4d8fc27e040f9f4228d652cd428ddce7a80de1"
-    },
-    {
-      "source": "patches/0013-copy-intel-client-buffers-for-nvidia-manual-runtime.patch",
-      "destination": "history/compositors/niri/0013-copy-intel-client-buffers-for-nvidia-manual-runtime.patch",
-      "sha256": "a9b9e143f31d7f1bf04f53074c57c4bbcc36e13e5c3e927d43add3d49774564d"
-    },
-    {
-      "source": "patches/0014-share-local-client-textures-with-effects.patch",
-      "destination": "history/compositors/niri/0014-share-local-client-textures-with-effects.patch",
-      "sha256": "d80c1a01d847a7ed2dd16a5b2c853a84490c30a6f0916af6ce86ce6f6143f295"
-    },
-    {
-      "source": "patches/0015-promote-verified-route-to-native-gpu-defaults.patch",
-      "destination": "history/compositors/niri/0015-promote-verified-route-to-native-gpu-defaults.patch",
-      "sha256": "a9487aac85e8a7d97358820a35a23275d23f61a5bd817c26777c0d5655774998"
-    },
-    {
-      "source": "patches/0016-gpu-transfer-probe-and-frame-timing.patch",
-      "destination": "history/compositors/niri/0016-gpu-transfer-probe-and-frame-timing.patch",
-      "sha256": "9ac357f44246cdc78c496a6d08bb46f18b86cca5ba65cded01a2ceaca76ff5d7"
-    },
-    {
-      "source": "patches/0017-prepare-capture-client-textures.patch",
-      "destination": "history/compositors/niri/0017-prepare-capture-client-textures.patch",
-      "sha256": "a38a0e757a7fa7ba0df687b3c98a63a8cd620d9eb3de6e1621e25128266a2dfa"
-    },
-    {
-      "source": "patches/0018-preserve-output-gamma-across-handoff.patch",
-      "destination": "history/compositors/niri/0018-preserve-output-gamma-across-handoff.patch",
-      "sha256": "8c0a508496d6505007ca2a7754e22b98ac2ca9080b76da1da48a1f23d48396ec"
-    },
-    {
-      "source": "patches/0019-reduce-effect-import-overhead-and-measure-pacing.patch",
-      "destination": "history/compositors/niri/0019-reduce-effect-import-overhead-and-measure-pacing.patch",
-      "sha256": "d63b9655ecae51e890df9fe371699886cf2b3f791648cc35f636ee667353092e"
-    },
-    {
-      "source": "patches/0020-compose-manual-nvidia-cursor.patch",
-      "destination": "history/compositors/niri/0020-compose-manual-nvidia-cursor.patch",
-      "sha256": "d4ee632500fbacb0e7f1c89a1f13f8f76f8ac43e2a01d2cf7284aefb49c66633"
-    },
-    {
-      "source": "patches/0021-preserve-destination-vrr-clock.patch",
-      "destination": "history/compositors/niri/0021-preserve-destination-vrr-clock.patch",
-      "sha256": "52b2512c0d0c25d74422a2005a8a44a44c211838b1a5e6d9ef32bcf4d3225234"
-    },
-    {
-      "source": "patches/0022-measure-render-pipeline-stages.patch",
-      "destination": "history/compositors/niri/0022-measure-render-pipeline-stages.patch",
-      "sha256": "1bfe617c59ed50e5fa86015a787c03a588e207ec2f4a548005eab8a902380dfd"
-    },
-    {
-      "source": "patches/0023-adopt-active-panel-on-fresh-session.patch",
-      "destination": "history/compositors/niri/0023-adopt-active-panel-on-fresh-session.patch",
-      "sha256": "660cbaa6d0fbd592afc28abd747f1f28080b90cd4cefd0081f801d67657f5c6d"
-    },
-    {
-      "source": "patches/0024-adopt-native-defaults-after-deferred-connect.patch",
-      "destination": "history/compositors/niri/0024-adopt-native-defaults-after-deferred-connect.patch",
-      "sha256": "e1f8150e997faabfae672ccd215cd6e5989c51a046942fa529d8bf1a005402cd"
-    },
-    {
-      "source": "patches/README.md",
-      "destination": "history/compositors/niri/README.md",
-      "sha256": "2b2f40e18fd1679930b71fde5fc3470fbf0904cc3bbc6976f4288edf62241809",
-      "original_import_sha256": "aabe14d0dd9ed3a44eb8dbab867fb3f4e76b64863d44aca38959ca9f918c2d03"
-    },
-    {
-      "source": "patches/base-commit.txt",
-      "destination": "history/compositors/niri/base-commit.txt",
-      "sha256": "75a090aedc900b098f386959f9226c0ab905728f03b1f2f7ac8af85691acc110"
-    },
-    {
-      "source": "patches/build_followup.py",
-      "destination": "history/compositors/niri/build_followup.py",
-      "sha256": "b83a97f900d11685d0b94d3f26f636d7ccc1ab3c194f1850f8e2809cddca3e33"
-    },
-    {
-      "source": "patches/complete-local-series.patch",
-      "destination": "history/compositors/niri/complete-local-series.patch",
-      "sha256": "116ed5b9d0075b2ff62f8b3b653ebcc6893ee003e3dd4af63195615241ca234f"
-    },
-    {
-      "source": "patches/verify_series.py",
-      "destination": "history/compositors/niri/verify_series.py",
-      "sha256": "a8b871efc14ffa78d5436d10860bff5e4cdfe8af07ad1cead07c687e50dca7e1"
-    },
-    {
-      "source": "patches-smithay/0001-manual-nvidia-import-compatibility.patch",
-      "destination": "history/compositors/smithay/0001-manual-nvidia-import-compatibility.patch",
-      "sha256": "2a0a0a340dbca0a3f96511fe9c246b891b4947ace98a5e63aab7beadb4c61974"
-    },
-    {
-      "source": "patches-smithay/0002-share-current-client-copies-with-gles-effects.patch",
-      "destination": "history/compositors/smithay/0002-share-current-client-copies-with-gles-effects.patch",
-      "sha256": "3461cf575e3425d7e8e34a3ec5e987406645a7d149f3e9f9c76b6c5437ab7d66"
-    },
-    {
-      "source": "patches-smithay/0003-aligned-gpu-shadow-transfers-and-counters.patch",
-      "destination": "history/compositors/smithay/0003-aligned-gpu-shadow-transfers-and-counters.patch",
-      "sha256": "77c6b76a2203167250a563e5bf426e622b54b3385314dfa96888cf6cc5db55c4"
-    },
-    {
-      "source": "patches-smithay/0004-cache-driver-identity-for-dmabuf-imports.patch",
-      "destination": "history/compositors/smithay/0004-cache-driver-identity-for-dmabuf-imports.patch",
-      "sha256": "af07455ee481f14458aee2102662b07e5425729bc5505de2bb2464d4fc7add23"
-    },
-    {
-      "source": "patches-smithay/0005-refresh-shadow-textures-on-copy.patch",
-      "destination": "history/compositors/smithay/0005-refresh-shadow-textures-on-copy.patch",
-      "sha256": "54d6e835b5ffc5f943e6877bf694bcbff50d6fb40571e07914c9c75ece068d1a"
-    },
-    {
-      "source": "patches-smithay/README.md",
-      "destination": "history/compositors/smithay/README.md",
-      "sha256": "2afe28ed122ce2b15901a3093708f9c427ea19107764f21e62789fa5614badce",
-      "original_import_sha256": "0bdf495224688f0868b3ff28da68de543577798f59e2c0860f2969557e038833"
-    },
-    {
-      "source": "patches-smithay/source-manifest.json",
-      "destination": "history/compositors/smithay/source-manifest.json",
-      "sha256": "f0386c335f7a2b17c182d17d923a84dda8060da9d47d5ccb9eb95de1ff253eaf"
     },
     {
       "source": "shutdown-debug/collect.py",
@@ -884,7 +674,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "55f40ae423e87226ea36baf65b5d75d62fb7a9f890ce49dddc597b553b3aae2c",
+      "sha256": "7248b0bca326eae761a5f58e36ac0818713b3dfa25b2dc8f1a578d9b985617c3",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -956,21 +746,6 @@
       "source": "tools/noctalia-panel/restart-after-exit.py",
       "destination": "components/shells/noctalia/restart-after-exit.py",
       "sha256": "712e949f97b9b862412830f832b84d8b8ff558cdc446e6268cea16dd75345b4b"
-    },
-    {
-      "source": "switch-helper-update/shell-migration.py",
-      "destination": "history/integration/switch-helper-update/shell-migration.py",
-      "sha256": "c59a41ffc18b98b6a41e519ac6747108b985c02a3dc74d8ba56e55efd7203e00"
-    },
-    {
-      "source": "switch-helper-update/switch-test",
-      "destination": "history/integration/switch-helper-update/switch-test",
-      "sha256": "6125199bf068f567921523e39ec4d2e4fcddb48ac2ead3458bcd755990fc5a55"
-    },
-    {
-      "source": "switch-helper-update/update.py",
-      "destination": "history/integration/switch-helper-update/update.py",
-      "sha256": "854c735aceb31b5fa66cee0018634faaad29c7538c4bc04101780f4655e6b34d"
     },
     {
       "source": "tools/native-client-probe/README.md",

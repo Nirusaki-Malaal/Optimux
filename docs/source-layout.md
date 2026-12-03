@@ -14,7 +14,6 @@
 | `tools/boot` | Active session template and switch helper |
 | `tools/performance` | Timing, overview and render-client probes |
 | `tools/diagnostics/shutdown` | Shutdown evidence collection |
-| `history` | Original compositor patch series and integration follow-ups |
 | `tests/upstream` | Focused upstream allocation reproducer |
 | `docs` | Installation, architecture, component contracts and benchmark results |
 
