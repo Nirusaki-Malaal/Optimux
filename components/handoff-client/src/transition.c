@@ -127,3 +127,22 @@ int optimux_transition_confirm(struct optimux_transition *flow, int visible)
     }
     return ret;
 }
+
+int optimux_transition_adopted_only(struct optimux_transition *flow)
+{
+    if (!flow || !flow->client || !flow->ticket_valid || !flow->adopted || flow->phase != OPTIMUX_TRANSITION_CONFIRM)
+        return -EAGAIN;
+    __u64 features = 0;
+    int ret = optimux_handoff_capabilities(flow->client, &features);
+    if (ret) return ret;
+    if (!(features & DMUX_MANUAL_CAP_SOFTWARE_ADOPTION)) return -EOPNOTSUPP;
+    struct dmux_manual_observation ticket = flow->ticket;
+    ticket.flags = DMUX_MANUAL_ADOPTED;
+    ret = optimux_handoff_ack(flow->client, &ticket);
+    if (!ret) {
+        flow->ticket_valid = 0;
+        flow->adopted = 0;
+        flow->phase = OPTIMUX_TRANSITION_WAITING;
+    }
+    return ret;
+}

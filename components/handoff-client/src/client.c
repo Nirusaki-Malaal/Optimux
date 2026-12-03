@@ -118,3 +118,16 @@ int optimux_handoff_unbind(struct optimux_handoff_client *client)
         .drm_fd = {client->drm_fd[0], client->drm_fd[1]}};
     return call(client, DMUX_MANUAL_UNBIND, &request);
 }
+
+int optimux_handoff_capabilities(struct optimux_handoff_client *client, __u64 *features)
+{
+    if (!features) return -EINVAL;
+    struct dmux_manual_capabilities caps = {.abi = DMUX_MANUAL_ABI};
+    int ret = call(client, DMUX_MANUAL_CAPABILITIES, &caps);
+    if (ret == -ENOTTY) { *features = 0; return 0; }
+    if (ret) return ret;
+    if (caps.abi != DMUX_MANUAL_ABI || caps.reserved || caps.padding[0] || caps.padding[1])
+        return -EPROTO;
+    *features = caps.features;
+    return 0;
+}

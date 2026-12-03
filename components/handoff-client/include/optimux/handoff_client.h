@@ -28,6 +28,7 @@ int optimux_handoff_observe(struct optimux_handoff_client *, struct dmux_manual_
 int optimux_handoff_ack(struct optimux_handoff_client *, const struct dmux_manual_observation *);
 int optimux_handoff_reauthorize(struct optimux_handoff_client *, __u32 target,
                                 const struct dmux_manual_scanout scanout[2]);
+int optimux_handoff_capabilities(struct optimux_handoff_client *, __u64 *features);
 int optimux_handoff_unbind(struct optimux_handoff_client *);
 
 #ifdef __cplusplus

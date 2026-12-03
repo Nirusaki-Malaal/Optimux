@@ -85,9 +85,11 @@ static void manual_observation_ticket(struct kunit *test)
 	KUNIT_EXPECT_EQ(test, observe_native(&observation, false), 0);
 	KUNIT_EXPECT_EQ(test, observation.transaction, 7ULL);
 	KUNIT_EXPECT_EQ(test, observation.drm_fd[1], fds[1]);
-	observation.flags = DMUX_MANUAL_ADOPTED;
+	observation.flags = 0;
 	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), -EINVAL);
-	observation.flags |= DMUX_MANUAL_VISIBLE;
+	observation.flags = DMUX_MANUAL_VISIBLE;
+	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), -EINVAL);
+	observation.flags = DMUX_MANUAL_ADOPTED;
 	observation.operation++;
 	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), -ESTALE);
 	KUNIT_EXPECT_FALSE(test, completion_done(&binding.observed));
@@ -97,7 +99,14 @@ static void manual_observation_ticket(struct kunit *test)
 	observation.drm_fd[1] = fds[1];
 	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), 0);
 	KUNIT_EXPECT_TRUE(test, completion_done(&binding.observed));
+	KUNIT_EXPECT_FALSE(test, binding.operator_visible);
 	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), -ENODATA);
+	binding.acknowledged = false;
+	binding.pending.operation++;
+	observation.operation++;
+	observation.flags = DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE;
+	KUNIT_EXPECT_EQ(test, observe_native(&observation, true), 0);
+	KUNIT_EXPECT_TRUE(test, binding.operator_visible);
 	/* A rejection settles only this exact observation, never acknowledges a
 	 * visible frame, and cannot be replayed against a rollback operation.
 	 */
@@ -123,10 +132,26 @@ failed:
 	KUNIT_FAIL(test, "failed to allocate test files");
 }
 
+static void manual_software_capability(struct kunit *test)
+{
+    struct dmux_manual_capabilities caps = { .abi = DMUX_MANUAL_ABI };
+    KUNIT_EXPECT_EQ(test, sizeof(caps), (size_t)32);
+    KUNIT_EXPECT_EQ(test, native_capabilities(&caps), 0);
+    KUNIT_EXPECT_EQ(test, caps.features, DMUX_MANUAL_CAP_SOFTWARE_ADOPTION);
+    KUNIT_EXPECT_EQ(test, native_capabilities(&caps), -EINVAL);
+    caps.features = 0;
+    caps.padding[0] = 1;
+    KUNIT_EXPECT_EQ(test, native_capabilities(&caps), -EINVAL);
+    caps.padding[0] = 0;
+    caps.abi++;
+    KUNIT_EXPECT_EQ(test, native_capabilities(&caps), -EINVAL);
+}
+
 static struct kunit_case manual_cases[] = {
 	KUNIT_CASE(manual_reject_bind),
 	KUNIT_CASE(manual_reject_non_drm),
 	KUNIT_CASE(manual_observation_ticket),
+	KUNIT_CASE(manual_software_capability),
 	{}
 };
 static struct kunit_suite manual_suite = {

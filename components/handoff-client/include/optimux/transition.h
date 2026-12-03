@@ -34,6 +34,9 @@ int optimux_transition_begin(struct optimux_transition *, struct optimux_handoff
 int optimux_transition_poll(struct optimux_transition *);
 int optimux_transition_adopted(struct optimux_transition *, const struct dmux_manual_observation *);
 /* Visibility is supplied explicitly by the caller, never inferred by this API. */
+/* Releases a software-adopted ticket without asserting physical visibility.
+ * Requires a capability handshake; legacy kernels remain manual-only. */
+int optimux_transition_adopted_only(struct optimux_transition *);
 int optimux_transition_confirm(struct optimux_transition *, int visible);
 
 #ifdef __cplusplus

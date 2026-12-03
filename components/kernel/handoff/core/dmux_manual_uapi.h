@@ -44,6 +44,14 @@ struct dmux_manual_status {
 	__u64 padding[4];
 };
 
+#define DMUX_MANUAL_CAP_SOFTWARE_ADOPTION (1ULL << 0)
+struct dmux_manual_capabilities {
+    __u32 abi;
+    __u32 reserved;
+    __u64 features;
+    __u64 padding[2];
+};
+
 #define DMUX_MANUAL_ADOPTED (1U << 0)
 #define DMUX_MANUAL_VISIBLE (1U << 1)
 /* Explicit failure observation; never combine with ADOPTED or VISIBLE. */
@@ -66,6 +74,8 @@ struct dmux_manual_bind {
 /* OBSERVE reports a pending PRESENT or restored-source ABORT. ACK must
  * repeat the exact ticket, stage and route. VISIBLE is an explicit manual
  * observation of the physical panel, never inferred from a successful ioctl.
+ * ADOPTED alone acknowledges software adoption, without a physical visibility
+ * claim, on kernels advertising DMUX_MANUAL_CAP_SOFTWARE_ADOPTION.
  * ADOPTED means the compositor retains the selected FB and has adopted the
  * corresponding KMS binding. Freeze ordinary KMS commits until STATUS settles
  * the transaction. Neither flag grants DRM master authority.
@@ -91,6 +101,7 @@ struct dmux_manual_unbind {
 #define DMUX_MANUAL_OBSERVE _IOWR('H', 0x43, struct dmux_manual_observation)
 #define DMUX_MANUAL_ACK _IOW('H', 0x44, struct dmux_manual_observation)
 #define DMUX_MANUAL_UNBIND _IOW('H', 0x45, struct dmux_manual_unbind)
+#define DMUX_MANUAL_CAPABILITIES _IOWR('H', 0x47, struct dmux_manual_capabilities)
 #define DMUX_MANUAL_REAUTHORIZE _IOW('H', 0x46, struct dmux_manual_request)
 
 #define DMUX_MANUAL_SUBMIT _IOW('H', 0x40, struct dmux_manual_request)

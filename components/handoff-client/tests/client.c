@@ -19,6 +19,12 @@ int __wrap_ioctl(int fd, unsigned long command, ...)
     va_start(args, command);
     void *data = va_arg(args, void *);
     va_end(args);
+    if (command == DMUX_MANUAL_CAPABILITIES) {
+        struct dmux_manual_capabilities *caps = data;
+        assert(caps->abi == DMUX_MANUAL_ABI && !caps->features);
+        caps->features = DMUX_MANUAL_CAP_SOFTWARE_ADOPTION;
+        return 0;
+    }
     const struct dmux_manual_unbind *base = data;
     assert(base->abi == DMUX_MANUAL_ABI);
     assert(base->drm_fd[0] == master[0] && base->drm_fd[1] == master[1]);
@@ -57,7 +63,7 @@ int __wrap_ioctl(int fd, unsigned long command, ...)
         const struct dmux_manual_observation *request = data;
         assert(request->transaction == 12 && request->operation == 8);
         assert(request->stage == 8 && request->generation == generation);
-        if (request->flags != (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE) && request->flags != DMUX_MANUAL_NOT_VISIBLE) {
+        if (request->flags != DMUX_MANUAL_ADOPTED && request->flags != (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE) && request->flags != DMUX_MANUAL_NOT_VISIBLE) {
             errno = EINVAL;
             return -1;
         }
@@ -89,7 +95,7 @@ int main(void)
     assert(optimux_handoff_observe(&client, &observation) == 0);
     assert(observation.flags == 0);
     observation.flags = DMUX_MANUAL_ADOPTED;
-    assert(optimux_handoff_ack(&client, &observation) == -EINVAL);
+    assert(optimux_handoff_ack(&client, &observation) == 0);
     observation.flags = DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE;
     assert(optimux_handoff_ack(&client, &observation) == 0);
     observation.generation++;
@@ -101,6 +107,10 @@ int main(void)
     fail_with = EBUSY;
     assert(optimux_handoff_unbind(&client) == -EBUSY);
     assert(client.fd >= 0);
+    fail_with = 0;
+    __u64 features = 0;
+    assert(optimux_handoff_capabilities(&client,&features) == 0);
+    assert(features & DMUX_MANUAL_CAP_SOFTWARE_ADOPTION);
     optimux_handoff_close(&client);
     optimux_handoff_close(&client);
     assert(fcntl(master[0], F_GETFD) >= 0 && fcntl(master[1], F_GETFD) >= 0);

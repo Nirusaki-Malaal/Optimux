@@ -17,7 +17,7 @@
 #include <drm/drm_framebuffer.h>
 #include <drm/drm_modes.h>
 #include "dmux_phn16_provider.h"
-#include "../registry/drm_display_handoff.h"
+#include "drm_display_handoff.h"
 #include "dmux_manual.h"
 #include "dmux_manual_uapi.h"
 
@@ -31,7 +31,7 @@ struct manual_binding {
 	struct mutex lock;
 	struct completion observed;
 	struct dmux_manual_observation pending;
-	bool waiting, acknowledged, rejected;
+	bool waiting, acknowledged, rejected, operator_visible;
 };
 static struct manual_binding *manual_binding;
 static struct dmux_phn16_provider *manual_provider;
@@ -170,6 +170,7 @@ static int binding_stage(void *data, enum dmux_stage stage, enum dmux_route targ
 	};
 	binding->acknowledged = false;
 	binding->rejected = false;
+	binding->operator_visible = false;
 	binding->waiting = true;
 	mutex_unlock(&binding->lock);
 	/* This callback only observes userspace; it launches no hardware work.
@@ -304,7 +305,8 @@ static int observe_native(struct dmux_manual_observation *observation, bool ack)
 	if (observation->abi != DMUX_MANUAL_ABI ||
 	    memchr_inv(observation->reserved, 0, sizeof(observation->reserved)) ||
 	    (!ack && observation->flags) ||
-	    (ack && observation->flags != (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE) &&
+	    (ack && observation->flags != DMUX_MANUAL_ADOPTED &&
+	     observation->flags != (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE) &&
 	     observation->flags != DMUX_MANUAL_NOT_VISIBLE))
 		return -EINVAL;
 	mutex_lock(&manual_lock);
@@ -328,6 +330,7 @@ static int observe_native(struct dmux_manual_observation *observation, bool ack)
 		} else {
 			binding->rejected = observation->flags == DMUX_MANUAL_NOT_VISIBLE;
 			binding->acknowledged = !binding->rejected;
+			binding->operator_visible = observation->flags == (DMUX_MANUAL_ADOPTED | DMUX_MANUAL_VISIBLE);
 			complete(&binding->observed);
 		}
 	} else {
@@ -360,6 +363,15 @@ static int unbind_native(const struct dmux_manual_unbind *request)
 		ret = dmux_manual_unregister(provider);
 	mutex_unlock(&binding_lock);
 	return ret;
+}
+
+static int native_capabilities(struct dmux_manual_capabilities *caps)
+{
+    if (caps->abi != DMUX_MANUAL_ABI || caps->reserved || caps->features ||
+        memchr_inv(caps->padding, 0, sizeof(caps->padding)))
+        return -EINVAL;
+    caps->features = DMUX_MANUAL_CAP_SOFTWARE_ADOPTION;
+    return 0;
 }
 
 static int reauthorize_native(const struct dmux_manual_request *request)
@@ -454,6 +466,15 @@ static long manual_ioctl(struct file *file, unsigned int command, unsigned long 
 	struct dmux_tx *retired = NULL;
 	int ret;
 
+    if (command == DMUX_MANUAL_CAPABILITIES) {
+        struct dmux_manual_capabilities caps;
+        if (copy_from_user(&caps, user, sizeof(caps)))
+            return -EFAULT;
+        ret = native_capabilities(&caps);
+        if (ret)
+            return ret;
+        return copy_to_user(user, &caps, sizeof(caps)) ? -EFAULT : 0;
+    }
 	if (command == DMUX_MANUAL_REAUTHORIZE) {
 		if (copy_from_user(&request, user, sizeof(request)))
 			return -EFAULT;

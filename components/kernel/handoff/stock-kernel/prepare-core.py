@@ -27,7 +27,7 @@ def prepare(output):
         text = text.replace('IS_ENABLED(CONFIG_DRM_DMUX_AUTH_EPOCH)', '1')
         text = text.replace('#ifdef CONFIG_DRM_DMUX_AUTH_EPOCH', '#if 1')
         text = text.replace('#include <drm/drm_display_handoff.h>', '#include "stock-compat.h"')
-        text = text.replace('#include "../registry/drm_display_handoff.h"', '#include "stock-compat.h"')
+        text = text.replace('#include "drm_display_handoff.h"', '#include "stock-compat.h"')
         if source.name == 'dmux_drm.c':
             text = replace(text, 'struct file *file[2];',
                            'struct file *file[2];\n\tstruct optimus_handoff_endpoint *registered[2];')

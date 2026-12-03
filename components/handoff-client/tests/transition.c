@@ -11,6 +11,7 @@ static struct dmux_manual_status kernel;
 static struct dmux_manual_observation pending;
 static int pending_valid, submits, acknowledgements, submit_error, query_error, ack_error;
 static __u32 ack_flags;
+static int legacy_caps;
 
 int __wrap_ioctl(int fd, unsigned long command, ...)
 {
@@ -19,6 +20,12 @@ int __wrap_ioctl(int fd, unsigned long command, ...)
     va_start(args, command);
     void *request = va_arg(args, void *);
     va_end(args);
+    if (command == DMUX_MANUAL_CAPABILITIES) {
+        if (legacy_caps) { errno = ENOTTY; return -1; }
+        struct dmux_manual_capabilities *caps = request;
+        caps->features = DMUX_MANUAL_CAP_SOFTWARE_ADOPTION;
+        return 0;
+    }
     if (command == DMUX_MANUAL_SUBMIT) {
         submits++;
         if (submit_error) { errno = submit_error; return -1; }
@@ -84,6 +91,10 @@ int main(void)
     assert(optimux_transition_adopted(&flow,&flow.ticket) == 0);
     assert(optimux_transition_poll(&flow) == 0 && flow.phase == OPTIMUX_TRANSITION_CONFIRM);
     assert(acknowledgements == 0); /* Polling never manufactures visibility. */
+    legacy_caps = 1;
+    assert(optimux_transition_adopted_only(&flow) == -EOPNOTSUPP);
+    assert(acknowledgements == 0 && flow.ticket_valid);
+    legacy_caps = 0;
     ack_error = ESTALE;
     assert(optimux_transition_confirm(&flow,1) == -ESTALE && flow.ticket_valid);
     ack_error = 0;
@@ -102,7 +113,9 @@ int main(void)
     ticket(2,9,9); /* Rejected target produces a distinct restored-source ticket. */
     assert(optimux_transition_poll(&flow) == 0 && flow.phase == OPTIMUX_TRANSITION_ADOPT);
     assert(optimux_transition_adopted(&flow,&flow.ticket) == 0);
-    assert(optimux_transition_confirm(&flow,1) == 0);
+    assert(optimux_transition_adopted_only(&flow) == 0);
+    assert(ack_flags == DMUX_MANUAL_ADOPTED);
+    assert(!(ack_flags & DMUX_MANUAL_VISIBLE));
     kernel.done=1; kernel.error=-ENOMSG; kernel.pins_held=0;
     assert(optimux_transition_poll(&flow) == 0 && flow.status.route == 2 && flow.status.error == -ENOMSG);
     kernel=(struct dmux_manual_status){0};
