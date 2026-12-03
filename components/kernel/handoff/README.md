@@ -7,15 +7,12 @@ under [stock-kernel](stock-kernel/README.md).
 | Directory | Contents |
 | --- | --- |
 | `core` | Transaction engine, DRM ownership, platform provider and manual UAPI |
-| `registry` | Baseline endpoint registration contract |
-| `i915` | Intel resource reservations and lifecycle gates |
-| `stock-kernel` | External-module adaptation, image audit and boot tests |
-| `patches` | Earlier DRM/i915 integration series |
+| `stock-kernel` | External registry, module preparation, image audit and VM tests |
 | `tests` | Source-boundary and ABI regression helpers |
 
-The baseline sources retain the earlier DRM-core integration. The stock SDK
-adapts them to driver-owned state and a separately named registry without
-changing DRM-core structures.
+The Intel module overlay lives in `components/drivers/i915`. The old full-kernel
+patch series and custom-kernel build workflow have been removed. Installation
+uses modules for the matching stock kernel; it does not rebuild the kernel image.
 
 ## Transaction rules
 

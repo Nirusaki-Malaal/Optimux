@@ -30,12 +30,6 @@ def compositor_identity(allow_running_build=False):
     if installed != manifest['niri_sha256']:
         raise SystemExit('Installed compositor and manifest do not match')
     running_manifest = manifest if actual == installed else {}
-    if actual != installed:
-        for backup in (ROOT/'boot-test/manual-stack/revisions').glob('*/old-manifest-*.json'):
-            record = json.loads(backup.read_text())
-            if record.get('niri_sha256') == actual:
-                running_manifest = record
-                break
     return {'pid': pid, 'uid': uid, 'sha256': actual,
             'installed_sha256': installed,
             'running_matches_installed': actual == installed,

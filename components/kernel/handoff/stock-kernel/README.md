@@ -15,7 +15,7 @@ NVIDIA modules.
 | --- | --- |
 | `prepare-core.py` | Adapt the paired coordinator to the stock SDK |
 | `prepare-nvidia.py` | Adapt a patched NVIDIA tree |
-| `prepare-i915.py` | Adapt i915 without DRM-core structure changes |
+| [`drivers/i915/prepare.py`](../../../drivers/i915/prepare.py) | Apply the checked stock-kernel i915 overlay |
 | `run-vm.py` | Virtual DRM registry/authority tests |
 | `run-pair-vm.py` | Real coordinator with a virtual DRM pair |
 | `stage-local.py` | Stage matching modules and runtime |

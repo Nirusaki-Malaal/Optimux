@@ -1,0 +1,87 @@
+{
+  "schema": 1,
+  "kernel_version": "7.3.6",
+  "upstream": "https://github.com/gregkh/linux/tree/v7.3.6",
+  "files": {
+    "Makefile": {
+      "before_sha256": "53c1c7d94867a6eba430fb22d5d2584580092c274fe52f489aa2253014838f73",
+      "sha256": "d29da52fd14812069b650051a242edbb174870f629ad4093c21ea0dbe3d7f58f",
+      "source": "overrides"
+    },
+    "authority.h": {
+      "before_sha256": null,
+      "sha256": "c26945c5b5cffbd5eaf12eb1a336cbb6f85c951e2cc433d6d469d74912a2dbc7",
+      "source": "sdk"
+    },
+    "display/intel_atomic.c": {
+      "before_sha256": "a4e76c70ef943f61f8b0e973976f2d031dbd90db4d1591b480ff88394235c7b8",
+      "sha256": "b1afebe3d80025d67884274b96a68209ef0c2d45881ff2df139d613c6b6f0b81",
+      "source": "overrides"
+    },
+    "display/intel_ddi.c": {
+      "before_sha256": "0172de279713adfeb76daec12bba7a1eb600d21fa4ad2ef8df0e5d41a268580e",
+      "sha256": "f4158d43db257f3e5d74ea7a1b50fdd5208d9516850eb4c5ab381e26817bba27",
+      "source": "overrides"
+    },
+    "display/intel_display.c": {
+      "before_sha256": "78136919638788f4ac9eb97c94ecacb19ac4297eae14e1642343f3a5c3127039",
+      "sha256": "644a346c0ab8a3079f6c0965ff50c5467d25508ea46215629d64ffb2062cc6c6",
+      "source": "overrides"
+    },
+    "display/intel_display.h": {
+      "before_sha256": "7195f60ecb52ab748734095857422848d8da50dca45015261dd1648902bf06b1",
+      "sha256": "a34c4791da3df6ec5eb15eb03340c28230974f61d977e088fc9ebe9a8fe36884",
+      "source": "overrides"
+    },
+    "display/intel_display_types.h": {
+      "before_sha256": "7e51dacb070c298143e164ef8a29ba5809ce289fe520c7870447020c651a65f7",
+      "sha256": "5459ff433f430f528ffbfb05f5d5cdc5f1b871ac494c88f5ce9f6692b22aeffe",
+      "source": "overrides"
+    },
+    "display/intel_dp_aux.c": {
+      "before_sha256": "3d5d4e23b1debcf89bef8a2136f602303164a76fa8267a23f8471059ca2c0658",
+      "sha256": "1de0c7a8daaf8d56ea809d6074b0a9624fb73786c872a7e6567b0a4f3971b7bd",
+      "source": "overrides"
+    },
+    "display/intel_psr.c": {
+      "before_sha256": "77e239950f4bec16cc0ff5a705533a33593db3213baf2d7b7bba55426547468a",
+      "sha256": "5af2b22ec82140402d59bcbf6b84346757de4d9b833dd3b94f8fe2b9feccb44e",
+      "source": "overrides"
+    },
+    "display/intel_psr.h": {
+      "before_sha256": "67bdba3595816d122e75bde8ca28c5e7f4d18a52a68abffd28e016e1abd09a84",
+      "sha256": "023969b93809d6519851db7f3fa4a6d1647505f51ef0797327e35f4b39a340c1",
+      "source": "overrides"
+    },
+    "i915_driver.c": {
+      "before_sha256": "ade562191b40f2329eab125ddaaba2dd0c0825965be2a095da154c62daac1ffd",
+      "sha256": "f220bb4900637be1e35b8896cf1ae1685ffd8cb8511bcae1ccaea6cae6133891",
+      "source": "overrides"
+    },
+    "i915_drv.h": {
+      "before_sha256": "9474f2666449dc78bb97c4b22a7e14279c3182b49c90d4a73df5a9b4c6b71620",
+      "sha256": "ff697f1f5816a9662dc1104060fd35c9bfa0718940bcde98e52ddd7091d9ecef",
+      "source": "overrides"
+    },
+    "i915_handoff.c": {
+      "before_sha256": null,
+      "sha256": "0a2286996b004dc1ac8c2ef50eb41619857ba649ba7b4c0df609a7697b708533",
+      "source": "overrides"
+    },
+    "i915_handoff.h": {
+      "before_sha256": null,
+      "sha256": "d7cf1c7c673ea983e31b52e8d2251efff0035b34f1494e6a84a11cfe4bcbbddf",
+      "source": "overrides"
+    },
+    "optimux-stock-compat.h": {
+      "before_sha256": null,
+      "sha256": "fa77752bbbab8ded25a993e005fef97399751252d4e091c73beafe9672312e5f",
+      "source": "sdk"
+    },
+    "registry.h": {
+      "before_sha256": null,
+      "sha256": "277561e8f32501c497f87af9d0c82c2fcd9b925c9bbc1533546cce6118b61fe0",
+      "source": "sdk"
+    }
+  }
+}

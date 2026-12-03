@@ -142,66 +142,6 @@
       "sha256": "984e0ebb9167369ac442d789f992b84c052bb6b613f3f42e329de46e0300a274"
     },
     {
-      "path": "components/kernel/handoff/patches/0001-drm-master-epoch.patch",
-      "sha256": "3d4494b6cea8f18d98e2a50998af3197e47807afa58fa41853a0fef96b06e32b"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0002-i915-endpoint-reservations.patch",
-      "sha256": "57090c1fefe106709180fc572a3c66726dc7f45a062afcd7c514a95985b5224d"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0003-drm-endpoint-registry.patch",
-      "sha256": "cb303fbd5754700cdef1d8ca9b90f884b5eb5d85f4ceb1be5190a28bbe246e75"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0004-i915-endpoint-publication.patch",
-      "sha256": "bd9b6c1229bf26254e0c6296b38ccce682da0bed23d4ce2b944635467c29ef37"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0005-i915-guarded-atomic-publication.patch",
-      "sha256": "a35fff10e85c2cba8a39253fa998295abbf713f923837c2d42c89fc5af2bbc7c"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0006-drm-i915-endpoint-guarded-commit.patch",
-      "sha256": "b9c8e62fb7fc14310c435917457bb5fcb1d85377f71bea2ce2fc0ca3036abaad"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0007-drm-endpoint-switch-submission.patch",
-      "sha256": "f015c3ea61e99ca682d308d993e007478526057a97580321f1f2629e535f48c5"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0008-drm-endpoint-route-readback.patch",
-      "sha256": "eaedf6bac49041d5bebfe91cf6a2182d94470503a5a026dabbe8934817cc3ecd"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0009-drm-dp-reserve-local-aux.patch",
-      "sha256": "93c18162c0a83e70f20d3a20289348a66e6c1fe1e82b5736cd098b9e01b666f8"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0010-i915-report-edp-psr-exit.patch",
-      "sha256": "c0f229aacb78cbc8d855d64ac3aaf154a39e3350dcb29e36af6f3b9acdd4aaaa"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0011-drm-dp-try-release-panel-aux.patch",
-      "sha256": "ef45f2d994fefe3822f3a3500f8c9142861418a9038e20aa6d1bd362476926ec"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0012-drm-endpoint-panel-identity.patch",
-      "sha256": "d00a54f83f654c0d30630703c6b8b3b0050f2912c342916d4a6f2cd0f92aea96"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0013-drm-endpoint-mux-phases.patch",
-      "sha256": "fa84f08b6186deed1ed89ec90eaf6f2a135e195b9b0142017cbc7ce00877c14e"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0014-drm-resolve-handoff-master-files.patch",
-      "sha256": "ce48cd14a89d11fb5e3832f3b27680e85be71756a62c330b7aee4ef12fd60dcf"
-    },
-    {
-      "path": "components/kernel/handoff/patches/0015-drm-validate-manual-handoff-modes.patch",
-      "sha256": "d9fb375b49713c85a5726afce1bbdf98c16af6c2f8d336e3967ecbdcc244d24b"
-    },
-    {
       "path": "history/compositors/niri/0001-rendering-topology-diagnostics.patch",
       "sha256": "2e508d0f91459cbfd4fcf6757094323ef474437b01413dcf734501501dd144b9"
     },

@@ -16,7 +16,7 @@
     {
       "source": "policy/adapters/niri.py",
       "destination": "components/policy/adapters/niri.py",
-      "sha256": "a3bd32962ddb3544f5f3be566eab9a778a28ac9b2235ea5313bb6c72bd79dbc2",
+      "sha256": "a38a6b17196c7332567f87d2ca8b160455056f99e10e9af873039d817978f508",
       "original_import_sha256": "8829dcc41245e2a973b8dc2482d64e1f7c315be36d8ce72bc2ac5cd5de994b74"
     },
     {
@@ -58,7 +58,8 @@
     {
       "source": "policy/engine.py",
       "destination": "components/policy/engine.py",
-      "sha256": "d58fb792844b03a5fcb113505be1745a44ed5e81e57036e0692c33ade8945cf2"
+      "sha256": "1e7b5ed3b9b27e68e61c8d6d544b2111d35db0fc3857e6aa752821fe0a155313",
+      "original_import_sha256": "d58fb792844b03a5fcb113505be1745a44ed5e81e57036e0692c33ade8945cf2"
     },
     {
       "source": "policy/event_proxy.py",
@@ -131,7 +132,8 @@
     {
       "source": "policy/test_policy.py",
       "destination": "components/policy/test_policy.py",
-      "sha256": "658ec961787efbd0adc492a24823a20920a82fd49ddeab7805e5b286c735c71e"
+      "sha256": "997ab644444e2e023646dc96fef7aad888a8868f652952406830c0e06eb84f13",
+      "original_import_sha256": "658ec961787efbd0adc492a24823a20920a82fd49ddeab7805e5b286c735c71e"
     },
     {
       "source": "policy/test_stress.py",
@@ -167,7 +169,8 @@
     {
       "source": "policy/workloads.py",
       "destination": "components/policy/workloads.py",
-      "sha256": "731a948a64789c6f9e3efc5aa498987c7d7c829929fd14b366a7ab679e659a8d"
+      "sha256": "08de6adf8c58f30793fb2e8bda72078e0cdc5f0b8013cc0f197e7c1f0c688962",
+      "original_import_sha256": "731a948a64789c6f9e3efc5aa498987c7d7c829929fd14b366a7ab679e659a8d"
     },
     {
       "source": "policy/x11.py",
@@ -220,19 +223,19 @@
     {
       "source": "gpu-switch-ui/src/backend.rs",
       "destination": "components/control-ui/src/backend.rs",
-      "sha256": "104da6dfd6b8e88177f3d0fb7d315c97d86caf669f05ba884d81dd8db5a10b46",
+      "sha256": "88e6c404700e91fba17b88ea5cc56cdb814282c0e1df5f040ac34edfccc9be25",
       "original_import_sha256": "a879e8e3dbe098bb16601367d00082673f30d08b20264cefeb28c3be3166de8d"
     },
     {
       "source": "gpu-switch-ui/src/main.rs",
       "destination": "components/control-ui/src/main.rs",
-      "sha256": "be8df59d9a1f11a0106d57e40b4f496865ce35c0305d0a3760e8cc7b4afdd943",
+      "sha256": "77efccf20c7958c6caab3206bbe677d40a1eba684d4d3ceb889ac72f2c4ffd0b",
       "original_import_sha256": "a14d8849b5bdc977f39cdaa7014ea4b00fb7f0da7abaaa94bb83bde41758e06f"
     },
     {
       "source": "kernel-handoff/README.md",
       "destination": "components/kernel/handoff/README.md",
-      "sha256": "0ef29eccda3c8222f990a2c0d2d99a5f88ea68a5ee6f88431192a902c9e63cce",
+      "sha256": "d2bca5a019f99f6fab3a43ab62ca5fec3f7b5b965789aa365686f58d0bae5316",
       "original_import_sha256": "475deae1cd2051da54b8fe49fd9501e31fe0e49a4a080ac590f627d4fb25d76f"
     },
     {
@@ -263,11 +266,6 @@
       "original_import_sha256": "5244a741bf32c9d4f29d6839f636e905a56c8fdcc99fca780a0aff7abb03bfe3"
     },
     {
-      "source": "kernel-handoff/core/dmux_drm_kunit.c",
-      "destination": "components/kernel/handoff/core/dmux_drm_kunit.c",
-      "sha256": "e7575205bc3f2ae5ba2962d21842e5cc0965c2011abb554505a69d5dbe97aa6b"
-    },
-    {
       "source": "kernel-handoff/core/dmux_kunit.c",
       "destination": "components/kernel/handoff/core/dmux_kunit.c",
       "sha256": "a443764173ddb0e87211f106b787640051bcfe8c982dd43f3c3d58ad040c3760"
@@ -275,7 +273,7 @@
     {
       "source": "kernel-handoff/core/dmux_manual.c",
       "destination": "components/kernel/handoff/core/dmux_manual.c",
-      "sha256": "d61929781dda89b3ec20e263780e8cacbb36de742481d367fec8f963340b07dc",
+      "sha256": "8be1f5011f7194a30229af169502f922320e6589768d97511cb671e559600793",
       "original_import_sha256": "9aaacf19edc5c53e93a5721c4ca5e9f4ff71cd278dfc53792532b39ed6ea86ef"
     },
     {
@@ -286,18 +284,14 @@
     {
       "source": "kernel-handoff/core/dmux_manual_kunit.c",
       "destination": "components/kernel/handoff/core/dmux_manual_kunit.c",
-      "sha256": "3357d3f31330eb9e71fc3911857008111726a981ade322df70e52be9a831448d"
+      "sha256": "5c1382c504518b3a2acc98fabf137528328d3e3dc7866a0c941ca1fc86dbf3cd",
+      "original_import_sha256": "3357d3f31330eb9e71fc3911857008111726a981ade322df70e52be9a831448d"
     },
     {
       "source": "kernel-handoff/core/dmux_manual_uapi.h",
       "destination": "components/kernel/handoff/core/dmux_manual_uapi.h",
-      "sha256": "ed256e84f2f9d9e498708610ec18ee1db6ae59f0356d81872d919cbd3e375e21",
+      "sha256": "902e43f10a61eaf66057b474b85f799121882f0b086ea7f6b26653de868ca639",
       "original_import_sha256": "646b89e37e69e15d02977e8114b5356c15240c1ee871119b69e775b14f400ce7"
-    },
-    {
-      "source": "kernel-handoff/core/dmux_nvkms_kunit.c",
-      "destination": "components/kernel/handoff/core/dmux_nvkms_kunit.c",
-      "sha256": "54a752221ff385ed7f0fbf91fa9aebb5ccc10e4bc36df0be022d9c106aff8ff7"
     },
     {
       "source": "kernel-handoff/core/dmux_phn16.c",
@@ -318,48 +312,6 @@
       "original_import_sha256": "da91f9199cf2e8a44809f187ea308e56fca26399f9a632795d2095011b0cceaf"
     },
     {
-      "source": "kernel-handoff/drm-integration.md",
-      "destination": "components/kernel/handoff/drm-integration.md",
-      "sha256": "9cc419dffe633cf71e1c42e91dfa860d3e6d445dc59abf73b1cd1d05e4638b2f",
-      "original_import_sha256": "74726f263953751a51a8e6c6af5cb90e31f37b7546958f24aca79cdff2db08ef"
-    },
-    {
-      "source": "kernel-handoff/i915/README.md",
-      "destination": "components/kernel/handoff/i915/README.md",
-      "sha256": "d64defd92618d79586bfc676860f93a6ae2009aced1b6b75c675e81caa50debb",
-      "original_import_sha256": "f2e1d96cb51c2f1fa9d61ac9b75480195f0078997d6c156aed3d6f5ce5834004"
-    },
-    {
-      "source": "kernel-handoff/i915/i915_handoff.c",
-      "destination": "components/kernel/handoff/i915/i915_handoff.c",
-      "sha256": "9065561433dad612423fd66904d72e42c2257c1eba19e58adcf496507f94459a"
-    },
-    {
-      "source": "kernel-handoff/i915/i915_handoff.h",
-      "destination": "components/kernel/handoff/i915/i915_handoff.h",
-      "sha256": "ffd9342faac7e0bf020887f2e901e4ca24a4d72f309a1c5394df35794879444b"
-    },
-    {
-      "source": "kernel-handoff/i915/package-publication.py",
-      "destination": "components/kernel/handoff/i915/package-publication.py",
-      "sha256": "18cce1d2368197af36d60bdc30aa29fd2250763918582956e65d003e6f5c7de6"
-    },
-    {
-      "source": "kernel-handoff/i915/package.py",
-      "destination": "components/kernel/handoff/i915/package.py",
-      "sha256": "fd199dd8f5e76213f69f6aa21bfb4e93cdb766cc1dbbdab9dafb1f0e5c1a7725"
-    },
-    {
-      "source": "kernel-handoff/i915/verify-admission.py",
-      "destination": "components/kernel/handoff/i915/verify-admission.py",
-      "sha256": "2a5fdeb00a7973d83e051ef776fbd72ecff95881f11fbe071c59ccc4322f49e5"
-    },
-    {
-      "source": "kernel-handoff/i915/verify.py",
-      "destination": "components/kernel/handoff/i915/verify.py",
-      "sha256": "3c3ef89bff5cd03d3db0d2f8d9b58b9b67e6f4dc3f23f010aff2398b8f0bd6c5"
-    },
-    {
       "source": "kernel-handoff/nvkms-private-lifetime.md",
       "destination": "components/kernel/handoff/nvkms-private-lifetime.md",
       "sha256": "a7b5ad1a64e96c07fe00ab8a2b14444f1d380fc38ad89f4d1747560c75e304f7",
@@ -372,203 +324,6 @@
       "original_import_sha256": "3110603f671834ca00f0940305be8f8004d9e1a710ae496ffd572de367a990b9"
     },
     {
-      "source": "kernel-handoff/patches/0001-drm-master-epoch.patch",
-      "destination": "components/kernel/handoff/patches/0001-drm-master-epoch.patch",
-      "sha256": "3d4494b6cea8f18d98e2a50998af3197e47807afa58fa41853a0fef96b06e32b"
-    },
-    {
-      "source": "kernel-handoff/patches/0002-i915-endpoint-reservations.patch",
-      "destination": "components/kernel/handoff/patches/0002-i915-endpoint-reservations.patch",
-      "sha256": "57090c1fefe106709180fc572a3c66726dc7f45a062afcd7c514a95985b5224d"
-    },
-    {
-      "source": "kernel-handoff/patches/0003-drm-endpoint-registry.patch",
-      "destination": "components/kernel/handoff/patches/0003-drm-endpoint-registry.patch",
-      "sha256": "cb303fbd5754700cdef1d8ca9b90f884b5eb5d85f4ceb1be5190a28bbe246e75"
-    },
-    {
-      "source": "kernel-handoff/patches/0004-i915-endpoint-publication.patch",
-      "destination": "components/kernel/handoff/patches/0004-i915-endpoint-publication.patch",
-      "sha256": "bd9b6c1229bf26254e0c6296b38ccce682da0bed23d4ce2b944635467c29ef37"
-    },
-    {
-      "source": "kernel-handoff/patches/0005-i915-guarded-atomic-publication.patch",
-      "destination": "components/kernel/handoff/patches/0005-i915-guarded-atomic-publication.patch",
-      "sha256": "a35fff10e85c2cba8a39253fa998295abbf713f923837c2d42c89fc5af2bbc7c"
-    },
-    {
-      "source": "kernel-handoff/patches/0006-drm-i915-endpoint-guarded-commit.patch",
-      "destination": "components/kernel/handoff/patches/0006-drm-i915-endpoint-guarded-commit.patch",
-      "sha256": "b9c8e62fb7fc14310c435917457bb5fcb1d85377f71bea2ce2fc0ca3036abaad"
-    },
-    {
-      "source": "kernel-handoff/patches/0007-drm-endpoint-switch-submission.patch",
-      "destination": "components/kernel/handoff/patches/0007-drm-endpoint-switch-submission.patch",
-      "sha256": "f015c3ea61e99ca682d308d993e007478526057a97580321f1f2629e535f48c5"
-    },
-    {
-      "source": "kernel-handoff/patches/0008-drm-endpoint-route-readback.patch",
-      "destination": "components/kernel/handoff/patches/0008-drm-endpoint-route-readback.patch",
-      "sha256": "eaedf6bac49041d5bebfe91cf6a2182d94470503a5a026dabbe8934817cc3ecd"
-    },
-    {
-      "source": "kernel-handoff/patches/0009-drm-dp-reserve-local-aux.patch",
-      "destination": "components/kernel/handoff/patches/0009-drm-dp-reserve-local-aux.patch",
-      "sha256": "93c18162c0a83e70f20d3a20289348a66e6c1fe1e82b5736cd098b9e01b666f8"
-    },
-    {
-      "source": "kernel-handoff/patches/0010-i915-report-edp-psr-exit.patch",
-      "destination": "components/kernel/handoff/patches/0010-i915-report-edp-psr-exit.patch",
-      "sha256": "c0f229aacb78cbc8d855d64ac3aaf154a39e3350dcb29e36af6f3b9acdd4aaaa"
-    },
-    {
-      "source": "kernel-handoff/patches/0011-drm-dp-try-release-panel-aux.patch",
-      "destination": "components/kernel/handoff/patches/0011-drm-dp-try-release-panel-aux.patch",
-      "sha256": "ef45f2d994fefe3822f3a3500f8c9142861418a9038e20aa6d1bd362476926ec"
-    },
-    {
-      "source": "kernel-handoff/patches/0012-drm-endpoint-panel-identity.patch",
-      "destination": "components/kernel/handoff/patches/0012-drm-endpoint-panel-identity.patch",
-      "sha256": "d00a54f83f654c0d30630703c6b8b3b0050f2912c342916d4a6f2cd0f92aea96"
-    },
-    {
-      "source": "kernel-handoff/patches/0013-drm-endpoint-mux-phases.patch",
-      "destination": "components/kernel/handoff/patches/0013-drm-endpoint-mux-phases.patch",
-      "sha256": "fa84f08b6186deed1ed89ec90eaf6f2a135e195b9b0142017cbc7ce00877c14e"
-    },
-    {
-      "source": "kernel-handoff/patches/0014-drm-resolve-handoff-master-files.patch",
-      "destination": "components/kernel/handoff/patches/0014-drm-resolve-handoff-master-files.patch",
-      "sha256": "ce48cd14a89d11fb5e3832f3b27680e85be71756a62c330b7aee4ef12fd60dcf"
-    },
-    {
-      "source": "kernel-handoff/patches/0015-drm-validate-manual-handoff-modes.patch",
-      "destination": "components/kernel/handoff/patches/0015-drm-validate-manual-handoff-modes.patch",
-      "sha256": "d9fb375b49713c85a5726afce1bbdf98c16af6c2f8d336e3967ecbdcc244d24b"
-    },
-    {
-      "source": "kernel-handoff/patches/dp-aux-release-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/dp-aux-release-source-manifest.json",
-      "sha256": "c67fad3e388a845168ed5b51dfeb957647d9d3678f4d944ba871e7fad4c59432"
-    },
-    {
-      "source": "kernel-handoff/patches/dp-aux-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/dp-aux-source-manifest.json",
-      "sha256": "82f5b8028400ba0b4886cf7d8f0c3c795a695d4423afdd84f1fce7e2b943000e"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-commit-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-commit-source-manifest.json",
-      "sha256": "1ed8e0678c31cf4c9adf9f8b1bc70d1c667f6836ba4504bf75748e01dfe4e096"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-file-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-file-source-manifest.json",
-      "sha256": "d80b99a1138de86044903b4b8b334a4b36269294194fd61e97697cac3c7daa5a"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-identity-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-identity-source-manifest.json",
-      "sha256": "fc7f6ff790696c423b1afcb0051e96fe8e5c06daff8a226d185c69af111b10ea"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-mode-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-mode-source-manifest.json",
-      "sha256": "62a6eb03e280dece75b793cf56b9a7b0c27dddfa8bffb4052b8d0cd4dbb2d704"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-phase-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-phase-source-manifest.json",
-      "sha256": "8e592452aa4a0c7c9509c74e1a179c9e3031e2c1721f3ff2108eba529734f6f3"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-route-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-route-source-manifest.json",
-      "sha256": "1f7ab9c91207c1d6b775b14fd1b927c97567316638ebb6f4dac2af3796e848e4"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-source-manifest.json",
-      "sha256": "afac4ca62c7690507e4f01c3c9dfb27809b8027886593f063293f4f663ba8afe"
-    },
-    {
-      "source": "kernel-handoff/patches/endpoint-switch-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/endpoint-switch-source-manifest.json",
-      "sha256": "f154258d1ddbcf151aa5fddb9dd6662271c66dbbcfb5d23ea07f1a8c5a8932af"
-    },
-    {
-      "source": "kernel-handoff/patches/i915-atomic-publication-manifest.json",
-      "destination": "components/kernel/handoff/patches/i915-atomic-publication-manifest.json",
-      "sha256": "f780013833a2738916f670133b14a4a9bb43ea7e1194bc514fe48de7f125263c"
-    },
-    {
-      "source": "kernel-handoff/patches/i915-publication-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/i915-publication-source-manifest.json",
-      "sha256": "9d35da3c5aabd055cdce97ebde9341ae07d2b95fd9ebec4748784c5b0fbb588e"
-    },
-    {
-      "source": "kernel-handoff/patches/i915-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/i915-source-manifest.json",
-      "sha256": "45154ef33c189044ee92cd65a86148844c7ee0ba349eb2b513afa73eb191f443"
-    },
-    {
-      "source": "kernel-handoff/patches/psr-exit-source-manifest.json",
-      "destination": "components/kernel/handoff/patches/psr-exit-source-manifest.json",
-      "sha256": "e906d1c9ad7cf84aaaacba189ece584786b5673b33d7be2d774eca2289d3451e"
-    },
-    {
-      "source": "kernel-handoff/patches/source-manifest.json",
-      "destination": "components/kernel/handoff/patches/source-manifest.json",
-      "sha256": "b10e99d9109ea4562e8fb9fe2cdb5468ba908fb2ef323b76ad3e7d21d0e5b6c2"
-    },
-    {
-      "source": "kernel-handoff/registry/README.md",
-      "destination": "components/kernel/handoff/registry/README.md",
-      "sha256": "a58e6775d25ed29621f6e08a6d71a173bf8cb1ccd5234ed888d868db1b8e0683",
-      "original_import_sha256": "d92c3d5d11f592a291a1577f28b9ac946efa88afe8ef5c671c57f112f52a56ef"
-    },
-    {
-      "source": "kernel-handoff/registry/drm_display_handoff.c",
-      "destination": "components/kernel/handoff/registry/drm_display_handoff.c",
-      "sha256": "eed269a055e81d024d0efd2daadf748ea44f3f8753f0b8e8fb9037b1c23905bb"
-    },
-    {
-      "source": "kernel-handoff/registry/drm_display_handoff.h",
-      "destination": "components/kernel/handoff/registry/drm_display_handoff.h",
-      "sha256": "6917282a37339a15a37a1c07408b0ddd95b49d7b0c0a0a30f6137bf6826c6d01"
-    },
-    {
-      "source": "kernel-handoff/registry/package.py",
-      "destination": "components/kernel/handoff/registry/package.py",
-      "sha256": "dcc9bd03879ca558130d34ad913247db25a18c3b85011a692ec165c4d3d09266"
-    },
-    {
-      "source": "kernel-handoff/registry/verify-commit.py",
-      "destination": "components/kernel/handoff/registry/verify-commit.py",
-      "sha256": "ddcc6bcb942b1b59314060a92faa79f6867b94117e172bbee383aee17deb1390"
-    },
-    {
-      "source": "kernel-handoff/registry/verify.py",
-      "destination": "components/kernel/handoff/registry/verify.py",
-      "sha256": "fc75e45903f566d93a88e87c98d9c71aef72503606b9b01000d9b8507a638a41"
-    },
-    {
-      "source": "kernel-handoff/run-kunit.py",
-      "destination": "components/kernel/handoff/run-kunit.py",
-      "sha256": "ea4d7316f1a81a8ed5e304046871bdfe691448c21a02327cbe629e59bf666124",
-      "original_import_sha256": "f160fdb54c6e7a23b4a6ba6b065541a433af1d2c9e8ddc324b27e56cfb2b57c5"
-    },
-    {
-      "source": "kernel-handoff/source-extraction.json",
-      "destination": "components/kernel/handoff/source-extraction.json",
-      "sha256": "7c61a9933820db46a61430c79b2d4c6dd3c4d8532a4a0be448dbb8913e60ec30"
-    },
-    {
-      "source": "kernel-handoff/source-verification.json",
-      "destination": "components/kernel/handoff/source-verification.json",
-      "sha256": "7d447f01835cf625b163436b109a265e86dd33b4fe3d58abf7678c850e410fc7"
-    },
-    {
       "source": "kernel-handoff/stock-kernel/Makefile",
       "destination": "components/kernel/handoff/stock-kernel/Makefile",
       "sha256": "ba9d60a90c48a640ac60beac4527eb2cf5691cfe80d24aca1e79e471d1c7f0e0"
@@ -576,7 +331,7 @@
     {
       "source": "kernel-handoff/stock-kernel/README.md",
       "destination": "components/kernel/handoff/stock-kernel/README.md",
-      "sha256": "642d265994e03bbb7041a32703437b33cfc2ec5059369ea82f4379db30cceb44",
+      "sha256": "202807b9d9b4c33c6001b1cbb544a4c39f5a3a533384571f5fbf9ac4b64e09f6",
       "original_import_sha256": "36ba644c8e6c2ebdf5c3bd218c1355bfc4ae204eeb2a8fbd43eabef30a3e1d74"
     },
     {
@@ -628,12 +383,8 @@
     {
       "source": "kernel-handoff/stock-kernel/prepare-core.py",
       "destination": "components/kernel/handoff/stock-kernel/prepare-core.py",
-      "sha256": "0f4c63c20d798cadf7e202f9bf874cfa14b65ac6e513d814a411746c2aa30d3d"
-    },
-    {
-      "source": "kernel-handoff/stock-kernel/prepare-i915.py",
-      "destination": "components/kernel/handoff/stock-kernel/prepare-i915.py",
-      "sha256": "4faf81b30ebe207c3c654b1802030efd2247e936ae892a1f4539a9e696e936e8"
+      "sha256": "aca3faf61e55ef7c4fcdca1b8c4ad89d54ac139f56df980a1f104fefbad15e7a",
+      "original_import_sha256": "0f4c63c20d798cadf7e202f9bf874cfa14b65ac6e513d814a411746c2aa30d3d"
     },
     {
       "source": "kernel-handoff/stock-kernel/prepare-nvidia.py",
@@ -697,11 +448,6 @@
       "source": "kernel-handoff/tests/nvidia_resume_result.py",
       "destination": "components/kernel/handoff/tests/nvidia_resume_result.py",
       "sha256": "3256de43cf7b3cf15fecfcfd67b9fc75b112ed5c177b84c21f62197405e577f9"
-    },
-    {
-      "source": "kernel-handoff/verify-source.py",
-      "destination": "components/kernel/handoff/verify-source.py",
-      "sha256": "b261f95f3ce1b27f1858cd28f2f790da5b828ea4de8f967c74693ddfba3a5ddc"
     },
     {
       "source": "patches-nvidia/0001-display-id-unsigned-shift.patch",
@@ -1105,471 +851,13 @@
     {
       "source": "shutdown-debug/collect.py",
       "destination": "tools/diagnostics/shutdown/collect.py",
-      "sha256": "68c6e3bf72a7cf376c04b7592826d1a2eec3274ddd0681f0032ad1bb15b52c32"
+      "sha256": "121d77ad30b1c2889e64bae8a457c0493ec3f8e39fcf403ccc5bb21c44c59529",
+      "original_import_sha256": "68c6e3bf72a7cf376c04b7592826d1a2eec3274ddd0681f0032ad1bb15b52c32"
     },
     {
       "source": "shutdown-debug/handoff-timings.py",
       "destination": "tools/diagnostics/shutdown/handoff-timings.py",
       "sha256": "16116ecf1af60a72ba8731b8efdcaf341019295f3d3c16ad83fbe6d1810c9a39"
-    },
-    {
-      "source": "boot-test/README.md",
-      "destination": "tools/boot/README.md",
-      "sha256": "dbb333d8baec6961ac98cc4e66f36b3170fe3a110f6376c9ce1e1ce4c024e8bc",
-      "original_import_sha256": "4493863ae466422bd46a702f73eb3c7423f167c0482a8ee59a3b009f5000705f"
-    },
-    {
-      "source": "boot-test/add-grub-entry.py",
-      "destination": "tools/boot/add-grub-entry.py",
-      "sha256": "43be8c4589c61dc7fbf4815a413f2d161d0be85c050956cebd73651548edac38"
-    },
-    {
-      "source": "boot-test/build-image.py",
-      "destination": "tools/boot/build-image.py",
-      "sha256": "c3752ed97588b89bf38974858a8065e5935e05efc532261ce978141cb03c9474"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/README.md",
-      "destination": "tools/boot/diagnostic-v2/README.md",
-      "sha256": "8ca58f3334d58b0fd38ac7f1883192dabb1c9f04b5e11eb2ad79557b7f1d8646",
-      "original_import_sha256": "ebbb6e70039f258363d11d9273bee73183b79654e07f33bac42d95083edcbdf6"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/add-grub-entry.py",
-      "destination": "tools/boot/diagnostic-v2/add-grub-entry.py",
-      "sha256": "43be8c4589c61dc7fbf4815a413f2d161d0be85c050956cebd73651548edac38"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/build-image.py",
-      "destination": "tools/boot/diagnostic-v2/build-image.py",
-      "sha256": "d53a0fb27955ca92d10ed99298f3c10eab27e3b7e0ee19197726583ac8a99134"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/image-manifest.json",
-      "destination": "tools/boot/diagnostic-v2/image-manifest.json",
-      "sha256": "d783022bf2a980dc3b9de64dc5e6f187f50b505e85c4f116de22958fd302fc68"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/mkinitcpio.conf",
-      "destination": "tools/boot/diagnostic-v2/mkinitcpio.conf",
-      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/observe-boot.py",
-      "destination": "tools/boot/diagnostic-v2/observe-boot.py",
-      "sha256": "c8bd9ea06d6af6975ffd8508956c28bfdd60f7c30d3eec1dd6fddbf86c006d16"
-    },
-    {
-      "source": "boot-test/diagnostic-v2/verify-image.py",
-      "destination": "tools/boot/diagnostic-v2/verify-image.py",
-      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/README.md",
-      "destination": "tools/boot/diagnostic-v3/README.md",
-      "sha256": "7972414ccd3b4f107c5afa3dc03a87fac6714d378670c8c0f136f3aae68c6282",
-      "original_import_sha256": "825524e5b2db869418a901d930682ab8b8e5a4aeba52f5afa04543f532765919"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/add-grub-entry.py",
-      "destination": "tools/boot/diagnostic-v3/add-grub-entry.py",
-      "sha256": "deafb1ee4f97e5955e8d77b4ceddc38910193b7165f659bf3aa4038c27f20ecb"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/build-image.py",
-      "destination": "tools/boot/diagnostic-v3/build-image.py",
-      "sha256": "d8708dea29541d393bf9d456fbaca6f7ff9f2a37d9ca773ef94e20b2ddc39b31"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/image-manifest.json",
-      "destination": "tools/boot/diagnostic-v3/image-manifest.json",
-      "sha256": "14f8fc8870351bea67516ec31cf0c60ea9cebd72a1250ae8fd4383d798bcf712"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/mkinitcpio.conf",
-      "destination": "tools/boot/diagnostic-v3/mkinitcpio.conf",
-      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/observe-boot.py",
-      "destination": "tools/boot/diagnostic-v3/observe-boot.py",
-      "sha256": "76ba7818fcd0df9794bcc1ffe5af648aec1daf39705be915c9d667300ea52603"
-    },
-    {
-      "source": "boot-test/diagnostic-v3/verify-image.py",
-      "destination": "tools/boot/diagnostic-v3/verify-image.py",
-      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
-    },
-    {
-      "source": "boot-test/image-manifest.json",
-      "destination": "tools/boot/image-manifest.json",
-      "sha256": "e57446d58c1114998d70563ffb45c26ca06942ecbaa8c46ee847c7de9f8942ec"
-    },
-    {
-      "source": "boot-test/manual-stack/30-optimus-panel.conf",
-      "destination": "tools/boot/manual-stack/30-optimus-panel.conf",
-      "sha256": "9dbcd82e90fea81243e67aed7f0b0c37c08e6598b7b34746dc1c1ce380bb9231"
-    },
-    {
-      "source": "boot-test/manual-stack/README.md",
-      "destination": "tools/boot/manual-stack/README.md",
-      "sha256": "e2211af971ce550c1c7d11e0bd31fbe5e4ae99f5ea46cae2ffa3afc540bdf8d4",
-      "original_import_sha256": "d17a18d3bbee7d1ab7de9f86d1a0b77e72d1b8b6a56594a41ce6601715b8d7d8"
-    },
-    {
-      "source": "boot-test/manual-stack/build-predator-support.py",
-      "destination": "tools/boot/manual-stack/build-predator-support.py",
-      "sha256": "3d4360a24ac05a16cce88b30702cd3858848584bcb409f25ac47b4c053f60dae"
-    },
-    {
-      "source": "boot-test/manual-stack/build-stack.py",
-      "destination": "tools/boot/manual-stack/build-stack.py",
-      "sha256": "4e2a137703a01512080ca3ed7d80ee15e509cca6a4673699b46a16d31d5d92ac"
-    },
-    {
-      "source": "boot-test/manual-stack/download-userspace.py",
-      "destination": "tools/boot/manual-stack/download-userspace.py",
-      "sha256": "c4816ca401cc5a93b1602de75569b040d76aece02c4c6b5f1e569bedcd689f31"
-    },
-    {
-      "source": "boot-test/manual-stack/install-optimized-compositor.py",
-      "destination": "tools/boot/manual-stack/install-optimized-compositor.py",
-      "sha256": "2488ba3f97cc9718e12dd22dd7eb6e37bf815c75c3d1822a9263c5e8ab7d4d79"
-    },
-    {
-      "source": "boot-test/manual-stack/install-predator-support.py",
-      "destination": "tools/boot/manual-stack/install-predator-support.py",
-      "sha256": "497e467f62812737d5d02b869360dcfa95f6aee350d8a80f8582e98570064449"
-    },
-    {
-      "source": "boot-test/manual-stack/install-test.py",
-      "destination": "tools/boot/manual-stack/install-test.py",
-      "sha256": "13397591348e0440cead931437eab29e97e9a17fdde4e48554da22933644f7cb"
-    },
-    {
-      "source": "boot-test/manual-stack/install-vblank-clock.py",
-      "destination": "tools/boot/manual-stack/install-vblank-clock.py",
-      "sha256": "72839804f037756ef189c4fb55ffb8e50abfcb032a9a17e1a485fe5ce4af3981"
-    },
-    {
-      "source": "boot-test/manual-stack/mkinitcpio.conf",
-      "destination": "tools/boot/manual-stack/mkinitcpio.conf",
-      "sha256": "0d1675b0630f1773471e3859afe5e0ca2a12440ffb9c09bdd6abdbe0f9add625"
-    },
-    {
-      "source": "boot-test/manual-stack/niri-dispatch.py",
-      "destination": "tools/boot/manual-stack/niri-dispatch.py",
-      "sha256": "d58d35ce3fe8ed52c68252b93943802b18aec4bbf9793ee7caf94278e18ccd3a"
-    },
-    {
-      "source": "boot-test/manual-stack/observe-live.py",
-      "destination": "tools/boot/manual-stack/observe-live.py",
-      "sha256": "94c1a0c332a12feea4c39225acbad7725f9cc44ca2ffb922a81ab56c8a0d2adc"
-    },
-    {
-      "source": "boot-test/manual-stack/optimus-greeter-route.service",
-      "destination": "tools/boot/manual-stack/optimus-greeter-route.service",
-      "sha256": "9dfa56254992f86bb33ce8138acc9be822d7167e37e7d9bb0f3471559d7bd818"
-    },
-    {
-      "source": "boot-test/manual-stack/predator-split-headers.patch",
-      "destination": "tools/boot/manual-stack/predator-split-headers.patch",
-      "sha256": "63de1323e16bdd9ee606d6789acc7c90a46d5cfe0bb50aafa5e2c459a16529ea"
-    },
-    {
-      "source": "boot-test/manual-stack/prepare-boot.py",
-      "destination": "tools/boot/manual-stack/prepare-boot.py",
-      "sha256": "fab389b10b0a4e33324399cab95619c217cbb65af3033980f9732e7905f47f52"
-    },
-    {
-      "source": "boot-test/manual-stack/prepare-runtime.py",
-      "destination": "tools/boot/manual-stack/prepare-runtime.py",
-      "sha256": "90fe6a92e8985a4cc7098bae7e1fc1ee4ca7b0a9fedcc8e67c9a990e8778ed35"
-    },
-    {
-      "source": "boot-test/manual-stack/prepare-vblank-clock.py",
-      "destination": "tools/boot/manual-stack/prepare-vblank-clock.py",
-      "sha256": "2a6b37f10e3650b4addcb33db724224766d2b800fdb500f1bc45b5ffa431be59"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/aligned-gpu-timings/manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/aligned-gpu-timings/manifest.json",
-      "sha256": "b04f4d7884a21e63bf7225d7a3a1ff6c327b358953dc45538b1d527d8325066e"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/aligned-gpu-timings/session",
-      "destination": "tools/boot/manual-stack/revisions/aligned-gpu-timings/session",
-      "sha256": "8fa513e3fbd85f74a406652006d5ed202569d589598267445da35b1b9accfd80"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/bounded-route-read/runtime-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/bounded-route-read/runtime-manifest.json",
-      "sha256": "19141d0d4ced0835e90075236227937193f4677d8c539d15b48b9a29dc0bd8aa"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/bounded-route-read/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/bounded-route-read/stack-manifest.json",
-      "sha256": "c37af857c530c471361383a272f001c96a68b1cc5267ab2328b5d44d532406d4"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/bounded-scanout-read/runtime-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/bounded-scanout-read/runtime-manifest.json",
-      "sha256": "5eeb875b14cfe89ac8bfc89bc2c229d859251c3d2e99bad39639075414d8d9e6"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/bounded-scanout-read/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/bounded-scanout-read/stack-manifest.json",
-      "sha256": "aa9bfc92eaaf8703d22470be39e9c876f63296b78d3f31b12da56ee6abb63409"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/bin/switch-test",
-      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/bin/switch-test",
-      "sha256": "69957aaf73d209058349f726cf813cf6decce6550f4151650b2d95a92f4b90ff"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/manifest.json",
-      "sha256": "41855abf26820cc2d7e0ea25e0a55fa1e5a76bd459dcec2bf9602958714e2e77"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/niri-dispatch.previous.py",
-      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/niri-dispatch.previous.py",
-      "sha256": "bf8d406626a688a49c3782f26e8a2e941ffd9867e5c6bddb294c674405cd33fa"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/session",
-      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/session",
-      "sha256": "024e03960761f1a8ad304c97d9938e75f068a8e3ac2976a737316bd42e04eb32"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/client-import-cpu-copy/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/client-import-cpu-copy/stack-manifest.json",
-      "sha256": "dd5f121ba32fb44211088be9846b3275a1168ab359014fb4ce9453a135d1f6ef"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/controlled-connector-probe/runtime-manifest.previous.json",
-      "destination": "tools/boot/manual-stack/revisions/controlled-connector-probe/runtime-manifest.previous.json",
-      "sha256": "0582a5433f68d4b39e1ba5f7b6a5b3a5720ab97245b2726dcc1e19cca020b7f5"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/cursor-composition/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/cursor-composition/manifest-0.json",
-      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/cursor-composition/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/cursor-composition/manifest-1.json",
-      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/cursor-composition/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/cursor-composition/old-manifest-0.json",
-      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/cursor-composition/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/cursor-composition/old-manifest-1.json",
-      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/effect-copy-sharing/manifest.previous.json",
-      "destination": "tools/boot/manual-stack/revisions/effect-copy-sharing/manifest.previous.json",
-      "sha256": "64de3b5dc9598522a42a882319af002470c05e54d3baf51a10e5fbeb8d249075"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/failure-diagnostics/manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/failure-diagnostics/manifest.json",
-      "sha256": "da655f592d3e944b779be7d0a43e752abb68eaa7940c66232845c9dccc327dab"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/failure-diagnostics/switch-test",
-      "destination": "tools/boot/manual-stack/revisions/failure-diagnostics/switch-test",
-      "sha256": "df912a671f79b3dbd240a49f2938979b1e8e82f0da7fda3c1728420c09f954de"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/fbdev-publication-guard/runtime-manifest.previous.json",
-      "destination": "tools/boot/manual-stack/revisions/fbdev-publication-guard/runtime-manifest.previous.json",
-      "sha256": "40592ab715c0c46173139cef20df15b1a6f2bb25d4b58eb9590b1a489aace229"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/fbdev-publication-guard/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/fbdev-publication-guard/stack-manifest.json",
-      "sha256": "600e0e6af8c67ec413aeaa0aa19b2e0970aeee0b74418de758974b80c93af683"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/frame-pacing/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/frame-pacing/manifest-0.json",
-      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/frame-pacing/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/frame-pacing/manifest-1.json",
-      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/frame-pacing/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/frame-pacing/old-manifest-0.json",
-      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/frame-pacing/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/frame-pacing/old-manifest-1.json",
-      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/logical-gamma/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/logical-gamma/manifest-0.json",
-      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/logical-gamma/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/logical-gamma/manifest-1.json",
-      "sha256": "a00534f69f5e43ea2dba89e0379d39ef88d81df656ae3ea5cb01aa67a833f48f"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/logical-gamma/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/logical-gamma/old-manifest-0.json",
-      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/logical-gamma/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/logical-gamma/old-manifest-1.json",
-      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-gpu-defaults/manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/native-gpu-defaults/manifest.json",
-      "sha256": "9cc7efc17733e4f7164e60ce882de392ae701bc109884a208c79abda81234e29"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup/manifest-0.json",
-      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup/manifest-1.json",
-      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup/old-manifest-0.json",
-      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup/old-manifest-1.json",
-      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup-events/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup-events/manifest-0.json",
-      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup-events/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup-events/manifest-1.json",
-      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup-events/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup-events/old-manifest-0.json",
-      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/native-startup-events/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/native-startup-events/old-manifest-1.json",
-      "sha256": "19f33e2629a7adb26b4fd67b8a9c5b4180027a0528f63dba13934c1c8aa33cec"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/optimized-capture/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/optimized-capture/manifest-0.json",
-      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/optimized-capture/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/optimized-capture/manifest-1.json",
-      "sha256": "c7cdc14c142459cd4e2c999cd24a9dc60b165112a39c157208273815992c5028"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/optimized-capture/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/optimized-capture/old-manifest-0.json",
-      "sha256": "badf3bee50107e97572bd9ff4e5bf6084bc60dd376e2f8427892dccc44a16648"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/optimized-capture/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/optimized-capture/old-manifest-1.json",
-      "sha256": "badf3bee50107e97572bd9ff4e5bf6084bc60dd376e2f8427892dccc44a16648"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/passive-mux-gpio/runtime-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/passive-mux-gpio/runtime-manifest.json",
-      "sha256": "b3ea7ff0a87b072a4669f28cc71f470c4563c29af66866205985947781b21f3b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/passive-mux-gpio/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/revisions/passive-mux-gpio/stack-manifest.json",
-      "sha256": "e28873c0dddd48e214c76fda330cd5ad28c9e88e10d930f12ad533bc5ab0e305"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/render-stages/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/render-stages/manifest-0.json",
-      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/render-stages/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/render-stages/manifest-1.json",
-      "sha256": "c0ddf62bee45d71b06e592c2407ceb97c545ca880940af9ab5400b67fdc94e56"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/render-stages/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/render-stages/old-manifest-0.json",
-      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/render-stages/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/render-stages/old-manifest-1.json",
-      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/shadow-refresh/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/manifest-0.json",
-      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/shadow-refresh/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/manifest-1.json",
-      "sha256": "c2bb49c0c0c033824ba346cdd68678c51cc188fd2ae510d7bfaf9d7a27df303a"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/shadow-refresh/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/old-manifest-0.json",
-      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/shadow-refresh/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/shadow-refresh/old-manifest-1.json",
-      "sha256": "5846224b08b06d4cea2eae1e8265595739be3fb17679656367e4696af254c575"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/vrr-clock/manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/vrr-clock/manifest-0.json",
-      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/vrr-clock/manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/vrr-clock/manifest-1.json",
-      "sha256": "79be10c899166f151c141ec74d5aac1c01e5b7c4f436847c535179099cac8f06"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/vrr-clock/old-manifest-0.json",
-      "destination": "tools/boot/manual-stack/revisions/vrr-clock/old-manifest-0.json",
-      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
-    },
-    {
-      "source": "boot-test/manual-stack/revisions/vrr-clock/old-manifest-1.json",
-      "destination": "tools/boot/manual-stack/revisions/vrr-clock/old-manifest-1.json",
-      "sha256": "f6c9f95654be9239ee3c9f79e278219cedb56b38e937559781867dab7e6b9c2b"
     },
     {
       "source": "boot-test/manual-stack/runtime/bin/switch-test",
@@ -1578,100 +866,9 @@
       "original_import_sha256": "e74b3db0867702a728878aa0709ea831f23067d95c82bdf7c2a5b9936327f563"
     },
     {
-      "source": "boot-test/manual-stack/runtime/manifest.json",
-      "destination": "tools/boot/manual-stack/runtime/manifest.json",
-      "sha256": "463975d158dbd1409a355fb47503d33c7047551690a8743b4ee355e47a46bc6b"
-    },
-    {
       "source": "boot-test/manual-stack/runtime/session",
       "destination": "tools/boot/manual-stack/runtime/session",
       "sha256": "3209b7e5c64f05c99cc3f017a7f045c847781ad4286ecf82c916b0b96e201dd3"
-    },
-    {
-      "source": "boot-test/manual-stack/runtime/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/runtime/stack-manifest.json",
-      "sha256": "34554df9bc3fd23abf60a2fbd7b5cd70177cc123d57787d6b6804f40b7214bd6"
-    },
-    {
-      "source": "boot-test/manual-stack/stack-manifest.json",
-      "destination": "tools/boot/manual-stack/stack-manifest.json",
-      "sha256": "34554df9bc3fd23abf60a2fbd7b5cd70177cc123d57787d6b6804f40b7214bd6"
-    },
-    {
-      "source": "boot-test/manual-stack/update-route-read-retry.py",
-      "destination": "tools/boot/manual-stack/update-route-read-retry.py",
-      "sha256": "30a872ae2431091b91f5a458ca6a238ea93b70d82298aa566ad16093fdc6d48b"
-    },
-    {
-      "source": "boot-test/manual-stack/update-visible-recovery.py",
-      "destination": "tools/boot/manual-stack/update-visible-recovery.py",
-      "sha256": "5a62de68715c1bdc8b3b5280d33b90900ef74af97358fe6dac9988952a5def9a"
-    },
-    {
-      "source": "boot-test/mkinitcpio.conf",
-      "destination": "tools/boot/mkinitcpio.conf",
-      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
-    },
-    {
-      "source": "boot-test/observe-boot.py",
-      "destination": "tools/boot/observe-boot.py",
-      "sha256": "167a1b801c9d8610766d1344c7afb08c429c7760a5a350ae7393bdd6a8373fdb"
-    },
-    {
-      "source": "boot-test/panel-pairing/README.md",
-      "destination": "tools/boot/panel-pairing/README.md",
-      "sha256": "3d3dd6fa2a0abd0480ddca0ee1941c2ef9f849520084ca4e191e3a52b4f9b46a",
-      "original_import_sha256": "47256ffe5853eeadee18288771b4b47342b38b516b083856f9cd1ab536f0f4db"
-    },
-    {
-      "source": "boot-test/panel-pairing/build-image.py",
-      "destination": "tools/boot/panel-pairing/build-image.py",
-      "sha256": "7e8a007bd57c929160f2f9c766dd9e2a1c0ec253237944959f80ee5e04db29ed"
-    },
-    {
-      "source": "boot-test/panel-pairing/image-manifest.json",
-      "destination": "tools/boot/panel-pairing/image-manifest.json",
-      "sha256": "e8f32f654ab93f97c35646a2d0e749e45780aed6fd5d4eff5abf1638c3d1c53b"
-    },
-    {
-      "source": "boot-test/panel-pairing/install-entry.py",
-      "destination": "tools/boot/panel-pairing/install-entry.py",
-      "sha256": "e86549b2552caec42848f40cd6a63bd98ab0d439e78a92e640e15741194e1b50"
-    },
-    {
-      "source": "boot-test/panel-pairing/mkinitcpio.conf",
-      "destination": "tools/boot/panel-pairing/mkinitcpio.conf",
-      "sha256": "7271c61afa524554ece8bf406eadf3431c58850b49357d5eb1748bdb417a95d0"
-    },
-    {
-      "source": "boot-test/panel-pairing/module-tree-manifest.json",
-      "destination": "tools/boot/panel-pairing/module-tree-manifest.json",
-      "sha256": "08169bc815d2d0117d7ef616e2b53b8754129047e91889f39f9baa30dc3fa3d6"
-    },
-    {
-      "source": "boot-test/panel-pairing/observe-boot.py",
-      "destination": "tools/boot/panel-pairing/observe-boot.py",
-      "sha256": "13b18fca7d8a6d1d138013c21fce97026323083c2517d5a7fa55c763f56da3a4"
-    },
-    {
-      "source": "boot-test/panel-pairing/repair-modules.py",
-      "destination": "tools/boot/panel-pairing/repair-modules.py",
-      "sha256": "915a2d344739cca2985999e8477ac3ff6f7c3745401f6598f572b8678d51acd4"
-    },
-    {
-      "source": "boot-test/panel-pairing/verify-image.py",
-      "destination": "tools/boot/panel-pairing/verify-image.py",
-      "sha256": "7964f8857b1376bc97c58da6033dadcef54938c8754490eb7259614421bee4dc"
-    },
-    {
-      "source": "boot-test/test-grub-cleanup.py",
-      "destination": "tools/boot/test-grub-cleanup.py",
-      "sha256": "3847f6cf14eaf0d9d1b2a96bb5423d1dc4a5ca1f544f50d699913832ea772fef"
-    },
-    {
-      "source": "boot-test/verify-image.py",
-      "destination": "tools/boot/verify-image.py",
-      "sha256": "fa938b530479765eb020833698a8e5b12a2add197b4e872451308fedbbc22553"
     },
     {
       "source": "release/README.md",
@@ -1789,7 +986,8 @@
     {
       "source": "tools/native-client-probe/benchmark-overview.py",
       "destination": "tools/performance/native-client-probe/benchmark-overview.py",
-      "sha256": "5c82475ba5f557f281b5e1e2e0fc95d839ad111683c110b8665cabba1f8d5059"
+      "sha256": "18844030ea9b9bccbdf8203f74b38296b40b44afe0a9c45380f6e281af4e928e",
+      "original_import_sha256": "5c82475ba5f557f281b5e1e2e0fc95d839ad111683c110b8665cabba1f8d5059"
     },
     {
       "source": "tools/native-client-probe/capture-client.py",
@@ -2178,24 +1376,9 @@
       "sha256": "d29da52fd14812069b650051a242edbb174870f629ad4093c21ea0dbe3d7f58f"
     },
     {
-      "source": "stock-i915-port/registry.h",
-      "destination": "components/drivers/i915/overrides/registry.h",
-      "sha256": "277561e8f32501c497f87af9d0c82c2fcd9b925c9bbc1533546cce6118b61fe0"
-    },
-    {
       "source": "stock-i915-port/i915_driver.c",
       "destination": "components/drivers/i915/overrides/i915_driver.c",
       "sha256": "f220bb4900637be1e35b8896cf1ae1685ffd8cb8511bcae1ccaea6cae6133891"
-    },
-    {
-      "source": "stock-i915-port/optimux-stock-compat.h",
-      "destination": "components/drivers/i915/overrides/optimux-stock-compat.h",
-      "sha256": "fa77752bbbab8ded25a993e005fef97399751252d4e091c73beafe9672312e5f"
-    },
-    {
-      "source": "stock-i915-port/authority.h",
-      "destination": "components/drivers/i915/overrides/authority.h",
-      "sha256": "c26945c5b5cffbd5eaf12eb1a336cbb6f85c951e2cc433d6d469d74912a2dbc7"
     },
     {
       "source": "stock-i915-port/i915_handoff.h",
@@ -2306,7 +1489,8 @@
     {
       "source": "COMPONENTS.md",
       "destination": "docs/components.md",
-      "sha256": "e8eac97aa2981cb94d5188251cfbe820cf7b11772cf3e02fc2907f946d3cd5f2"
+      "sha256": "883bc078a95f395e51caabdd86623386233739ac841c50e69d3e7bc3a412732b",
+      "original_import_sha256": "e8eac97aa2981cb94d5188251cfbe820cf7b11772cf3e02fc2907f946d3cd5f2"
     },
     {
       "source": "policy/platform_profiles.py",
@@ -2354,7 +1538,8 @@
     {
       "source": "tools/system/session.py",
       "destination": "tools/system/session.py",
-      "sha256": "2580fa04c14a3707d8d32a8d893d29c0f7ea67b4bd61075bdf86e86d679f121c"
+      "sha256": "cbe7cbe95d3c5aec935e4387e239f0eeb8849f7bd725a919a3da5f5281eb4e64",
+      "original_import_sha256": "2580fa04c14a3707d8d32a8d893d29c0f7ea67b4bd61075bdf86e86d679f121c"
     },
     {
       "source": "policy/test_manual_busy.py",
@@ -2381,7 +1566,7 @@
     {
       "source": "policy/test_resume.py",
       "destination": "components/policy/test_resume.py",
-      "sha256": "efd9d4734d3b882a61fb6c25631c129b65f1d8968c793d0606b616ef6463ebb1",
+      "sha256": "145fe03441a90bc5f59f9374f55bded21ed233de37e2f441d402ba8bfc6b3318",
       "original_import_sha256": "5d21561ca87dff4eb63e9a5fe3622818df5c465813800fb59345d2d7f94dba5b"
     },
     {
@@ -2411,6 +1596,11 @@
       "destination": "components/policy/terminal_views.py",
       "sha256": "e3d2e67dd27c65586c08c787fe39a0aa7475985df8f16fd109e881573e6c0960",
       "original_import_sha256": "66754a27b11a0360bc40f97430b99ea80cf1386118bcd65d6236d3aca7c0e1c9"
+    },
+    {
+      "source": "kernel-handoff/core/drm_display_handoff.h",
+      "destination": "components/kernel/handoff/core/drm_display_handoff.h",
+      "sha256": "6917282a37339a15a37a1c07408b0ddd95b49d7b0c0a0a30f6137bf6826c6d01"
     }
   ],
   "excluded": [

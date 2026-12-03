@@ -14,4 +14,3 @@ __pycache__/
 # Local research notes and checkpoints
 /docs/research/*.md
 /docs/history.md
-/tools/boot/IN_FLIGHT.md

@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 import subprocess
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[3]
 CONTROLS = {'/sys/module/kernel/parameters/initcall_debug': 'Y',
             '/proc/sys/kernel/printk': '8 4 1 7'}
 
@@ -39,13 +39,13 @@ def main():
         return
     stamp = datetime.datetime.now(datetime.timezone.utc).strftime('%Y%m%dT%H%M%SZ')
     folder = ROOT / 'validation' / ('shutdown-' + stamp)
-    folder.mkdir(mode=0o700)
+    folder.mkdir(mode=0o700, parents=True)
     commands = {
         'boots': ['journalctl', '--list-boots', '--no-pager'],
         'previous-tail': ['journalctl', '-b', '-1', '--no-pager', '-n', '250'],
         'previous-kernel': ['journalctl', '-b', '-1', '-k', '--no-pager'],
         'current-kernel': ['journalctl', '-b', '0', '-k', '--no-pager'],
-        'live': ['python3', str(ROOT / 'boot-test/manual-stack/observe-live.py')],
+        'live': ['optimux', 'status', '--json'],
     }
     for label, argv in commands.items():
         (folder / (label + '.json')).write_text(json.dumps(run(argv), indent=2) + '\n')
