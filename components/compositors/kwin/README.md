@@ -34,9 +34,11 @@ the restored-source ticket goes through the same adoption path.
 
 Switching remains disabled by default and `available_targets` stays empty. The
 internal test controller requires explicit operator confirmation for each visible
-presentation. It does not manufacture physical visibility. Locks during an active
-transaction, sleep/resume recovery, teardown and the first-live-frame timeout path
-still need complete recovery handling before an installable switching candidate.
+presentation. It does not manufacture physical visibility. Retained snapshots now support GPU privacy blanking. Session pause marks bound
+endpoints for reauthorization, with bounded resume retries and a sleep inhibitor
+during handoff. Software adoption uses a separate coordinator capability and
+does not claim physical visibility. These paths still need hardware tests.
+Safe teardown and recovery after a first-live-frame timeout remain incomplete.
 The policy adapter and control UI are not connected yet.
 
 Prepare the patch:
@@ -50,7 +52,7 @@ cmake -S kwin-optimux -B build/kwin \
 ```
 
 The last command needs KWin's KDE Frameworks, Qt and graphics development dependencies.
-Do not replace a working compositor with this discovery-only candidate.
+Do not replace a working compositor with this experimental candidate.
 
 The isolated SDK keeps KDE build dependencies off the running desktop:
 

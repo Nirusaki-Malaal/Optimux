@@ -1,0 +1,20 @@
+{
+  "recipe": "kwin-6.8.4-optimux-alpha6",
+  "patched_tree": "b6d76c2ebe1ec1f3e662b00c17b9f59421c232f5",
+  "kwin_wayland_built": true,
+  "source_preparation_verified": true,
+  "headless_test_executables": 3,
+  "controller_cases": 5,
+  "privacy_test": "Production clear function on Mesa software EGL; no DRM import or physical panel",
+  "hardware_roundtrip_tested": false,
+  "sleep_wake_fixed": false,
+  "desktop_replaced": false,
+  "required_coordinator_capability": "DMUX_MANUAL_CAP_SOFTWARE_ADOPTION",
+  "remaining": [
+    "Safe bound-controller teardown and unexpected process death recovery",
+    "Recovery after first native frame timeout",
+    "Locked resume behavior and physical sleep/wake acceptance",
+    "Policy/UI adapter and installable KWin runtime",
+    "Tester compatibility report and physical bidirectional acceptance"
+  ]
+}

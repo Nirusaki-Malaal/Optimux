@@ -42,8 +42,8 @@ def main():
     parser.add_argument('--build', type=Path)
     parser.add_argument('--sdk', default='optimux-kwin-sdk:6.8')
     parser.add_argument('--jobs', type=int, choices=range(1, 17), default=4)
-    parser.add_argument('--targets', nargs='+', default=['kwin_wayland', 'testOutputRebind', 'testOptimuxController'])
-    parser.add_argument('--tests', default='kwin-test(OutputRebind|OptimuxController)')
+    parser.add_argument('--targets', nargs='+', default=['kwin_wayland', 'testOutputRebind', 'testOptimuxController', 'testHandoffPrivacy'])
+    parser.add_argument('--tests', default='kwin-test(OutputRebind|OptimuxController|HandoffPrivacy)')
     args = parser.parse_args()
     if args.command == 'sdk':
         subprocess.run(['docker', 'build', '--tag', args.sdk, '--file', str(ROOT/'Dockerfile'), str(ROOT)], check=True)

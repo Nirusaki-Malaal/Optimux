@@ -58,7 +58,7 @@ jobs:
           python3 components/compositors/kwin/build.py configure --source kwin-patched --build kwin-build > kwin-configure.log 2>&1 || { tail -120 kwin-configure.log; exit 1; }
           python3 components/compositors/kwin/build.py build --source kwin-patched --build kwin-build --jobs 2 > kwin-build.log 2>&1 || { tail -120 kwin-build.log; exit 1; }
           tail -15 kwin-build.log
-      - name: Test logical output continuity
+      - name: Test output continuity, controller and snapshot privacy
         run: python3 components/compositors/kwin/build.py test --source kwin-patched --build kwin-build
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
