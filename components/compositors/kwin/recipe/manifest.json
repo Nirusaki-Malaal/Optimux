@@ -8,7 +8,14 @@
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
       "patched_tree": "b6d76c2ebe1ec1f3e662b00c17b9f59421c232f5",
       "patch": "kwin.patch",
-      "patch_sha256": "6b013c120cfe5f44e31bc92dd661f533b296b9f8176581d979bdb3ff0d16aff6"
+      "patch_sha256": "6b013c120cfe5f44e31bc92dd661f533b296b9f8176581d979bdb3ff0d16aff6",
+      "compatible_bases": [
+        {
+          "tag": "v6.8.3",
+          "base_commit": "3e528155d822d41285a509d09751a88fa956267f",
+          "patched_tree": "ff6074e19d8525fd921dab09155cb6f153f56559"
+        }
+      ]
     }
   },
   "protocol": {

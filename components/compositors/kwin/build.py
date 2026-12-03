@@ -16,7 +16,8 @@ def verify_source(source):
     tree = subprocess.check_output(git + ['write-tree'], text=True).strip()
     subprocess.run(git + ['diff', '--quiet'], check=True)
     untracked = subprocess.check_output(git + ['ls-files', '--others', '--exclude-standard'], text=True).strip()
-    if head != record['base_commit'] or tree != record['patched_tree'] or untracked:
+    accepted = [record, *record.get('compatible_bases', [])]
+    if not any(head == base['base_commit'] and tree == base['patched_tree'] for base in accepted) or untracked:
         raise ValueError('KWin source does not match the pinned recipe; run prepare.py first')
 
 

@@ -1,9 +1,9 @@
 name: KWin bridge and shared handoff client
 on:
   push:
-    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', '.github/workflows/kwin-bridge.yml']
+    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', 'tests/compositors/kwin/**', '.github/workflows/kwin-bridge.yml']
   pull_request:
-    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', '.github/workflows/kwin-bridge.yml']
+    paths: ['components/compositors/kwin/**', 'components/handoff-client/**', 'components/kernel/handoff/core/dmux_manual_uapi.h', 'tests/compositors/kwin/**', '.github/workflows/kwin-bridge.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +20,8 @@ jobs:
           persist-credentials: false
       - name: Install transport build dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y cmake pkg-config libdrm-dev
+      - name: Test source version admission
+        run: python3 -m unittest discover -s tests/compositors/kwin -v
       - name: Test shared transport with syscall doubles
         run: |
           cmake -S components/handoff-client -B build/handoff-client -DOPTIMUX_HANDOFF_BUILD_TESTS=ON -DCMAKE_C_FLAGS='-Wall -Wextra -Werror -fsanitize=address,undefined'
@@ -31,8 +33,10 @@ jobs:
           import json, subprocess
           from pathlib import Path
           recipe = json.loads(Path('components/compositors/kwin/recipe/manifest.json').read_text())['sources']['kwin']
-          subprocess.run(['git', 'clone', '--depth', '1', '--branch', recipe['tag'], recipe['repository'], 'kwin-source'], check=True)
-          subprocess.run(['python3', 'components/compositors/kwin/prepare.py', '--source', 'kwin-source', '--output', 'kwin-patched'], check=True)
+          for index, base in enumerate([recipe, *recipe.get('compatible_bases', [])]):
+              source, output = f'kwin-source-{index}', f'kwin-patched-{index}'
+              subprocess.run(['git', 'clone', '--depth', '1', '--branch', base['tag'], recipe['repository'], source], check=True)
+              subprocess.run(['python3', 'components/compositors/kwin/prepare.py', '--source', source, '--output', output, '--tag', base['tag']], check=True)
           PY
   compile:
     needs: contracts

@@ -41,6 +41,10 @@ does not claim physical visibility. These paths still need hardware tests.
 Safe teardown and recovery after a first-live-frame timeout remain incomplete.
 The policy adapter and control UI are not connected yet.
 
+The same patch also applies to the reviewed v6.8.3 base. Clone that tag and
+pass `--tag v6.8.3` to `prepare.py` when matching a Plasma 6.8.3 installation.
+The builder checks each base commit against its own expected patched tree.
+
 Prepare the patch:
 
 ```sh

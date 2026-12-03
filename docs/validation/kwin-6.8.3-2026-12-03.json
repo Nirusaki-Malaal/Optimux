@@ -1,0 +1,16 @@
+{
+  "version": "6.8.3",
+  "base_commit": "3e528155d822d41285a509d09751a88fa956267f",
+  "patched_tree": "ff6074e19d8525fd921dab09155cb6f153f56559",
+  "shared_patch_sha256": "6b013c120cfe5f44e31bc92dd661f533b296b9f8176581d979bdb3ff0d16aff6",
+  "full_kwin_wayland_build": true,
+  "headless_test_executables": 3,
+  "source_version_admission_cases": 3,
+  "physical_switch_tested": false,
+  "suspend_tested": false,
+  "patched_compositor_installed": false,
+  "control_module_hotloaded": true,
+  "control_update_persistent": false,
+  "boot_image_changed": false,
+  "current_desktop": "Stock KDE Wayland 6.8.3, Intel, 1920x1200@165Hz, scale 1.25"
+}
