@@ -1,0 +1,18 @@
+{
+  "schema": 1,
+  "source": "Acer official PHN16-71 BIOS 1.18",
+  "source_archive_sha256": "651d65080cfa4cec3890f4da9686943648617185148e0b4677b855c810244d27",
+  "dmi_family": {
+    "vendor": "Acer",
+    "product": "Predator PHN16-71"
+  },
+  "method_sha256": {
+    "MXDS": "d106e9135e63de26957125472b22be08bb1068140aaa41a746451995bb923953",
+    "MXDM": "6581f7f5b8782a5f1c1a282ffa8192aa410c27e49d0eb39a4be7740a70fb0789",
+    "MXID": "171f919cf973597c974beef2880ffba2ee97aeb945f28701897dac92ef7144c1",
+    "LRST": "0a6c2d91e492e1b83574ec6b3250bd5f2eeb7fd574302614da6f7d966fd40566",
+    "GGOV": "a7133d7b867d6109493a2b819ce3decd4cc09ea88fdb55928a54ebde67150b46",
+    "SGOV": "70d5dc6f6fa19821b3f7a48e4743609d8acc78a969584a7c032721692ee6e5fe"
+  },
+  "admission_profile": false
+}

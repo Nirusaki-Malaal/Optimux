@@ -8,6 +8,21 @@ Only `acer-phn16-71-v120` is hardware-validated. The current backend is
 `intel-nvidia-blanking-v1`, with i915 and NVIDIA endpoints. AMD, Intel xe and
 different firmware sequences require another reviewed backend implementation.
 
+## Check another PHN16-71 variant
+
+Run `optimux compatibility` for a readable report, or add `--json` to export
+review evidence. Firmware tables may require root read access. The check reads
+DMI, PCI/sysfs and ACPI table bytes; it does not open GPU device nodes, evaluate
+ACPI methods or request switching. It shares table and method hashes rather than
+raw firmware or machine serial numbers.
+
+The `reference/` directory contains static method fingerprints from Acer's
+official BIOS 1.18 package. Matching code is evidence for reviewing a sibling
+variant, including the i7-13700HX/RTX 4060 model. It does not establish AML
+namespace identity, runtime GPIO values, panel wiring or physical correctness.
+Reference data never enters the kernel allowlist. KWin recovery and sleep/wake
+acceptance remain required before advertising support.
+
 ## Add a platform
 
 1. Add a JSON file under `profiles/` with a unique ID and exact DMI identity.

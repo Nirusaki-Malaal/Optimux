@@ -4,7 +4,7 @@ import re
 import textwrap
 
 TITLES = {'status': 'Overview', 'power': 'Power', 'logs': 'Activity',
-          'updates': 'Updates', 'rules': 'Application rules'}
+          'updates': 'Updates', 'rules': 'Application rules', 'compatibility': 'Compatibility'}
 ANSI = re.compile(r'\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07]*(?:\x07|\x1b\\))')
 
 
@@ -39,6 +39,27 @@ def rows(page, data, width, technical=False, selection=0):
 
     if data is None:
         add('Loading…', 'muted')
+    elif page == 'compatibility':
+        identity = data.get('identity', {})
+        heading('Hardware')
+        pair('Model', identity.get('product'))
+        pair('BIOS', identity.get('bios'))
+        pair('CPU', data.get('cpu'))
+        pair('Kernel', data.get('kernel'))
+        for gpu in data.get('gpus', []):
+            pair('GPU', ' / '.join(str(gpu.get(k) or 'Unknown') for k in ('vendor', 'device', 'driver')))
+        for panel in data.get('panels', []):
+            pair('Panel', panel['connector']+' / '+str(panel.get('status') or 'Unknown'))
+        heading('Compatibility evidence')
+        matches = data.get('method_code_matches', {})
+        pair('Reference methods', f'{sum(v is True for v in matches.values())}/{len(matches)} match')
+        pair('Reviewed firmware profile', ', '.join(data.get('exact_profiles', [])) or 'No exact match')
+        pair('KWin adapter', data.get('kwin', {}).get('state', 'Unknown'))
+        for reason in data.get('blockers', []):
+            add(reason, 'warn')
+        for error in data.get('firmware_errors', []):
+            add(error, 'muted')
+        add('Read-only evidence. This report does not enable switching.', 'muted')
     elif page == 'power':
         heading('NVIDIA power')
         devices = data.get('devices', [])

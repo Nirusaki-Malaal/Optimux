@@ -1,0 +1,14 @@
+{
+  "target": "PHN16-71 i7-13700HX RTX 4060 KDE Wayland",
+  "stage": "read-only compatibility collector and KWin alpha6 source",
+  "profile_admission_changed": false,
+  "raw_firmware_uploaded": false,
+  "method_fingerprints": 6,
+  "platform_test_cases": 18,
+  "terminal_test_cases": 21,
+  "policy_regression_cases": 81,
+  "checker_archive_sha256": "a56bafc71ec7e063c2c808ae6dc9f51df10f37dd9edb93de8c9f9924377ef9f3",
+  "checker_archive_bytes": 7720,
+  "physical_target_tested": false,
+  "sleep_wake_fixed": false
+}

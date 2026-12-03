@@ -674,7 +674,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "7248b0bca326eae761a5f58e36ac0818713b3dfa25b2dc8f1a578d9b985617c3",
+      "sha256": "bedbf754798e815aeea1de2cd1b4e987088aa36f4412f7b044e1a892877a0dba",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -707,7 +707,7 @@
     {
       "source": "release/launcher.py",
       "destination": "components/packaging/launcher.py",
-      "sha256": "eb758d7d4f0ae2d9b7a458d7d6de9154edb4994609e5762eb4dcab98dd4d19bc",
+      "sha256": "1b492e1b85df7166f0bb6b9381a19c6391a35bf516bf864af8b3e8c7bae17c46",
       "original_import_sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
     },
     {
@@ -1287,7 +1287,8 @@
     {
       "source": "platforms/README.md",
       "destination": "components/platforms/README.md",
-      "sha256": "322e0a316bc4138a779acf2730030217a638fe0846af61ad1b9592eb84cd5d1e"
+      "sha256": "e6b611ecc3e1698e131ebfd2016eef7defe17c645f18fcc94fbd503e6b1572db",
+      "original_import_sha256": "322e0a316bc4138a779acf2730030217a638fe0846af61ad1b9592eb84cd5d1e"
     },
     {
       "source": "platforms/profiles/acer-phn16-71-v120.json",
@@ -1347,7 +1348,7 @@
     {
       "source": "policy/terminal.py",
       "destination": "components/policy/terminal.py",
-      "sha256": "da0fbb797f2c209f47cb411e2ff61af6208a4b36bcfef62f6bc94e326bd5cfcb",
+      "sha256": "4086dd6cb255ac69cb51168e8b585227deb79d2f8f05707f648e54decf98dfc8",
       "original_import_sha256": "1fd7a209de80137d32c6f72663347f194e4d0145afe592c02dc01e98379ae866"
     },
     {
@@ -1369,13 +1370,23 @@
     {
       "source": "policy/terminal_views.py",
       "destination": "components/policy/terminal_views.py",
-      "sha256": "e3d2e67dd27c65586c08c787fe39a0aa7475985df8f16fd109e881573e6c0960",
+      "sha256": "ef2e712c86ddb9274edc8b2eb174f25473a369dccb556de10d5de0a38f924d89",
       "original_import_sha256": "66754a27b11a0360bc40f97430b99ea80cf1386118bcd65d6236d3aca7c0e1c9"
     },
     {
       "source": "kernel-handoff/core/drm_display_handoff.h",
       "destination": "components/kernel/handoff/core/drm_display_handoff.h",
       "sha256": "6917282a37339a15a37a1c07408b0ddd95b49d7b0c0a0a30f6137bf6826c6d01"
+    },
+    {
+      "source": "policy/hardware_check.py",
+      "destination": "components/policy/hardware_check.py",
+      "sha256": "d9dbe4ca0eadbba0155194e538d2fb78602f2c683abf1b635aa8d4e359061890"
+    },
+    {
+      "source": "platforms/reference/acer-phn16-71.json",
+      "destination": "components/platforms/reference/acer-phn16-71.json",
+      "sha256": "4852552f9406a2523454d067bf2142a390be0b0bc9299ea366d24dbeeb62a728"
     }
   ],
   "excluded": [

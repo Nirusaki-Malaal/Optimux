@@ -1,4 +1,6 @@
 import json
+import shutil
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -73,3 +75,21 @@ class SessionEntryMigrationTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Missing private'):
                 integrate.migrate_session_entries(root/'control', root)
             self.assertEqual(entry.read_text(), old)
+
+
+class CompatibilityLauncherTests(unittest.TestCase):
+    def test_read_only_report_bypasses_switch_profile_gate_only_for_that_command(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp);(root/'bin').mkdir();(root/'policy').mkdir()
+            launcher=root/'bin/optimus-control'
+            source=Path(__file__).resolve().parents[2]/'components/packaging/launcher.py'
+            shutil.copyfile(source,launcher)
+            (root/'installation.json').write_text(json.dumps(dict(runtime='/missing-runtime',backend='kwin',shell='none',platform_profile='unreviewed')))
+            (root/'policy/terminal.py').write_text('def main(args):\n    print("read-only compatibility report")\n    return 0\n')
+            (root/'policy/platform_profiles.py').write_text('def session_profile(*args):\n    raise ValueError("Switch profile must remain blocked")\n')
+            result=subprocess.run([sys.executable,str(launcher),'--terminal','compatibility'],capture_output=True,text=True)
+            self.assertEqual(result.returncode,0,result.stderr)
+            self.assertIn('read-only compatibility report',result.stdout)
+            result=subprocess.run([sys.executable,str(launcher),'--terminal','status'],capture_output=True,text=True)
+            self.assertNotEqual(result.returncode,0)
+            self.assertIn('Switch profile must remain blocked',result.stderr)

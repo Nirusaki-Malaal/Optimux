@@ -11,6 +11,17 @@ from terminal_views import rows, plain
 
 
 class ViewTests(unittest.TestCase):
+    def test_compatibility_report_is_readable_without_a_compositor(self):
+        data = dict(identity=dict(product='Predator PHN16-71',bios='V1.18'),
+                    cpu='i7-13700HX',method_code_matches=dict(MXDS=True),
+                    kwin=dict(state='unavailable'),blockers=['Sleep/wake unverified'])
+        with patch.dict(terminal.os.environ, {'OPTIMUS_CONTROL_ROOT':'/fixture'}), patch.object(terminal.sys.stdin,'isatty',return_value=False), patch.object(terminal.Backend,'connect',side_effect=AssertionError('Must not discover a session')), patch.object(terminal.Backend,'compatibility',return_value=data), contextlib.redirect_stdout(io.StringIO()) as output:
+            terminal.main(['compatibility'])
+        text = output.getvalue()
+        self.assertIn('i7-13700HX',text)
+        self.assertIn('Sleep/wake unverified',text)
+        self.assertNotIn('method_code_matches',text)
+
     def test_power_labels_replace_raw_keys_and_hide_build_ids(self):
         value = dict(devices=[dict(runtime_status='suspended', power_state='D3cold', active_ms='60000', suspended_ms='120000', d3cold_allowed='1', control='auto', pci='0000:05:00.0')], reboot_required=False, fine_grained_explicitly_selected=True, loaded_nvidia_build_id='secret-hash')
         text = plain('power', value)
@@ -47,7 +58,7 @@ class ViewTests(unittest.TestCase):
             self.assertEqual(text.startswith('{'), machine)
 
     def test_direct_read_commands_enter_the_requested_tui_page(self):
-        for command in ('status', 'power', 'logs', 'updates', 'rules'):
+        for command in ('status', 'power', 'logs', 'updates', 'rules', 'compatibility'):
             with self.subTest(command=command), patch.dict(terminal.os.environ, {'OPTIMUS_CONTROL_ROOT': '/fixture'}), patch.object(terminal.sys.stdin, 'isatty', return_value=True), patch.object(terminal.sys.stdout, 'isatty', return_value=True), patch.object(terminal.curses, 'wrapper') as wrapper, patch.object(terminal, 'dashboard') as dashboard:
                 terminal.main([command])
                 wrapper.call_args.args[0](object())

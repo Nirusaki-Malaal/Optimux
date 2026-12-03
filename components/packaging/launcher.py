@@ -17,6 +17,9 @@ env=dict(os.environ,OPTIMUS_CONTROL_ROOT=str(ROOT),OPTIMUS_BACKEND=config['backe
 env['OPTIMUS_TELEMETRY_PROFILE']=config.get('telemetry','intel-nvidia')
 base=Path(env.get('XDG_RUNTIME_DIR',f'/run/user/{os.getuid()}'))
 os.environ.update(env);sys.path.insert(0,str(ROOT/'policy'))
+if sys.argv[1:2] == ['--terminal'] and [arg for arg in sys.argv[2:] if arg != '--json'] == ['compatibility']:
+    from terminal import main
+    raise SystemExit(main(sys.argv[2:]) or 0)
 from platform_profiles import session_profile
 profile=session_profile(ROOT,config)
 env.pop('OPTIMUX_PLATFORM_PROFILE',None)

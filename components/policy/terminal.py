@@ -95,10 +95,15 @@ class Backend:
                 result[name] = {'error': str(error)}
         return result
 
+    def compatibility(self):
+        from hardware_check import collect
+        return collect()
+
 
 ITEMS = [('intel', 'Switch to Intel'), ('nvidia', 'Switch to NVIDIA'),
          ('auto', 'Auto mode'), ('manual', 'Manual mode'), ('power', 'Power details'),
          ('logs', 'Logs'), ('updates', 'Update queue'), ('rules', 'Application rules'),
+         ('compatibility', 'Hardware compatibility'),
          ('gui', 'Open graphical control')]
 
 
@@ -252,7 +257,7 @@ def dashboard(screen, backend, initial='status', initial_snapshot=None):
             if not inflight:
                 return
             message = 'Waiting for the current operation to finish.'
-        elif key in (ord('1'), ord('2'), ord('3'), ord('4'), ord('5')):
+        elif ord('1') <= key < ord('1') + len(TITLES):
             page = list(TITLES)[key-ord('1')]
             scroll = 0
             last_refresh = 0
@@ -312,7 +317,7 @@ def main(argv=None):
     parser = argparse.ArgumentParser(prog='optimux', description='Optimux terminal control')
     parser.add_argument('--json', action='store_true', help='Explicit machine-readable output')
     parser.add_argument('command', nargs='?', default='tui',
-                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'rules', 'gui', 'policy', 'session'])
+                        choices=['tui', 'status', 'power', 'switch', 'mode', 'logs', 'updates', 'rules', 'compatibility', 'gui', 'policy', 'session'])
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     root = Path(os.environ['OPTIMUS_CONTROL_ROOT'])

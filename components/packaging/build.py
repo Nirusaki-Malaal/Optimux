@@ -71,6 +71,9 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     core['bin/optimus-session']=source/'release/session.py'
     core['share/niri-default.kdl']=source/'niri-upstream/resources/default-config.kdl'
     core['policy/sensors/__init__.py']=source/'policy/sensors/__init__.py'
+    core['policy/hardware_check.py']=source/'policy/hardware_check.py'
+    for reference in sorted((source/'platforms/reference').glob('*.json')):
+        core['share/compatibility/'+reference.name]=reference
     core['share/doc/COMPONENTS.md']=source/'COMPONENTS.md'
     core['share/doc/POLICY.md']=source/'policy/README.md'
     component('policy-core',core)
