@@ -1,0 +1,14 @@
+{
+  "installed_prefix": "/opt/optimux/compositors/kwin/6.8.3-alpha6",
+  "sddm_session": "Plasma (Optimux Test)",
+  "version": "6.8.3",
+  "private_library_loading_verified": true,
+  "runtime_module_dependencies_checked": 48,
+  "session_and_recipe_unit_cases": 7,
+  "systemd_unit_verified": true,
+  "stock_desktop_replaced": false,
+  "patched_session_started": false,
+  "physical_switch_tested": false,
+  "suspend_tested": false,
+  "coordinator_update_current_boot_only": true
+}

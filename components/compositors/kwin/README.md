@@ -76,3 +76,17 @@ do not prove physical switching or runtime commit-queue admission. The controlle
 tests run its real default opt-out and missing-device/session paths with a Noop
 session and no DRM devices; they do not simulate a successful hardware handoff. Workload qualification
 and process evidence live in the shared policy core rather than the KWin adapter.
+
+## Local experimental session
+
+`install.py` installs a complete staged KWin runtime under a new version in
+`/opt/optimux/compositors/kwin/` and adds **Plasma (Optimux Test)** to SDDM.
+It verifies private-library loading and retains the distribution's Plasma entry.
+The launcher selects the private runtime through a user-runtime systemd override
+and removes that override on session exit. It refuses to replace an active KWin.
+
+The test session enables the manual test interface. It does not enable automatic
+switching or verify physical presentation. Return to Intel before leaving an
+experimental handoff session while teardown recovery remains incomplete.
+The software-adoption coordinator update loaded for the current development boot
+is not yet part of the boot image. Rebooting restores that image's older module.
