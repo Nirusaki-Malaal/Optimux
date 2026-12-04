@@ -761,10 +761,10 @@ index c41be11..0c56f6f 100644
      bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_handoff_frame.cpp b/src/backends/drm/drm_handoff_frame.cpp
 new file mode 100644
-index 0000000..1f1060a
+index 0000000..4591fb8
 --- /dev/null
 +++ b/src/backends/drm/drm_handoff_frame.cpp
-@@ -0,0 +1,141 @@
+@@ -0,0 +1,143 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_handoff_frame.h"
 +#include "drm_buffer.h"
@@ -815,22 +815,24 @@ index 0000000..1f1060a
 +            current->doneCurrent();
 +        }
 +    });
++    QStringList errors;
 +    for (const bool allowVulkan : {true, false}) {
++        const auto path = allowVulkan ? QStringLiteral("negotiated") : QStringLiteral("EGL linear bridge");
 +        auto factory = allowVulkan ? MultiGpuSwapchain::createForScanout : MultiGpuSwapchain::createForScanoutEgl;
 +        auto allocation = factory(sourceDevice, target->drmDevice(),
 +            source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
 +            crtc->primaryPlane()->formats());
-+        if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) { continue; }
++        if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) { errors.append(path + QStringLiteral(" allocation/format rejected")); continue; }
 +        auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
 +        auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
 +        sourceRelease->setBuffer(source->buffer());
 +        auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
-+        if (!copy || !copy->buffer || !copy->sync.isValid()) { continue; }
++        if (!copy || !copy->buffer || !copy->sync.isValid()) { errors.append(path + QStringLiteral(" import/blit/fence failed")); continue; }
 +        auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
-+        if (!framebuffer) { continue; }
++        if (!framebuffer) { errors.append(path + QStringLiteral(" DRM framebuffer import failed")); continue; }
 +        return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
 +    }
-+    return std::unexpected(QStringLiteral("Neither Vulkan nor EGL produced a fenced GPU scanout snapshot"));
++    return std::unexpected(errors.join(QStringLiteral("; ")) + QStringLiteral("; source format=0x%1 modifier=0x%2").arg(source->buffer()->format(), 0, 16).arg(source->buffer()->modifier(), 0, 16));
 +}
 +}
 +
@@ -2162,10 +2164,10 @@ index c78a80a..4e2f08e 100644
                   uint32_t refreshRate, OutputTransform transform, double scale,
                   const QString &description);
 diff --git a/src/multigpuswapchain.cpp b/src/multigpuswapchain.cpp
-index 59820d8..7b03e85 100644
+index 59820d8..5f9c5a8 100644
 --- a/src/multigpuswapchain.cpp
 +++ b/src/multigpuswapchain.cpp
-@@ -395,6 +395,35 @@ std::optional<MultiGpuSwapchain::AllocationInfo> MultiGpuSwapchain::createForSca
+@@ -395,6 +395,53 @@ std::optional<MultiGpuSwapchain::AllocationInfo> MultiGpuSwapchain::createForSca
      };
  }
  
@@ -2175,25 +2177,43 @@ index 59820d8..7b03e85 100644
 +{
 +    auto destination = GpuManager::self()->compatibleRenderDevice(targetDevice);
 +    if (!destination || sourceDevice->isInReset() || destination->isInReset()) { return std::nullopt; }
-+    const auto sourceModifiers = destination->eglDisplay()->allSupportedDrmFormats()[format].intersected(modifiers);
-+    const auto fmt = chooseFormat(format, destination->eglDisplay()->nonExternalOnlySupportedDrmFormats(), importFormats);
-+    if (sourceModifiers.empty() || !fmt) { return std::nullopt; }
++    const auto sourceModifiers = sourceDevice->eglDisplay()->allSupportedDrmFormats()[format].intersected(modifiers);
++    FormatModifierMap linearImports;
++    const auto destinationFormats = destination->eglDisplay()->allSupportedDrmFormats();
++    for (auto it = destinationFormats.begin(); it != destinationFormats.end(); ++it) {
++        if (it.value().contains(DRM_FORMAT_MOD_LINEAR)) {
++            linearImports.insert(it.key(), {DRM_FORMAT_MOD_LINEAR});
++        }
++    }
++    const auto intermediate = chooseFormat(format, sourceDevice->eglDisplay()->nonExternalOnlySupportedDrmFormats(), linearImports);
++    if (sourceModifiers.empty() || !intermediate) { return std::nullopt; }
++    const auto target = chooseFormat(intermediate->format, destination->eglDisplay()->nonExternalOnlySupportedDrmFormats(), importFormats);
++    if (!target) { return std::nullopt; }
 +    auto previous = EglContext::currentContext();
 +    const auto restore = qScopeGuard([previous]() { if (previous) { (void)previous->makeCurrent(); } });
-+    auto context = destination->eglContext();
-+    if (!context || !context->makeCurrent()) { return std::nullopt; }
++    auto sourceContext = sourceDevice->eglContext();
++    if (!sourceContext || !sourceContext->makeCurrent()) { return std::nullopt; }
++    // Decode source-specific tiling on its own GPU. The bridge is linear and CPU-unmapped.
 +    GraphicsBufferOptions options{
 +        .size = size,
-+        .format = fmt->format,
-+        .modifiers = fmt->modifiers,
++        .format = intermediate->format,
++        .modifiers = {DRM_FORMAT_MOD_LINEAR},
 +        .software = false,
-+        .scanout = true,
++        .scanout = false,
 +        .render = true,
 +    };
-+    auto swapchain = EglSwapchain::create(targetDevice->allocator(), context, options);
-+    if (!swapchain) { return std::nullopt; }
++    auto bridgeAllocator = sourceDevice->isNvidia() ? destination->allocator() : sourceDevice->allocator();
++    auto first = EglSwapchain::create(bridgeAllocator, sourceContext, options);
++    if (!first) { return std::nullopt; }
++    auto targetContext = destination->eglContext();
++    if (!targetContext || !targetContext->makeCurrent()) { return std::nullopt; }
++    options.format = target->format; options.modifiers = target->modifiers; options.scanout = true;
++    auto second = EglSwapchain::create(targetDevice->allocator(), targetContext, options);
++    if (!second) { return std::nullopt; }
 +    return AllocationInfo{
-+        .swapchain = std::make_unique<MultiGpuSwapchain>(std::make_unique<EglMultiGpuCopy>(destination, std::move(swapchain)), nullptr, format),
++        .swapchain = std::make_unique<MultiGpuSwapchain>(
++            std::make_unique<EglMultiGpuCopy>(sourceDevice, std::move(first)),
++            std::make_unique<EglMultiGpuCopy>(destination, std::move(second)), format),
 +        .importModifiers = sourceModifiers,
 +    };
 +}
