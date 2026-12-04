@@ -139,7 +139,7 @@ class PolicyService:
     def journal_path(self):
         return paths().with_suffix('.transition.json')
     def commissioned(self):
-        return not getattr(self,'persistence_error',None) and not getattr(self,'recovery_gate',False) and self.config.get('execution_enabled') is True and (self.config.get('commissioned_identity')==self.identity or self.config.get('operator_authorized_identity')==self.identity)
+        return getattr(adapter,'AUTO_SUPPORTED',True) and not getattr(self,'persistence_error',None) and not getattr(self,'recovery_gate',False) and self.config.get('execution_enabled') is True and (self.config.get('commissioned_identity')==self.identity or self.config.get('operator_authorized_identity')==self.identity)
     def commit_config(self,config):
         validate_config(config)
         try:atomic_json(config_path(),config)
@@ -156,6 +156,7 @@ class PolicyService:
             if command=='mode':
                 mode=request.get('mode')
                 if mode not in ('auto','manual'):raise ValueError('Mode must be auto or manual')
+                if mode=='auto' and not getattr(adapter,'AUTO_SUPPORTED',True):raise ValueError('Automatic policy is not available for this compositor yet')
                 previous=self.config['mode']
                 config=copy.deepcopy(self.config);config['mode']=mode;self.commit_config(config)
                 if mode=='auto' and previous!='auto':

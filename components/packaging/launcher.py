@@ -9,8 +9,11 @@ ROOT=Path(__file__).resolve().parent.parent
 config=json.loads((ROOT/'installation.json').read_text())
 runtime=config['runtime']
 runtime=ROOT/'runtime' if runtime=='@release/runtime' else Path(runtime)
-env=dict(os.environ,OPTIMUS_CONTROL_ROOT=str(ROOT),OPTIMUS_BACKEND=config['backend'],
-         OPTIMUS_MANUAL_RUNTIME=str(runtime),OPTIMUS_SHELL_PARTICIPANT=config['shell'],
+sys.path.insert(0,str(ROOT/'policy'))
+from session_backend import session_backend
+selected_backend=session_backend(config['backend'])
+env=dict(os.environ,OPTIMUS_CONTROL_ROOT=str(ROOT),OPTIMUS_BACKEND=selected_backend,
+         OPTIMUS_MANUAL_RUNTIME=str(runtime),OPTIMUS_SHELL_PARTICIPANT='none' if selected_backend=='kwin' else config['shell'],
          OPTIMUS_SHELL_TOOLS=str(ROOT/'plugins/noctalia'),OPTIMUS_X11_PROBE=str(ROOT/'libexec/x11-probe'),
          OPTIMUS_NVML_BINDINGS=str(ROOT/'vendor'),OPTIMUS_POLICY_SERVICE=str(ROOT/'policy/service.py'),
          OPTIMUS_BACKEND_CLI=str(ROOT/'policy/backend_cli.py'))
@@ -32,7 +35,7 @@ if sys.argv[1:2]==['--terminal']:
         print(str(error), file=sys.stderr)
         raise SystemExit(1)
 from adapters import load
-adapter=load(config['backend']);env.update(adapter.discover(base,env.get('WAYLAND_DISPLAY')))
+adapter=load(selected_backend);env.update(adapter.discover(base,env.get('WAYLAND_DISPLAY')))
 env.setdefault('XDG_RUNTIME_DIR',str(base))
 if sys.argv[1:2]==['--policy']:
     os.execve(sys.executable,[sys.executable,str(ROOT/'policy/service.py'),*sys.argv[2:]],env)

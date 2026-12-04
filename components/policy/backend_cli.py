@@ -13,7 +13,7 @@ def main():
     parser.add_argument('target',nargs='?')
     args=parser.parse_args();adapter=load()
     if args.command=='capabilities':
-        print(json.dumps(dict(api_version=adapter.API_VERSION,backend=adapter.BACKEND_ID)))
+        print(json.dumps(dict(api_version=adapter.API_VERSION,backend=adapter.BACKEND_ID,automatic_switching=getattr(adapter,'AUTO_SUPPORTED',True),manual_switching=getattr(adapter,'MANUAL_SUPPORTED',True))))
     elif args.command=='status':print(json.dumps(adapter.display_status()))
     else:
         import service

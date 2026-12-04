@@ -84,6 +84,7 @@ class CompatibilityLauncherTests(unittest.TestCase):
             launcher=root/'bin/optimus-control'
             source=Path(__file__).resolve().parents[2]/'components/packaging/launcher.py'
             shutil.copyfile(source,launcher)
+            shutil.copyfile(source.parents[1]/'policy/session_backend.py',root/'policy/session_backend.py')
             (root/'installation.json').write_text(json.dumps(dict(runtime='/missing-runtime',backend='kwin',shell='none',platform_profile='unreviewed')))
             (root/'policy/terminal.py').write_text('def main(args):\n    print("read-only compatibility report")\n    return 0\n')
             (root/'policy/platform_profiles.py').write_text('def session_profile(*args):\n    raise ValueError("Switch profile must remain blocked")\n')

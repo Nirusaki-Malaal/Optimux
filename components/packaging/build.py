@@ -60,7 +60,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
                 if hashlib.sha256(data).hexdigest()!=records[target]['sha256']:raise ValueError('Build input changed during packaging: '+target)
         inventory[name]=dict(archive=str(path.relative_to(output)),sha256=sha(path),requires=list(requires),files=records)
     core={}
-    for name in ('terminal.py','terminal_views.py','power_status.py','engine.py','observations.py','processes.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
+    for name in ('session_backend.py','terminal.py','terminal_views.py','power_status.py','engine.py','observations.py','processes.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
         core['policy/'+name]=source/'policy'/name
     core['policy/adapters/__init__.py']=source/'policy/adapters/__init__.py'
     core['libexec/system-session']=source/'tools/system/session.py'
@@ -81,6 +81,8 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
         'policy/adapters/niri_session.py':source/'policy/adapters/niri_session.py',
         'policy/confirm_report.py':source/'policy/confirm_report.py','policy/confirm_roundtrip.py':source/'policy/confirm_roundtrip.py',
         'manifests/adapters/niri.json':b'{"id":"niri","api_version":1,"module":"adapters.niri"}\n'},['policy-core'])
+    component('adapter-kwin',{'policy/adapters/kwin.py':source/'policy/adapters/kwin.py',
+        'manifests/adapters/kwin.json':b'{"id":"kwin","api_version":1,"module":"adapters.kwin"}\n'},['policy-core'])
     component('telemetry-intel-nvidia',{'policy/sensors/intel_nvidia.py':source/'policy/sensors/intel_nvidia.py',
         'policy/nvml_probe.py':source/'policy/nvml_probe.py',
         'vendor/pynvml.py':nvml/'pynvml.py',
@@ -126,8 +128,8 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     component(profile_component,{'manifests/profiles/'+platform_id+'.json':(json.dumps(profile,indent=2)+'\n').encode(),
         'share/platforms/'+platform_id+'.json':(json.dumps(hardware,indent=2)+'\n').encode()},['telemetry-intel-nvidia','x11-provenance'])
     result=dict(schema=1,version=version,channel='alpha',arch='x86_64',distributions=['arch'],components=inventory,
-                platform=profile,compositors=dict(niri='implemented',kwin='not implemented',mutter='not implemented'),
-                default_backend='niri',platform_component=platform_component,default_components=['gui','adapter-niri',profile_component,'shell-noctalia','update-queue'],
+                platform=profile,compositors=dict(niri='implemented',kwin='experimental observation',mutter='not implemented'),
+                default_backend='niri',platform_component=platform_component,default_components=['gui','adapter-niri','adapter-kwin',profile_component,'shell-noctalia','update-queue'],
                 automatic_switching_enabled_on_install=False,checksum_authentication='local bundle checksums; no publisher signature')
     (output/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
     shutil.copy2(source/'release/README.md',output/'README.md')

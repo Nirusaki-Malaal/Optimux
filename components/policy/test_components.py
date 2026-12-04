@@ -26,7 +26,8 @@ class ComponentsTests(unittest.TestCase):
             self.assertEqual(r['state'],'inhibited');self.assertIsNone(r['recommendation'])
     def test_only_implemented_adapters_are_selectable(self):
         self.assertEqual(load('niri').BACKEND_ID,'niri')
-        for name in ('kwin','mutter','../../invalid'):
+        self.assertEqual(load('kwin').BACKEND_ID,'kwin')
+        for name in ('mutter','../../invalid'):
             with self.assertRaises(RuntimeError):load(name)
     def test_session_launch_preserves_config_and_sets_install_paths(self):
         from adapters import niri_session

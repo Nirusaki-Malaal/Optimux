@@ -5,13 +5,14 @@
     {
       "source": "policy/README.md",
       "destination": "components/policy/README.md",
-      "sha256": "ff7714bddcc1b3e190808344768b99843368f86d3f529a12d863e4197375ec60",
+      "sha256": "4757ddf2bf38af4b42570fb0aa975ceb12713524721ddb8fef23c1df0eff4644",
       "original_import_sha256": "070735128f4d39680cb40d14ea77a722b66aca046cf545a07357f10c80072440"
     },
     {
       "source": "policy/adapters/__init__.py",
       "destination": "components/policy/adapters/__init__.py",
-      "sha256": "f04d19b3168255d6398874d26b93f491685e108c56f11070c001113ee389c744"
+      "sha256": "f7cd3c7d6bbdb9ae8722e8d42b8bac611fb6599589c06ff570d7bd633418a95b",
+      "original_import_sha256": "f04d19b3168255d6398874d26b93f491685e108c56f11070c001113ee389c744"
     },
     {
       "source": "policy/adapters/niri.py",
@@ -33,7 +34,8 @@
     {
       "source": "policy/backend_cli.py",
       "destination": "components/policy/backend_cli.py",
-      "sha256": "a2109796f98b6ab136995be55930641da4169a6fbd2113272cca095490a2bfcb"
+      "sha256": "e55387c8f73cb1d8f3ba9f974eb926853a00967b14548b60d9e311aa147e1b61",
+      "original_import_sha256": "a2109796f98b6ab136995be55930641da4169a6fbd2113272cca095490a2bfcb"
     },
     {
       "source": "policy/confirm_report.py",
@@ -106,7 +108,7 @@
     {
       "source": "policy/service.py",
       "destination": "components/policy/service.py",
-      "sha256": "495e1b6ad4b2f105ccb26f1e0d249bf2c6506556ea161845642ce52d7c852491",
+      "sha256": "fdb036c2e9660ab7a28b5ae37881082a65bac6a564508d2b2a10f99b5a15f511",
       "original_import_sha256": "2ca7eb14d2f827dcef77ed6232d295953da40e61ff1d047af3e9a1fcc4dc9c86"
     },
     {
@@ -117,7 +119,7 @@
     {
       "source": "policy/test_components.py",
       "destination": "components/policy/test_components.py",
-      "sha256": "fe7a3d6d457df3ed9b4cf2a4c754988807f9bf439f8ac5b7a71142384c1d807f",
+      "sha256": "9913f198cdcc055ff16dc4f7b3e3259e9cd274c62f8408910b36e6f648972f68",
       "original_import_sha256": "fff95f7c06890c471eb341c64e303a654ea02cbf9c0756f027d1d6933114d779"
     },
     {
@@ -674,7 +676,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "bedbf754798e815aeea1de2cd1b4e987088aa36f4412f7b044e1a892877a0dba",
+      "sha256": "9dd401e84bc373e7b83eed6e8745219dfcdc923dfed56bc8374d2c5142ab3e9c",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -707,7 +709,7 @@
     {
       "source": "release/launcher.py",
       "destination": "components/packaging/launcher.py",
-      "sha256": "1b492e1b85df7166f0bb6b9381a19c6391a35bf516bf864af8b3e8c7bae17c46",
+      "sha256": "858976c33e2b744f8ee3fdd83a298f2b05502b6769c4dd70aa4edb66e99139fd",
       "original_import_sha256": "a137e5bf815659ebcbc1416decb1c76a5c03c6f1ad09c3a6e45e954e04c3dbeb"
     },
     {
@@ -1387,6 +1389,21 @@
       "source": "platforms/reference/acer-phn16-71.json",
       "destination": "components/platforms/reference/acer-phn16-71.json",
       "sha256": "4852552f9406a2523454d067bf2142a390be0b0bc9299ea366d24dbeeb62a728"
+    },
+    {
+      "source": "policy/adapters/kwin.py",
+      "destination": "components/policy/adapters/kwin.py",
+      "sha256": "4758d394f9e1b5c95161855a1b09fcc265843bfb19bc44eea9589e2a5bd14155"
+    },
+    {
+      "source": "policy/session_backend.py",
+      "destination": "components/policy/session_backend.py",
+      "sha256": "d5f04751a65fc3891777755c5a120dc4f40094d990fe8c1c6f739e36c6b94ddf"
+    },
+    {
+      "source": "policy/test_kwin.py",
+      "destination": "components/policy/test_kwin.py",
+      "sha256": "afc7113c221de65b756af101cdf9e6f89cf33434300fe2713f5837b3fcf2cd28"
     }
   ],
   "excluded": [

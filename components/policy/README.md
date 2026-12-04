@@ -68,3 +68,12 @@ python3 -m unittest discover -s components/policy -p 'test_*.py'
 ```
 
 Software tests do not establish physical image, input or sleep/wake correctness.
+
+## KDE observation
+
+The frontend selects the KWin adapter in KDE sessions and retains Niri as the
+configured fallback for Niri sessions. Patched KWin supplies the current panel
+owner and native-rendering state; KScreen supplies resolution, refresh and scale.
+KWin GUI actuation and automatic switching remain disabled pending manual
+handoff acceptance. The observation adapter never interprets missing workload
+telemetry as idle demand and does not claim physical visibility.
