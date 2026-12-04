@@ -95,6 +95,9 @@ do not prove physical switching or runtime commit-queue admission. The controlle
 tests run its real default opt-out and missing-device/session paths with a Noop
 session and no DRM devices; they do not simulate a successful hardware handoff. Workload qualification
 and process evidence live in the shared policy core rather than the KWin adapter.
+Output rebinding stores the adopted layout before connector rediscovery, preventing
+an old per-connector profile from replacing the source scale or mode. A store/replay
+regression test covers replacing a stale 100% endpoint preference with 125%.
 
 ## Local experimental session
 

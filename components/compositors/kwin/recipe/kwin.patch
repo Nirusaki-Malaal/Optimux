@@ -179,14 +179,18 @@ index 0000000..2673abf
 +#include "test_optimux_controller.moc"
 diff --git a/autotests/test_output_rebind.cpp b/autotests/test_output_rebind.cpp
 new file mode 100644
-index 0000000..9bff457
+index 0000000..092ca74
 --- /dev/null
 +++ b/autotests/test_output_rebind.cpp
-@@ -0,0 +1,105 @@
+@@ -0,0 +1,127 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Tests the actual LogicalOutput class with backend presentation doubled. */
 +#include "core/backendoutput.h"
 +#include "core/output.h"
++#include "outputconfigurationstore.h"
++#include "core/outputconfiguration.h"
++#include "utils/orientationsensor.h"
++#include <QStandardPaths>
 +#include <QSignalSpy>
 +#include <QTest>
 +
@@ -206,6 +210,7 @@ index 0000000..9bff457
 +        state.currentMode = std::make_shared<OutputMode>(OutputModeline(QSize(1920, 1200), 165002));
 +        state.modes = {state.currentMode};
 +        state.scale = 1.25;
++        state.scaleSetting = 1.25;
 +        state.uuid = id;
 +        state.enabled = true;
 +        setState(state);
@@ -217,6 +222,7 @@ index 0000000..9bff457
 +    {
 +        auto state = m_state;
 +        state.scale = scale;
++        state.scaleSetting = scale;
 +        setState(state);
 +    }
 +};
@@ -225,6 +231,22 @@ index 0000000..9bff457
 +{
 +    Q_OBJECT
 +private Q_SLOTS:
++    void storedAdoptedScaleReplacesStaleConnectorPreference()
++    {
++        QStandardPaths::setTestModeEnabled(true);
++        HandoffTestOutput source(QStringLiteral("eDP-1"), QStringLiteral("source-panel"));
++        HandoffTestOutput target(QStringLiteral("eDP-2"), QStringLiteral("target-panel"));
++        OutputConfigurationStore store;
++        store.clear();
++        target.setTestScale(1.0);
++        store.storeConfig({&target}, false);
++        target.setTestScale(source.scale());
++        store.storeConfig({&target}, false);
++        auto restored = store.queryConfig({&target}, false, AccelerometerOrientation::Undefined, false);
++        QVERIFY(restored.has_value());
++        QCOMPARE(restored->first.changeSet(&target)->scaleSetting.value(), 1.25);
++    }
++
 +    void sameBackendDoesNotDuplicateConnections()
 +    {
 +        HandoffTestOutput backend(QStringLiteral("eDP-1"), QStringLiteral("panel"));
@@ -2292,10 +2314,10 @@ index 323744b..802d832 100644
      std::optional<Ret> copyWithVulkanToCpu(GraphicsBuffer *buffer, const Region &damage, FileDescriptor &&sync, OutputFrame *frame,
                                             const std::shared_ptr<SyncReleasePoint> &releasePoint);
 diff --git a/src/workspace.cpp b/src/workspace.cpp
-index 7f906db..f4cfd14 100644
+index 7f906db..8534fa4 100644
 --- a/src/workspace.cpp
 +++ b/src/workspace.cpp
-@@ -1328,6 +1328,35 @@ static bool wantsToManage(const BackendOutput *output)
+@@ -1328,6 +1328,40 @@ static bool wantsToManage(const BackendOutput *output)
      return output->isEnabled() && !output->isNonDesktop();
  }
  
@@ -2322,6 +2344,11 @@ index 7f906db..f4cfd14 100644
 +    }
 +    target->ref();
 +    logical->rebindBackendOutput(target);
++    // The next connector query must replay the adopted layout, not an old endpoint profile.
++    auto handoffOutputs = kwinApp()->outputBackend()->outputs();
++    handoffOutputs.removeAll(source);
++    if (!handoffOutputs.contains(target)) { handoffOutputs.append(target); }
++    m_outputConfigStore->storeConfig(handoffOutputs, m_lidSwitchTracker->isLidClosed());
 +    Q_EMIT logical->changed();
 +    Q_EMIT outputsChanged();
 +    source->unref();
