@@ -12,8 +12,8 @@ import time
 API_VERSION=1
 BACKEND_ID='kwin'
 AUTO_SUPPORTED=False
-MANUAL_SUPPORTED=False
-LIMITATION='Experimental KWin is connected. GUI switching and Auto are pending manual handoff validation.'
+MANUAL_SUPPORTED=True
+LIMITATION='Experimental KWin manual switching; physical validation is pending. Auto is disabled.'
 
 
 def decode_reply(text):
@@ -96,14 +96,17 @@ def display_status():
     panel=panels[0]
     mode=next(item for item in panel['modes'] if item['id']==panel['currentModeId'])
     route=state.get('route','unknown')
+    from adapters.kwin_manual import busy
+    pending=busy()
+    allowed=state.get('manual_api')==1 and state.get('experimental_enabled') is True and state.get('controller_ready') is True and state.get('session_active') is True and not state.get('busy') and not pending and state.get('phase') in ('idle','unbound') and (state.get('bound') or route=='intel')
     return dict(backend='kwin',route=route,phase=state.get('phase','unknown'),
                 gpu='NVIDIA graphics' if route=='nvidia' else 'Intel integrated graphics' if route=='intel' else 'Unknown GPU',
                 integrated_id='intel',discrete_id='nvidia',integrated_name='Intel',discrete_name='NVIDIA',
-                available=state.get('session_active') is True,available_targets=[],
-                switch_in_progress=state.get('busy') is True,native=state.get('native') is True,
+                available=state.get('session_active') is True,available_targets=[target for target in ('intel','nvidia') if target!=route] if allowed else [],
+                switch_in_progress=pending or state.get('busy') is True,native=state.get('native') is True,
                 output=panel['name'],refresh=f'{mode["refreshRate"]:.0f} Hz',scale=f'{panel["scale"]*100:.0f}%',
                 resolution=f'{mode["size"]["width"]} × {mode["size"]["height"]}',
-                limitation=LIMITATION,error=state.get('error') or state.get('controller_error') or None)
+                limitation=LIMITATION if state.get('manual_api')==1 else 'Login to Plasma (Optimux Test) with KWin alpha9 or newer to enable manual switching.',error=state.get('error') or state.get('controller_error') or None)
 
 
 class Events:
@@ -128,6 +131,8 @@ def reject_execution(*args,**kwargs):
     raise RuntimeError(LIMITATION)
 
 
-manual_switch=reject_execution
+def manual_switch(target,log):
+    from adapters.kwin_manual import switch
+    return switch(target,log)
 executor=SimpleNamespace(identity=identity,validate_reports=reject_execution,
                          desktop_ready=lambda *args,**kwargs:False,execute=reject_execution)

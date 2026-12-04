@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "id": "kwin-6.8.4-optimux-alpha8",
+  "id": "kwin-6.8.4-optimux-alpha9",
   "sources": {
     "kwin": {
       "repository": "https://invent.kde.org/plasma/kwin.git",
       "tag": "v6.8.4",
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
-      "patched_tree": "e5b57ca2ee918574afb5768dc8719976faaaf6d5",
+      "patched_tree": "f586eed8d3546605f620aa2d78e71862f47974a4",
       "patch": "kwin.patch",
-      "patch_sha256": "7c3e4cb2b11b12ab5b336315f16ff5dd65b85e6a2918cad46195c241686d1df3",
+      "patch_sha256": "1fe86ea372c03eff06af965f79c88a16ec662b58b1d68fef69f1392448728069",
       "compatible_bases": [
         {
           "tag": "v6.8.3",
           "base_commit": "3e528155d822d41285a509d09751a88fa956267f",
-          "patched_tree": "ac318f192f34e78c18de19cae375207fac42016a"
+          "patched_tree": "6e022557882769f62a82466181f37d7ec75c2895"
         }
       ]
     }
@@ -29,10 +29,12 @@
     "preflight": true,
     "scanout_probe": true,
     "manual_controller": "experimental",
-    "operator_confirmation_required": true,
+    "operator_confirmation_required": false,
     "software_adoption_capability_required": true,
     "retained_snapshot_privacy_blanking": true,
-    "resume_reauthorization": "experimental"
+    "resume_reauthorization": "experimental",
+    "manual_api": 1,
+    "software_adoption_ack": true
   },
   "shared_components": [
     "handoff-client",

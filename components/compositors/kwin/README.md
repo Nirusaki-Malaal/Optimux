@@ -25,7 +25,9 @@ framebuffer slot.
 binding or switching. The target allocation uses the scanout GPU's allocator,
 KWin's existing `MultiGpuSwapchain`, modifier negotiation and explicit
 completion fences. Its upstream Vulkan/EGL paths handle copy and stride details.
-Unsupported native devices, formats or fences are rejected. The probe releases its
+A runtime Vulkan import failure retries an EGL GPU copy into target-local scanout
+memory. This fallback is limited to the handoff snapshot and leaves the normal
+rendering pipeline unchanged. Unsupported native devices, formats or fences are rejected. The probe releases its
 temporary target before returning; framebuffer IDs are not reusable handles.
 
 The controller validates topology before capture and acquires the queues only after
@@ -39,15 +41,17 @@ settlement. It then waits for a live native frame before reporting idle. A rejec
 adoption or negative operator confirmation asks the kernel to restore the source;
 the restored-source ticket goes through the same adoption path.
 
-Switching remains disabled by default and `available_targets` stays empty. The
-internal test controller requires explicit operator confirmation for each visible
-presentation. It does not manufacture physical visibility. Retained snapshots now support GPU privacy blanking. Session pause marks bound
+Switching remains disabled by default outside the experimental session. The
+manual frontend requires controller API 1 and serializes switch requests. Its
+software-adoption acknowledgement releases rendering without claiming physical
+visibility or input verification. Automatic policy remains inhibited. Retained snapshots now support GPU privacy blanking. Session pause marks bound
 endpoints for reauthorization, with bounded resume retries and a sleep inhibitor
 during handoff. Software adoption uses a separate coordinator capability and
 does not claim physical visibility. These paths still need hardware tests.
 Safe teardown and recovery after a first-live-frame timeout remain incomplete.
 The policy/UI observation adapter reports the current route and display metrics.
-GUI actuation and automatic switching remain disabled pending manual validation.
+Alpha9 exposes manual GUI actuation in the experimental session. Physical
+handoff acceptance is still pending; automatic switching remains disabled.
 
 The same patch also applies to the reviewed v6.8.3 base. Clone that tag and
 pass `--tag v6.8.3` to `prepare.py` when matching a Plasma 6.8.3 installation.

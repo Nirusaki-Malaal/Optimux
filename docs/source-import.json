@@ -5,7 +5,7 @@
     {
       "source": "policy/README.md",
       "destination": "components/policy/README.md",
-      "sha256": "4757ddf2bf38af4b42570fb0aa975ceb12713524721ddb8fef23c1df0eff4644",
+      "sha256": "8b4691dfee5bdb2e2301479956be076e9cef5fb625a0db70de6f6dbd06539ba6",
       "original_import_sha256": "070735128f4d39680cb40d14ea77a722b66aca046cf545a07357f10c80072440"
     },
     {
@@ -676,7 +676,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "9dd401e84bc373e7b83eed6e8745219dfcdc923dfed56bc8374d2c5142ab3e9c",
+      "sha256": "9d23531ae9bd071f9910b893844c94524a1e545eb3a5194a37dae565c9b49882",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -1272,7 +1272,7 @@
     {
       "source": "policy/platform_profiles.py",
       "destination": "components/policy/platform_profiles.py",
-      "sha256": "b73c32f9da30722a4119317ebc471c47e80f1e851e7f04e741a2467f676e59ce",
+      "sha256": "f71213a69dcad8087b53dfc6b5866e95bd158065fbd5a81875373d28330e4086",
       "original_import_sha256": "f18b75e2f7db42a79c3a51ed7c48901553a039c34b041a6f1e9096facc036627"
     },
     {
@@ -1295,7 +1295,8 @@
     {
       "source": "platforms/profiles/acer-phn16-71-v120.json",
       "destination": "components/platforms/profiles/acer-phn16-71-v120.json",
-      "sha256": "fb4db04e583e88389dadb29ef0e41d7a5e8464f3a63af22156f1c4f29d4352b1"
+      "sha256": "cf951c74b51266510a30b15bd18f709acd5ffa557cfbf4e7e74733a2d39fd379",
+      "original_import_sha256": "fb4db04e583e88389dadb29ef0e41d7a5e8464f3a63af22156f1c4f29d4352b1"
     },
     {
       "source": "tools/system/greeter.py",
@@ -1393,7 +1394,8 @@
     {
       "source": "policy/adapters/kwin.py",
       "destination": "components/policy/adapters/kwin.py",
-      "sha256": "4758d394f9e1b5c95161855a1b09fcc265843bfb19bc44eea9589e2a5bd14155"
+      "sha256": "b30ea8c7b3ab8bfa5f84ffb983863b53b458cba1503f638110e1c6b7684cd9c4",
+      "original_import_sha256": "4758d394f9e1b5c95161855a1b09fcc265843bfb19bc44eea9589e2a5bd14155"
     },
     {
       "source": "policy/session_backend.py",
@@ -1403,7 +1405,18 @@
     {
       "source": "policy/test_kwin.py",
       "destination": "components/policy/test_kwin.py",
-      "sha256": "afc7113c221de65b756af101cdf9e6f89cf33434300fe2713f5837b3fcf2cd28"
+      "sha256": "b3ed4366b2dbee9cc622f35716cf92f65f0453fec0f839c1856e7b27dab30339",
+      "original_import_sha256": "afc7113c221de65b756af101cdf9e6f89cf33434300fe2713f5837b3fcf2cd28"
+    },
+    {
+      "source": "policy/adapters/kwin_manual.py",
+      "destination": "components/policy/adapters/kwin_manual.py",
+      "sha256": "f110e202f15e201f0d5eeb4521bd2052160dee8dbb12c31835fa0e8fdab75069"
+    },
+    {
+      "source": "policy/test_kwin_manual.py",
+      "destination": "components/policy/test_kwin_manual.py",
+      "sha256": "e53e1219197c886ed68c321e00e59929b79cf00e4379443bd8b5976884c3338a"
     }
   ],
   "excluded": [

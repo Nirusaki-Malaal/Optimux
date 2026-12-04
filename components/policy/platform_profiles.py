@@ -30,6 +30,9 @@ def load_profile(path):
             raise ValueError('Invalid panel ACPI child')
     if (profile['endpoints']['integrated']['drm_driver'], profile['endpoints']['discrete']['drm_driver']) != ('i915', 'nvidia-drm'):
         raise ValueError('This backend requires i915 and nvidia-drm')
+    mask = profile.get('panel_display_mask')
+    if mask is not None and (type(mask) is not int or not 0 < mask <= 0xffffffff or mask & (mask - 1)):
+        raise ValueError('Invalid NVIDIA panel display mask')
     adr = profile.get('panel_adr')
     if type(adr) is not int or not 0 <= adr <= 0xffffffff:
         raise ValueError('Invalid panel ACPI identity')

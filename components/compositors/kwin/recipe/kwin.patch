@@ -81,10 +81,10 @@ index 0000000..39377f1
 +#include "test_handoff_privacy.moc"
 diff --git a/autotests/test_optimux_controller.cpp b/autotests/test_optimux_controller.cpp
 new file mode 100644
-index 0000000..8efadfb
+index 0000000..2673abf
 --- /dev/null
 +++ b/autotests/test_optimux_controller.cpp
-@@ -0,0 +1,88 @@
+@@ -0,0 +1,92 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Actual DRM backend/controller with a Noop session and no DRM devices. */
 +#include "backends/drm/drm_optimux_handoff.h"
@@ -127,6 +127,10 @@ index 0000000..8efadfb
 +        result = QJsonDocument::fromJson(controller.confirm(1,1,true).toUtf8()).object();
 +        QVERIFY(!result.value("busy").toBool());
 +        QVERIFY(!result.value("bound").toBool());
++        result = QJsonDocument::fromJson(controller.adopted(1,1).toUtf8()).object();
++        QVERIFY(!result.value("busy").toBool());
++        QVERIFY(!result.value("bound").toBool());
++        QVERIFY(!result.value("error").toString().isEmpty());
 +        result = QJsonDocument::fromJson(controller.unbind().toUtf8()).object();
 +        QCOMPARE(result.value("phase").toString(),QStringLiteral("unbound"));
 +    }
@@ -757,10 +761,10 @@ index c41be11..0c56f6f 100644
      bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_handoff_frame.cpp b/src/backends/drm/drm_handoff_frame.cpp
 new file mode 100644
-index 0000000..23d01e5
+index 0000000..1f1060a
 --- /dev/null
 +++ b/src/backends/drm/drm_handoff_frame.cpp
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,141 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_handoff_frame.h"
 +#include "drm_buffer.h"
@@ -811,24 +815,22 @@ index 0000000..23d01e5
 +            current->doneCurrent();
 +        }
 +    });
-+    auto allocation = MultiGpuSwapchain::createForScanout(sourceDevice, target->drmDevice(),
-+        source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
-+        crtc->primaryPlane()->formats());
-+    if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) {
-+        return std::unexpected(QStringLiteral("No GPU-only scanout copy supports this source and target format"));
++    for (const bool allowVulkan : {true, false}) {
++        auto factory = allowVulkan ? MultiGpuSwapchain::createForScanout : MultiGpuSwapchain::createForScanoutEgl;
++        auto allocation = factory(sourceDevice, target->drmDevice(),
++            source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
++            crtc->primaryPlane()->formats());
++        if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) { continue; }
++        auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
++        auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
++        sourceRelease->setBuffer(source->buffer());
++        auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
++        if (!copy || !copy->buffer || !copy->sync.isValid()) { continue; }
++        auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
++        if (!framebuffer) { continue; }
++        return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
 +    }
-+    auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
-+    auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
-+    sourceRelease->setBuffer(source->buffer());
-+    auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
-+    if (!copy || !copy->buffer || !copy->sync.isValid()) {
-+        return std::unexpected(QStringLiteral("Fenced GPU snapshot copy failed"));
-+    }
-+    auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
-+    if (!framebuffer) {
-+        return std::unexpected(QStringLiteral("Target framebuffer import failed"));
-+    }
-+    return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
++    return std::unexpected(QStringLiteral("Neither Vulkan nor EGL produced a fenced GPU scanout snapshot"));
 +}
 +}
 +
@@ -950,10 +952,10 @@ index 0000000..72e2986
 +}
 diff --git a/src/backends/drm/drm_optimux_controller.cpp b/src/backends/drm/drm_optimux_controller.cpp
 new file mode 100644
-index 0000000..7a889c6
+index 0000000..9abfd84
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_controller.cpp
-@@ -0,0 +1,504 @@
+@@ -0,0 +1,518 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
@@ -1430,6 +1432,20 @@ index 0000000..7a889c6
 +    }
 +}
 +
++QString DrmOptimuxHandoff::adopted(qulonglong transaction, qulonglong operation)
++{
++    auto &s = *m_state;
++    if (!s.submitted || s.paused || !m_backend->session()->isActive()
++        || (!waylandServer() || waylandServer()->isScreenLocked())
++        || !s.transition.ticket_valid || transaction != s.transition.ticket.transaction
++        || operation != s.transition.ticket.operation) {
++        s.error = QStringLiteral("No matching active software-adoption ticket"); return status();
++    }
++    const int ret = optimux_transition_adopted_only(&s.transition);
++    if (ret) { s.error = failure(ret); } else { s.phase = QStringLiteral("switching"); }
++    return status();
++}
++
 +QString DrmOptimuxHandoff::confirm(qulonglong transaction, qulonglong operation, bool visible)
 +{
 +    auto &s = *m_state;
@@ -1460,10 +1476,10 @@ index 0000000..7a889c6
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
-index 0000000..a60a5be
+index 0000000..6b020f4
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,262 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
@@ -1547,6 +1563,7 @@ index 0000000..a60a5be
 +    QJsonObject result{
 +        {QStringLiteral("api_version"), 1},
 +        {QStringLiteral("backend"), QStringLiteral("kwin")},
++        {QStringLiteral("manual_api"), 1},
 +        {QStringLiteral("phase"), QStringLiteral("unsupported")},
 +        {QStringLiteral("route"), activePanels == 1 ? currentRoute : QStringLiteral("unknown")},
 +        {QStringLiteral("native"), activePanels == 1 && native},
@@ -1727,10 +1744,10 @@ index 0000000..a60a5be
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
 new file mode 100644
-index 0000000..988a2b4
+index 0000000..5e4a7b7
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.h
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,53 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +
@@ -1761,6 +1778,7 @@ index 0000000..988a2b4
 +    QString probeScanout();
 +    QString switchGpu(const QString &target, uint displayMask);
 +    QString confirm(qulonglong transaction, qulonglong operation, bool visible);
++    QString adopted(qulonglong transaction, qulonglong operation);
 +    QString unbind();
 +    QString recover();
 +
@@ -2143,6 +2161,59 @@ index c78a80a..4e2f08e 100644
      void setData(const QPoint logicalPosition, const QSize &modeSize,
                   uint32_t refreshRate, OutputTransform transform, double scale,
                   const QString &description);
+diff --git a/src/multigpuswapchain.cpp b/src/multigpuswapchain.cpp
+index 59820d8..7b03e85 100644
+--- a/src/multigpuswapchain.cpp
++++ b/src/multigpuswapchain.cpp
+@@ -395,6 +395,35 @@ std::optional<MultiGpuSwapchain::AllocationInfo> MultiGpuSwapchain::createForSca
+     };
+ }
+ 
++std::optional<MultiGpuSwapchain::AllocationInfo> MultiGpuSwapchain::createForScanoutEgl(
++    RenderDevice *sourceDevice, DrmDevice *targetDevice, uint32_t format,
++    const ModifierList &modifiers, const QSize &size, const FormatModifierMap &importFormats)
++{
++    auto destination = GpuManager::self()->compatibleRenderDevice(targetDevice);
++    if (!destination || sourceDevice->isInReset() || destination->isInReset()) { return std::nullopt; }
++    const auto sourceModifiers = destination->eglDisplay()->allSupportedDrmFormats()[format].intersected(modifiers);
++    const auto fmt = chooseFormat(format, destination->eglDisplay()->nonExternalOnlySupportedDrmFormats(), importFormats);
++    if (sourceModifiers.empty() || !fmt) { return std::nullopt; }
++    auto previous = EglContext::currentContext();
++    const auto restore = qScopeGuard([previous]() { if (previous) { (void)previous->makeCurrent(); } });
++    auto context = destination->eglContext();
++    if (!context || !context->makeCurrent()) { return std::nullopt; }
++    GraphicsBufferOptions options{
++        .size = size,
++        .format = fmt->format,
++        .modifiers = fmt->modifiers,
++        .software = false,
++        .scanout = true,
++        .render = true,
++    };
++    auto swapchain = EglSwapchain::create(targetDevice->allocator(), context, options);
++    if (!swapchain) { return std::nullopt; }
++    return AllocationInfo{
++        .swapchain = std::make_unique<MultiGpuSwapchain>(std::make_unique<EglMultiGpuCopy>(destination, std::move(swapchain)), nullptr, format),
++        .importModifiers = sourceModifiers,
++    };
++}
++
+ MultiGpuSwapchain::MultiGpuSwapchain(std::unique_ptr<MultiGpuCopy> &&firstCopy, std::unique_ptr<MultiGpuCopy> &&secondCopy, uint32_t sourceFormat)
+     : m_firstCopy(std::move(firstCopy))
+     , m_secondCopy(std::move(secondCopy))
+diff --git a/src/multigpuswapchain.h b/src/multigpuswapchain.h
+index 323744b..06569e0 100644
+--- a/src/multigpuswapchain.h
++++ b/src/multigpuswapchain.h
+@@ -64,6 +64,8 @@ public:
+     };
+     static std::optional<AllocationInfo> createForScanout(RenderDevice *sourceDevice, DrmDevice *targetDevice, uint32_t format, const ModifierList &modifiers, const QSize &size, const FormatModifierMap &importFormats);
+ 
++    static std::optional<AllocationInfo> createForScanoutEgl(RenderDevice *sourceDevice, DrmDevice *targetDevice, uint32_t format, const ModifierList &modifiers, const QSize &size, const FormatModifierMap &importFormats);
++
+ private:
+     std::optional<Ret> copyWithVulkanToCpu(GraphicsBuffer *buffer, const Region &damage, FileDescriptor &&sync, OutputFrame *frame,
+                                            const std::shared_ptr<SyncReleasePoint> &releasePoint);
 diff --git a/src/workspace.cpp b/src/workspace.cpp
 index 7f906db..f4cfd14 100644
 --- a/src/workspace.cpp

@@ -44,5 +44,6 @@
     "eDP-1",
     "eDP-2"
   ],
-  "telemetry": "intel-nvidia"
+  "telemetry": "intel-nvidia",
+  "panel_display_mask": 8192
 }

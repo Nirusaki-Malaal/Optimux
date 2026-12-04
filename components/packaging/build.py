@@ -82,6 +82,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
         'policy/confirm_report.py':source/'policy/confirm_report.py','policy/confirm_roundtrip.py':source/'policy/confirm_roundtrip.py',
         'manifests/adapters/niri.json':b'{"id":"niri","api_version":1,"module":"adapters.niri"}\n'},['policy-core'])
     component('adapter-kwin',{'policy/adapters/kwin.py':source/'policy/adapters/kwin.py',
+        'policy/adapters/kwin_manual.py':source/'policy/adapters/kwin_manual.py',
         'manifests/adapters/kwin.json':b'{"id":"kwin","api_version":1,"module":"adapters.kwin"}\n'},['policy-core'])
     component('telemetry-intel-nvidia',{'policy/sensors/intel_nvidia.py':source/'policy/sensors/intel_nvidia.py',
         'policy/nvml_probe.py':source/'policy/nvml_probe.py',

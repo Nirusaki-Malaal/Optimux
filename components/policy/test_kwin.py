@@ -21,13 +21,22 @@ class KWinObservationTests(unittest.TestCase):
     def test_display_metrics_are_read_but_switching_is_not_advertised(self):
         screen=dict(outputs=[dict(name='eDP-1',type=7,enabled=True,connected=True,
             scale=1.25,currentModeId='1',modes=[dict(id='1',refreshRate=165.0,size=dict(width=1920,height=1200))])])
-        with patch.object(kwin,'query',return_value=self.state()),patch.object(kwin.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(screen))):
+        with patch.object(kwin,'query',return_value=self.state()),patch('adapters.kwin_manual.busy',return_value=False),patch.object(kwin.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(screen))):
             status=kwin.display_status()
         self.assertEqual((status['refresh'],status['scale'],status['resolution']),('165 Hz','125%','1920 × 1200'))
         self.assertTrue(status['available'])
         self.assertIsNone(status['error'])
         self.assertEqual(status['available_targets'],[])
-        self.assertIn('pending manual',status['limitation'])
+        self.assertIn('alpha9',status['limitation'])
+
+    def test_new_manual_api_advertises_only_the_other_gpu(self):
+        state=self.state();state.update(manual_api=1,experimental_enabled=True,controller_ready=True)
+        screen=dict(outputs=[dict(name='eDP-1',type=7,enabled=True,connected=True,
+            scale=1.25,currentModeId='1',modes=[dict(id='1',refreshRate=165.0,size=dict(width=1920,height=1200))])])
+        with patch.object(kwin,'query',return_value=state),patch('adapters.kwin_manual.busy',return_value=False),patch.object(kwin.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(screen))):
+            self.assertEqual(kwin.display_status()['available_targets'],['nvidia'])
+        with patch.object(kwin,'query',return_value=state),patch('adapters.kwin_manual.busy',return_value=True),patch.object(kwin.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(screen))):
+            self.assertEqual(kwin.display_status()['available_targets'],[])
 
     def test_observation_always_inhibits_automatic_execution(self):
         with patch.object(kwin,'query',return_value=self.state()),patch.object(kwin,'pid',return_value=123):
@@ -38,7 +47,6 @@ class KWinObservationTests(unittest.TestCase):
         self.assertTrue(sample['unknown_workload'])
         self.assertFalse(kwin.executor.desktop_ready('nvidia',[]))
         with patch.object(kwin,'bus') as bus:
-            with self.assertRaises(RuntimeError):kwin.manual_switch('nvidia','/fixture')
             with self.assertRaises(RuntimeError):kwin.executor.execute('nvidia',[],{},'/fixture')
             bus.assert_not_called()
 
