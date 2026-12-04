@@ -27,10 +27,10 @@ class KWinObservationTests(unittest.TestCase):
         self.assertTrue(status['available'])
         self.assertIsNone(status['error'])
         self.assertEqual(status['available_targets'],[])
-        self.assertIn('alpha9',status['limitation'])
+        self.assertIn('updated KWin',status['limitation'])
 
     def test_new_manual_api_advertises_only_the_other_gpu(self):
-        state=self.state();state.update(manual_api=1,experimental_enabled=True,controller_ready=True)
+        state=self.state();state.update(manual_api=2,experimental_enabled=True,controller_ready=True)
         screen=dict(outputs=[dict(name='eDP-1',type=7,enabled=True,connected=True,
             scale=1.25,currentModeId='1',modes=[dict(id='1',refreshRate=165.0,size=dict(width=1920,height=1200))])])
         with patch.object(kwin,'query',return_value=state),patch('adapters.kwin_manual.busy',return_value=False),patch.object(kwin.subprocess,'run',return_value=SimpleNamespace(stdout=json.dumps(screen))):

@@ -26,7 +26,7 @@ def decode_reply(text):
 
 def bus(destination,path,method,*arguments):
     result=subprocess.run(['gdbus','call','--session','--dest',destination,'--object-path',path,
-                           '--method',method,*map(str,arguments)],capture_output=True,text=True,timeout=3,check=True)
+                           '--method',method,*map(str,arguments)],capture_output=True,text=True,timeout=8 if method.rsplit('.',1)[-1] in ('probeRoundtrip','probeScanout','preflight') else 3,check=True)
     return decode_reply(result.stdout)
 
 
@@ -104,7 +104,7 @@ def display_status():
     route=state.get('route','unknown')
     from adapters.kwin_manual import busy
     pending=busy()
-    allowed=state.get('manual_api')==1 and state.get('experimental_enabled') is True and state.get('controller_ready') is True and state.get('session_active') is True and not state.get('busy') and not pending and state.get('phase') in ('idle','unbound') and (state.get('bound') or route=='intel')
+    allowed=state.get('manual_api')==2 and state.get('experimental_enabled') is True and state.get('controller_ready') is True and state.get('session_active') is True and not state.get('busy') and not pending and state.get('phase') in ('idle','unbound') and (state.get('bound') or route=='intel')
     return dict(backend='kwin',route=route,phase=state.get('phase','unknown'),
                 gpu='NVIDIA graphics' if route=='nvidia' else 'Intel integrated graphics' if route=='intel' else 'Unknown GPU',
                 integrated_id='intel',discrete_id='nvidia',integrated_name='Intel',discrete_name='NVIDIA',
@@ -112,7 +112,7 @@ def display_status():
                 switch_in_progress=pending or state.get('busy') is True,native=state.get('native') is True,
                 output=panel['name'],refresh=f'{mode["refreshRate"]:.0f} Hz',scale=f'{panel["scale"]*100:.0f}%',
                 resolution=f'{mode["size"]["width"]} × {mode["size"]["height"]}',
-                limitation=LIMITATION if state.get('manual_api')==1 else 'Login to Plasma (Optimux Test) with KWin alpha9 or newer to enable manual switching.',error=state.get('error') or state.get('controller_error') or None)
+                limitation=LIMITATION if state.get('manual_api')==2 else 'Login to Plasma (Optimux Test) with the matching updated KWin runtime to enable manual switching.',error=state.get('error') or state.get('controller_error') or None)
 
 
 class Events:

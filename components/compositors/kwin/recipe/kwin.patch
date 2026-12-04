@@ -28,10 +28,10 @@ index 714e288..1b0fa4b 100644
 +endif()
 diff --git a/autotests/test_handoff_privacy.cpp b/autotests/test_handoff_privacy.cpp
 new file mode 100644
-index 0000000..39377f1
+index 0000000..6c79eee
 --- /dev/null
 +++ b/autotests/test_handoff_privacy.cpp
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,56 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Production clear function, real Mesa software EGL; no DRM import is tested. */
 +#include "backends/drm/drm_handoff_frame.h"
@@ -46,6 +46,15 @@ index 0000000..39377f1
 +{
 +    Q_OBJECT
 +private Q_SLOTS:
++    void scanoutOnlyModifiersCannotEnterPrivacyTargets()
++    {
++        const FormatModifierMap scanout{{DRM_FORMAT_ABGR2101010, {DRM_FORMAT_MOD_LINEAR, 0x100000000000008ull}}};
++        const FormatModifierMap renderable{{DRM_FORMAT_ABGR2101010, {DRM_FORMAT_MOD_LINEAR}}};
++        const auto formats = privacyScanoutFormats(scanout, renderable, true);
++        QCOMPARE(formats[DRM_FORMAT_ABGR2101010], ModifierList{DRM_FORMAT_MOD_LINEAR});
++        QVERIFY(privacyScanoutFormats(scanout, {}, false).isEmpty());
++    }
++
 +    void clearsWholeImageAndRestoresState()
 +    {
 +        auto device = RenderDevice::createSoftwareDevice(0);
@@ -81,10 +90,10 @@ index 0000000..39377f1
 +#include "test_handoff_privacy.moc"
 diff --git a/autotests/test_optimux_controller.cpp b/autotests/test_optimux_controller.cpp
 new file mode 100644
-index 0000000..2673abf
+index 0000000..3664f64
 --- /dev/null
 +++ b/autotests/test_optimux_controller.cpp
-@@ -0,0 +1,92 @@
+@@ -0,0 +1,95 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/* Actual DRM backend/controller with a Noop session and no DRM devices. */
 +#include "backends/drm/drm_optimux_handoff.h"
@@ -113,6 +122,9 @@ index 0000000..2673abf
 +        result = QJsonDocument::fromJson(controller.preflight().toUtf8()).object();
 +        QVERIFY(!result.value("admission_ready").toBool());
 +        QVERIFY(!result.value("route_changed").toBool());
++        result = QJsonDocument::fromJson(controller.probeRoundtrip().toUtf8()).object();
++        QVERIFY(!result.value("admission_ready").toBool());
++        QVERIFY(!result.value("bound").toBool());
 +    }
 +    void defaultOptOutAndStaleConfirmationCannotSubmit()
 +    {
@@ -783,15 +795,16 @@ index c41be11..0c56f6f 100644
      bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_handoff_frame.cpp b/src/backends/drm/drm_handoff_frame.cpp
 new file mode 100644
-index 0000000..10aa7a1
+index 0000000..f2fd240
 --- /dev/null
 +++ b/src/backends/drm/drm_handoff_frame.cpp
-@@ -0,0 +1,148 @@
+@@ -0,0 +1,170 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_handoff_frame.h"
 +#include "drm_buffer.h"
 +#include "drm_crtc.h"
 +#include "drm_gpu.h"
++#include "drm_logging.h"
 +#include "drm_plane.h"
 +#include "core/drmdevice.h"
 +#include "core/graphicsbuffer.h"
@@ -807,6 +820,17 @@ index 0000000..10aa7a1
 +
 +namespace KWin
 +{
++FormatModifierMap privacyScanoutFormats(const FormatModifierMap &scanout, const FormatModifierMap &renderable, bool preferLinear)
++{
++    auto result = scanout.intersected(renderable);
++    if (preferLinear) {
++        for (auto it = result.begin(); it != result.end(); ++it) {
++            if (it.value().contains(DRM_FORMAT_MOD_LINEAR)) { it.value() = {DRM_FORMAT_MOD_LINEAR}; }
++        }
++    }
++    return result;
++}
++
 +std::shared_ptr<DrmFramebuffer> atomicHandoffFrame(DrmCrtc *crtc)
 +{
 +    return crtc && crtc->primaryPlane() ? crtc->primaryPlane()->currentBuffer() : nullptr;
@@ -840,9 +864,11 @@ index 0000000..10aa7a1
 +    const bool hostBridge = sourceDevice->isNvidia() && targetDevice->isIntel();
 +    auto factory = hostBridge ? MultiGpuSwapchain::createForScanoutHost : MultiGpuSwapchain::createForScanoutEgl;
 +    const auto path = hostBridge ? QStringLiteral("NVIDIA host GPU bridge") : QStringLiteral("EGL linear bridge");
++    const auto targetFormats = privacyScanoutFormats(crtc->primaryPlane()->formats(),
++        targetDevice->eglDisplay()->nonExternalOnlySupportedDrmFormats(), targetDevice->isIntel());
 +    auto allocation = factory(sourceDevice, target->drmDevice(),
 +        source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
-+        crtc->primaryPlane()->formats());
++        targetFormats);
 +    const auto metadata = QStringLiteral("; source format=0x%1 modifier=0x%2")
 +        .arg(source->buffer()->format(), 0, 16).arg(source->buffer()->modifier(), 0, 16);
 +    if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) {
@@ -859,6 +885,9 @@ index 0000000..10aa7a1
 +    if (!framebuffer) {
 +        return std::unexpected(path + QStringLiteral(" DRM framebuffer import failed") + metadata);
 +    }
++    qCInfo(KWIN_DRM) << "Optimux snapshot" << path << sourceGpu->drmDevice()->path() << "->" << target->drmDevice()->path()
++                    << "source format/modifier" << source->buffer()->format() << source->buffer()->modifier()
++                    << "target format/modifier" << framebuffer->buffer()->format() << framebuffer->buffer()->modifier();
 +    return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
 +}
 +}
@@ -896,6 +925,9 @@ index 0000000..10aa7a1
 +    if (!device || device->isInReset() || !device->eglDisplay()->supportsNativeFence()) {
 +        return std::unexpected(QStringLiteral("GPU privacy blanking is unavailable"));
 +    }
++    if (!device->eglDisplay()->nonExternalOnlySupportedDrmFormats().containsFormat(frame->buffer()->format(), frame->buffer()->modifier())) {
++        return std::unexpected(QStringLiteral("Snapshot format/modifier is not EGL-renderable"));
++    }
 +    auto previous = EglContext::currentContext();
 +    auto previousOwner = previous ? previous->shared_from_this() : nullptr;
 +    auto context = device->eglContext();
@@ -906,7 +938,7 @@ index 0000000..10aa7a1
 +        if (previousOwner) { (void)previousOwner->makeCurrent(); } else { context->doneCurrent(); }
 +    });
 +    const auto texture = context->importDmaBufAsTexture(*frame->buffer()->dmabufAttributes());
-+    if (!texture) { return std::unexpected(QStringLiteral("Snapshot texture import failed")); }
++    if (!texture || texture->target() != GL_TEXTURE_2D) { return std::unexpected(QStringLiteral("Snapshot has no renderable 2D texture")); }
 +    if (testOnly) {
 +        GLFramebuffer target(texture.get());
 +        if (!target.valid()) { return std::unexpected(QStringLiteral("Snapshot cannot be GPU-cleared")); }
@@ -926,7 +958,9 @@ index 0000000..10aa7a1
 +
 +bool canBlankHandoffFrame(const std::shared_ptr<DrmFramebuffer> &frame)
 +{
-+    return blankFrame(frame, true).has_value();
++    auto result = blankFrame(frame, true);
++    if (!result) { qCWarning(KWIN_DRM) << "Optimux snapshot privacy check:" << result.error(); }
++    return result.has_value();
 +}
 +
 +std::expected<std::shared_ptr<DrmFramebuffer>, QString>
@@ -937,13 +971,14 @@ index 0000000..10aa7a1
 +}
 diff --git a/src/backends/drm/drm_handoff_frame.h b/src/backends/drm/drm_handoff_frame.h
 new file mode 100644
-index 0000000..72e2986
+index 0000000..169e9b7
 --- /dev/null
 +++ b/src/backends/drm/drm_handoff_frame.h
-@@ -0,0 +1,38 @@
+@@ -0,0 +1,41 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +#include "kwin_export.h"
++#include "core/drm_formats.h"
 +#include <expected>
 +#include <memory>
 +#include <QString>
@@ -955,6 +990,8 @@ index 0000000..72e2986
 +class DrmFramebuffer;
 +class MultiGpuSwapchain;
 +class SyncReleasePoint;
++
++FormatModifierMap KWIN_EXPORT privacyScanoutFormats(const FormatModifierMap &scanout, const FormatModifierMap &renderable, bool preferLinear);
 +
 +std::shared_ptr<DrmFramebuffer> atomicHandoffFrame(DrmCrtc *crtc);
 +
@@ -1505,10 +1542,10 @@ index 0000000..9abfd84
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
-index 0000000..515f7d7
+index 0000000..3cb36fc
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,266 @@
+@@ -0,0 +1,298 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
@@ -1596,7 +1633,7 @@ index 0000000..515f7d7
 +    QJsonObject result{
 +        {QStringLiteral("api_version"), 1},
 +        {QStringLiteral("backend"), QStringLiteral("kwin")},
-+        {QStringLiteral("manual_api"), 1},
++        {QStringLiteral("manual_api"), 2},
 +        {QStringLiteral("phase"), QStringLiteral("unsupported")},
 +        {QStringLiteral("route"), activePanels == 1 ? currentRoute : QStringLiteral("unknown")},
 +        {QStringLiteral("native"), activePanels == 1 && native},
@@ -1622,9 +1659,14 @@ index 0000000..515f7d7
 +    return startProbe(true);
 +}
 +
-+QString DrmOptimuxHandoff::startProbe(bool prepareFrame)
++QString DrmOptimuxHandoff::probeRoundtrip()
 +{
-+    if (!calledFromDBus()) { return inspect(prepareFrame); }
++    return startProbe(true, true);
++}
++
++QString DrmOptimuxHandoff::startProbe(bool prepareFrame, bool roundtrip)
++{
++    if (!calledFromDBus()) { return inspect(prepareFrame, true, roundtrip); }
 +    auto initial = QJsonDocument::fromJson(inspect(false, false).toUtf8()).object();
 +    if (m_probePending || initial.value(QStringLiteral("busy")).toBool()
 +        || initial.value(QStringLiteral("bound")).toBool()) {
@@ -1638,6 +1680,8 @@ index 0000000..515f7d7
 +    struct Probe {
 +        QList<QPointer<RenderLoop>> loops;
 +        QElapsedTimer elapsed;
++        QList<PreparedHandoffFrame> retained;
++        QJsonObject report;
 +        void release() {
 +            for (auto &loop : loops) { if (loop) { loop->uninhibit(); } }
 +            loops.clear();
@@ -1660,11 +1704,26 @@ index 0000000..515f7d7
 +    auto timer = new QTimer(this);
 +    timer->setInterval(8);
 +    probe->elapsed.start();
-+    connect(timer, &QTimer::timeout, this, [this, prepareFrame, probe, request, bus, timer]() {
-+        auto result = QJsonDocument::fromJson(inspect(prepareFrame).toUtf8()).object();
++    connect(timer, &QTimer::timeout, this, [this, prepareFrame, roundtrip, probe, request, bus, timer]() {
++        auto result = probe->report.isEmpty()
++            ? QJsonDocument::fromJson(inspect(prepareFrame, true, roundtrip, &probe->retained).toUtf8()).object()
++            : probe->report;
 +        if (!result.value(QStringLiteral("admission_ready")).toBool()
 +            && result.value(QStringLiteral("retryable")).toBool() && probe->elapsed.elapsed() < 1000) {
 +            return;
++        }
++        if (result.value(QStringLiteral("admission_ready")).toBool() && !probe->retained.isEmpty()) {
++            probe->report = result;
++            const bool ready = std::ranges::all_of(probe->retained, [](const auto &frame) { return frame.framebuffer->isReadable(); });
++            if (!ready && probe->elapsed.elapsed() < 3000) { return; }
++            const bool clearable = ready && std::ranges::all_of(probe->retained, [](const auto &frame) { return canBlankHandoffFrame(frame.framebuffer); });
++            result.insert(QStringLiteral("snapshot_readable"), ready);
++            result.insert(QStringLiteral("snapshots_clearable"), clearable);
++            result.insert(QStringLiteral("roundtrip_completed"), roundtrip && ready && clearable);
++            if (!ready || !clearable) {
++                result.insert(QStringLiteral("admission_ready"), false);
++                result.insert(QStringLiteral("preflight_error"), ready ? QStringLiteral("A snapshot is not GPU-clearable") : QStringLiteral("GPU snapshot completion timed out during probe"));
++            }
 +        }
 +        result.insert(QStringLiteral("drain_elapsed_ms"), probe->elapsed.elapsed());
 +        probe->release();
@@ -1676,7 +1735,7 @@ index 0000000..515f7d7
 +    return {};
 +}
 +
-+QString DrmOptimuxHandoff::inspect(bool prepareFrame, bool acquireQueues) const
++QString DrmOptimuxHandoff::inspect(bool prepareFrame, bool acquireQueues, bool roundtrip, QList<PreparedHandoffFrame> *retained) const
 +{
 +    QJsonObject result = QJsonDocument::fromJson(status().toUtf8()).object();
 +    result.insert(QStringLiteral("admission_ready"), false);
@@ -1758,6 +1817,16 @@ index 0000000..515f7d7
 +        if (!frame) {
 +            return finish(frame.error());
 +        }
++        if (retained) {
++            retained->append(PreparedHandoffFrame{{}, atomicHandoffFrame(source->pipeline()->crtc()), {}});
++            retained->append(*frame);
++        }
++        if (roundtrip) {
++            auto back = prepareHandoffFrame(source->connector()->gpu(), source->pipeline()->crtc(), frame->framebuffer);
++            if (!back) { return finish(back.error()); }
++            if (retained) { retained->append(*back); }
++            result.insert(QStringLiteral("roundtrip_copy_submitted"), true);
++        }
 +        result.insert(QStringLiteral("snapshot_copy_submitted"), true);
 +        result.insert(QStringLiteral("snapshot_readable"), frame->framebuffer->isReadable());
 +        result.insert(QStringLiteral("snapshot_cpu_copies"), 0);
@@ -1777,10 +1846,10 @@ index 0000000..515f7d7
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.h b/src/backends/drm/drm_optimux_handoff.h
 new file mode 100644
-index 0000000..5e4a7b7
+index 0000000..fe5e07b
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,55 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#pragma once
 +
@@ -1795,6 +1864,7 @@ index 0000000..5e4a7b7
 +namespace KWin
 +{
 +class DrmBackend;
++struct PreparedHandoffFrame;
 +
 +class KWIN_EXPORT DrmOptimuxHandoff : public QObject, protected QDBusContext
 +{
@@ -1809,6 +1879,7 @@ index 0000000..5e4a7b7
 +    QString status() const;
 +    QString preflight();
 +    QString probeScanout();
++    QString probeRoundtrip();
 +    QString switchGpu(const QString &target, uint displayMask);
 +    QString confirm(qulonglong transaction, qulonglong operation, bool visible);
 +    QString adopted(qulonglong transaction, qulonglong operation);
@@ -1828,8 +1899,8 @@ index 0000000..5e4a7b7
 +    void failPreparation(const QString &error);
 +    std::unique_ptr<State> m_state;
 +    QTimer m_timer;
-+    QString inspect(bool prepareFrame, bool acquireQueues = true) const;
-+    QString startProbe(bool prepareFrame);
++    QString inspect(bool prepareFrame, bool acquireQueues = true, bool roundtrip = false, QList<PreparedHandoffFrame> *retained = nullptr) const;
++    QString startProbe(bool prepareFrame, bool roundtrip = false);
 +    bool m_probePending = false;
 +    bool m_registered = false;
 +};

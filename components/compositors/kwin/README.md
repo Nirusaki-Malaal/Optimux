@@ -34,7 +34,13 @@ Both paths keep CPU code out of pixel transfer. The host allocation is ordinary 
 not zero-copy VRAM sharing. These copies occur only for retained handoff snapshots.
 The unsafe Intel-compressed-to-NVIDIA Vulkan path stays excluded. A lost/reset render
 device blocks admission until a fresh working session exists. Unsupported formats,
-fences or host-import capabilities reject preparation before MUX submission. The probe releases its
+fences or host-import capabilities reject preparation before MUX submission.
+Snapshot targets must also support EGL framebuffer attachment for privacy clearing;
+Intel targets prefer LINEAR modifiers. External-only textures are rejected before
+attachment. `probeRoundtrip` checks Intel → NVIDIA → Intel offscreen copies, fence
+completion and framebuffer usability without binding or switching the MUX. The
+manual actor requires this check before its first submission in an unbound session.
+An offscreen pass does not prove physical scanout or native renderer adoption. The probe releases its
 temporary target before returning; framebuffer IDs are not reusable handles.
 
 The controller validates topology before capture and acquires the queues only after
@@ -49,7 +55,7 @@ adoption or negative operator confirmation asks the kernel to restore the source
 the restored-source ticket goes through the same adoption path.
 
 Switching remains disabled by default outside the experimental session. The
-manual frontend requires controller API 1 and serializes switch requests. Its
+manual frontend requires controller API 2 and serializes switch requests. Its
 software-adoption acknowledgement releases rendering without claiming physical
 visibility or input verification. Automatic policy remains inhibited. Retained snapshots now support GPU privacy blanking. Session pause marks bound
 endpoints for reauthorization, with bounded resume retries and a sleep inhibitor
@@ -57,7 +63,7 @@ during handoff. Software adoption uses a separate coordinator capability and
 does not claim physical visibility. These paths still need hardware tests.
 Safe teardown and recovery after a first-live-frame timeout remain incomplete.
 The policy/UI observation adapter reports the current route and display metrics.
-Alpha9 exposes manual GUI actuation in the experimental session. Physical
+Alpha14 exposes manual GUI actuation in the experimental session. Physical
 handoff acceptance is still pending; automatic switching remains disabled.
 
 The same patch also applies to the reviewed v6.8.3 base. Clone that tag and

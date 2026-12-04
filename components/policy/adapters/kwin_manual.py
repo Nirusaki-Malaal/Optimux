@@ -80,14 +80,15 @@ def switch(target,log):
         try:fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         except BlockingIOError:raise RuntimeError('A KWin switch is already running')
         owner=kwin.identity();state=kwin.query();source=state.get('route')
-        if state.get('manual_api')!=1 or not state.get('experimental_enabled') or state.get('busy') or state.get('controller_ready') is not True or state.get('session_active') is not True or state.get('native') is not True or state.get('phase') not in ('idle','unbound') or source not in ('intel','nvidia'):
+        if state.get('manual_api')!=2 or not state.get('experimental_enabled') or state.get('busy') or state.get('controller_ready') is not True or state.get('session_active') is not True or state.get('native') is not True or state.get('phase') not in ('idle','unbound') or source not in ('intel','nvidia'):
             raise RuntimeError('KWin manual handoff is unavailable in this session')
         if source==target:return 0
         before=kwin.display_status()
         try:
             if not state.get('bound'):
-                probe=call('probeScanout')
-                if not probe.get('admission_ready'):raise RuntimeError(probe.get('preflight_error') or 'GPU snapshot probe failed')
+                stream.write('Checking both GPU snapshot paths without changing the MUX.\n')
+                probe=call('probeRoundtrip')
+                if not (probe.get('admission_ready') and probe.get('roundtrip_completed') and probe.get('snapshots_clearable')):raise RuntimeError(probe.get('preflight_error') or 'GPU snapshot probe failed')
             if kwin.identity()!=owner:raise RuntimeError('KWin changed before submission')
             stream.write(f'Switching {source} → {target} using GPU snapshots.\n')
             result=call('switchGpu',target,mask)

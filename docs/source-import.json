@@ -1394,7 +1394,7 @@
     {
       "source": "policy/adapters/kwin.py",
       "destination": "components/policy/adapters/kwin.py",
-      "sha256": "e740ef614700ead92bc4561c0bb7d56bc59b3cb643574320276ab67b88b9b0f0",
+      "sha256": "2f9f8c87f15981878e0bea385e4720ca8e62ccbc40aafa83a92328725a4d259f",
       "original_import_sha256": "4758d394f9e1b5c95161855a1b09fcc265843bfb19bc44eea9589e2a5bd14155"
     },
     {
@@ -1405,18 +1405,20 @@
     {
       "source": "policy/test_kwin.py",
       "destination": "components/policy/test_kwin.py",
-      "sha256": "b3ed4366b2dbee9cc622f35716cf92f65f0453fec0f839c1856e7b27dab30339",
+      "sha256": "e644d329850d414482a061e233e3ebb6b5c7f37e5c9526aa86f7e677570ba148",
       "original_import_sha256": "afc7113c221de65b756af101cdf9e6f89cf33434300fe2713f5837b3fcf2cd28"
     },
     {
       "source": "policy/adapters/kwin_manual.py",
       "destination": "components/policy/adapters/kwin_manual.py",
-      "sha256": "f110e202f15e201f0d5eeb4521bd2052160dee8dbb12c31835fa0e8fdab75069"
+      "sha256": "9b75adc66b759c4cc1ab5952a40496ec5941b42208f709e0b7b981e63457284d",
+      "original_import_sha256": "f110e202f15e201f0d5eeb4521bd2052160dee8dbb12c31835fa0e8fdab75069"
     },
     {
       "source": "policy/test_kwin_manual.py",
       "destination": "components/policy/test_kwin_manual.py",
-      "sha256": "e53e1219197c886ed68c321e00e59929b79cf00e4379443bd8b5976884c3338a"
+      "sha256": "6877605ffb3fb7bcfdc608bc164dcc4556efd02620284ba9ddb44821336991a0",
+      "original_import_sha256": "e53e1219197c886ed68c321e00e59929b79cf00e4379443bd8b5976884c3338a"
     },
     {
       "source": "policy/handoff_capabilities.py",
