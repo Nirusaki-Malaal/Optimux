@@ -1,19 +1,19 @@
 {
   "schema": 1,
-  "id": "kwin-6.8.4-optimux-alpha10",
+  "id": "kwin-6.8.4-optimux-alpha11",
   "sources": {
     "kwin": {
       "repository": "https://invent.kde.org/plasma/kwin.git",
       "tag": "v6.8.4",
       "base_commit": "0fc378024a1bc85c6105a347cba626e2e9051bb6",
-      "patched_tree": "04f14429fbe693010b65c1596c53bdf807e14658",
+      "patched_tree": "caa9ce0c1620b02ef7ada3099b4f2788acddce05",
       "patch": "kwin.patch",
-      "patch_sha256": "cbad029f8570bee0026b6f127c52580a93f7a59ecb8cfd611e2edecd9ef41e7d",
+      "patch_sha256": "03c729ee916eb84d3fd870ce44aadcdab8d41d5a5375ea0c6fca47090581ce45",
       "compatible_bases": [
         {
           "tag": "v6.8.3",
           "base_commit": "3e528155d822d41285a509d09751a88fa956267f",
-          "patched_tree": "9bf8c580569e9748792f93ec7b3911c0f92d112b"
+          "patched_tree": "67c8e546c2f95766f978d8a32277fa17f09b27c2"
         }
       ]
     }

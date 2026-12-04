@@ -761,10 +761,10 @@ index c41be11..0c56f6f 100644
      bool m_atomicModeSetting;
 diff --git a/src/backends/drm/drm_handoff_frame.cpp b/src/backends/drm/drm_handoff_frame.cpp
 new file mode 100644
-index 0000000..4591fb8
+index 0000000..2e129ea
 --- /dev/null
 +++ b/src/backends/drm/drm_handoff_frame.cpp
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,145 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_handoff_frame.h"
 +#include "drm_buffer.h"
@@ -815,24 +815,26 @@ index 0000000..4591fb8
 +            current->doneCurrent();
 +        }
 +    });
-+    QStringList errors;
-+    for (const bool allowVulkan : {true, false}) {
-+        const auto path = allowVulkan ? QStringLiteral("negotiated") : QStringLiteral("EGL linear bridge");
-+        auto factory = allowVulkan ? MultiGpuSwapchain::createForScanout : MultiGpuSwapchain::createForScanoutEgl;
-+        auto allocation = factory(sourceDevice, target->drmDevice(),
-+            source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
-+            crtc->primaryPlane()->formats());
-+        if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) { errors.append(path + QStringLiteral(" allocation/format rejected")); continue; }
-+        auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
-+        auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
-+        sourceRelease->setBuffer(source->buffer());
-+        auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
-+        if (!copy || !copy->buffer || !copy->sync.isValid()) { errors.append(path + QStringLiteral(" import/blit/fence failed")); continue; }
-+        auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
-+        if (!framebuffer) { errors.append(path + QStringLiteral(" DRM framebuffer import failed")); continue; }
-+        return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
++    auto allocation = MultiGpuSwapchain::createForScanoutEgl(sourceDevice, target->drmDevice(),
++        source->buffer()->format(), {source->buffer()->modifier()}, source->buffer()->size(),
++        crtc->primaryPlane()->formats());
++    const auto metadata = QStringLiteral("; source format=0x%1 modifier=0x%2")
++        .arg(source->buffer()->format(), 0, 16).arg(source->buffer()->modifier(), 0, 16);
++    if (!allocation || !allocation->swapchain->isSuitableFor(source->buffer())) {
++        return std::unexpected(QStringLiteral("EGL linear bridge allocation/format rejected") + metadata);
 +    }
-+    return std::unexpected(errors.join(QStringLiteral("; ")) + QStringLiteral("; source format=0x%1 modifier=0x%2").arg(source->buffer()->format(), 0, 16).arg(source->buffer()->modifier(), 0, 16));
++    auto storage = std::shared_ptr<MultiGpuSwapchain>(std::move(allocation->swapchain));
++    auto sourceRelease = std::make_shared<GraphicsBufferReleasePoint>();
++    sourceRelease->setBuffer(source->buffer());
++    auto copy = storage->copyRgbBuffer(source->buffer(), Region::infinite(), source->syncFd().duplicate(), nullptr, sourceRelease);
++    if (!copy || !copy->buffer || !copy->sync.isValid()) {
++        return std::unexpected(QStringLiteral("EGL linear bridge import/blit/fence failed") + metadata);
++    }
++    auto framebuffer = target->importBuffer(copy->buffer, std::move(copy->sync));
++    if (!framebuffer) {
++        return std::unexpected(QStringLiteral("EGL linear bridge DRM framebuffer import failed") + metadata);
++    }
++    return PreparedHandoffFrame{std::move(storage), std::move(framebuffer), std::move(copy->releasePoint)};
 +}
 +}
 +
@@ -1478,10 +1480,10 @@ index 0000000..9abfd84
 +}
 diff --git a/src/backends/drm/drm_optimux_handoff.cpp b/src/backends/drm/drm_optimux_handoff.cpp
 new file mode 100644
-index 0000000..6b020f4
+index 0000000..515f7d7
 --- /dev/null
 +++ b/src/backends/drm/drm_optimux_handoff.cpp
-@@ -0,0 +1,262 @@
+@@ -0,0 +1,266 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#include "drm_optimux_handoff.h"
 +#include "drm_backend.h"
@@ -1520,6 +1522,7 @@ index 0000000..6b020f4
 +    int masterFiles[2] = {-1, -1};
 +    int roleCounts[2] = {0, 0};
 +    bool allAtomic = true;
++    bool renderReady = true;
 +    QString currentRoute;
 +    int activePanels = 0;
 +    bool native = false;
@@ -1532,6 +1535,8 @@ index 0000000..6b020f4
 +            roleCounts[role]++;
 +        }
 +        allAtomic &= gpu->atomicModeSetting() && master;
++        const bool deviceReady = gpu->renderDevice() && !gpu->renderDevice()->isInReset();
++        renderReady &= deviceReady;
 +        QJsonArray panels;
 +        for (const auto &output : gpu->drmOutputs()) {
 +            if (!output->isInternal()) {
@@ -1550,6 +1555,7 @@ index 0000000..6b020f4
 +        devices.append(QJsonObject{{QStringLiteral("path"), gpu->drmDevice()->path()},
 +                                   {QStringLiteral("atomic"), gpu->atomicModeSetting()},
 +                                   {QStringLiteral("master"), master},
++                                   {QStringLiteral("render_device_ready"), deviceReady},
 +                                   {QStringLiteral("internal_outputs"), panels}});
 +    }
 +    const bool pair = m_backend->gpus().size() == 2 && roleCounts[0] == 1 && roleCounts[1] == 1;
@@ -1571,8 +1577,8 @@ index 0000000..6b020f4
 +        {QStringLiteral("native"), activePanels == 1 && native},
 +        {QStringLiteral("session_active"), m_backend->session()->isActive()},
 +        {QStringLiteral("drm_pair_ready"), pair && allAtomic},
-+        {QStringLiteral("controller_ready"), pair && allAtomic && m_backend->session()->isActive() && !controllerError},
-+        {QStringLiteral("controller_error"), controllerError ? QString::fromLocal8Bit(std::strerror(-controllerError)) : QString()},
++        {QStringLiteral("controller_ready"), pair && allAtomic && renderReady && m_backend->session()->isActive() && !controllerError},
++        {QStringLiteral("controller_error"), !renderReady ? QStringLiteral("A GPU render device was lost/reset; start a fresh session before retrying") : controllerError ? QString::fromLocal8Bit(std::strerror(-controllerError)) : QString()},
 +        {QStringLiteral("available_targets"), QJsonArray()},
 +        {QStringLiteral("limitation"), QStringLiteral("Experimental manual handoff requires physical validation; GUI switching and Auto remain disabled")},
 +        {QStringLiteral("devices"), devices},

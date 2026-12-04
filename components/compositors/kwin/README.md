@@ -25,11 +25,12 @@ framebuffer slot.
 binding or switching. The target allocation uses the scanout GPU's allocator,
 KWin's existing `MultiGpuSwapchain`, modifier negotiation and explicit
 completion fences. Its upstream Vulkan/EGL paths handle copy and stride details.
-A runtime Vulkan import failure retries an EGL GPU copy through a linear bridge
-into target-local scanout memory. Source-specific tiling/compression is decoded on
-the source GPU before the target samples the shared buffer; neither copy maps pixels
-on the CPU. The bridge allocator avoids exporting NVIDIA-local buffers into Intel. This fallback is limited to the handoff snapshot and leaves the normal
-rendering pipeline unchanged. Unsupported native devices, formats or fences are rejected. The probe releases its
+Handoff snapshots use an EGL GPU copy through a linear bridge into target-local
+scanout memory. The source GPU decodes its own tiling/compression before the target
+samples the shared buffer. The handoff path does not attempt Vulkan copies or map
+pixels on the CPU. Vulkan remains available to the normal compositor pipeline.
+A lost/reset render device blocks admission until a fresh working session exists.
+Unsupported native devices, formats or fences are rejected. The probe releases its
 temporary target before returning; framebuffer IDs are not reusable handles.
 
 The controller validates topology before capture and acquires the queues only after
