@@ -118,6 +118,8 @@ def main():
     manifest['platform_profile']=hardware['id']
     manifest['runtime']=str(runtime)
     (prefix/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+    from runtime_metadata import validate_runtime
+    validate_runtime(prefix,manifest)
     assert before==sha(kernel)
     print(json.dumps(dict(prefix=str(prefix),modules=len(records),kernel_unchanged=True,
                           default_modules_unchanged=True,boot_entry_installed=False)))

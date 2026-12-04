@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 from audit_initramfs import audit_image
+from runtime_metadata import validate_runtime
 HERE=Path(__file__).resolve().parent
 REPO=HERE.parents[3]
 SOURCE=REPO if (REPO/'components/policy').is_dir() else HERE.parents[1]
@@ -31,6 +32,7 @@ def main():
     parser.add_argument('--boot-proof',type=Path,required=True)
     args=parser.parse_args();prefix=args.prefix.resolve()
     manifest=json.loads((prefix/'manifest.json').read_text())
+    validate_runtime(prefix,manifest)
     hardware=load_profile(prefix/'platform-profile.json')
     if manifest.get('platform_profile')!=hardware['id'] or not matches_dmi(hardware) or not firmware_matches(hardware):
         raise ValueError('Hardware/firmware profile mismatch')

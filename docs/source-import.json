@@ -351,7 +351,7 @@
     {
       "source": "kernel-handoff/stock-kernel/install-boot.py",
       "destination": "components/kernel/handoff/stock-kernel/install-boot.py",
-      "sha256": "9331bf83131e6cee9452cbfaed070ba5ba7bf906c82e4c7eaaa33465fc7345c8",
+      "sha256": "5566d49ffb13f373136f6dd61cb52d90931bc79ebc0b4b53f6605439c0cd3650",
       "original_import_sha256": "48294557a76228cbb92c52bcbe02ba3de9d7de4c3704fc25171e99ac49f62262"
     },
     {
@@ -404,7 +404,7 @@
     {
       "source": "kernel-handoff/stock-kernel/stage-local.py",
       "destination": "components/kernel/handoff/stock-kernel/stage-local.py",
-      "sha256": "7a33509280a6d3d1ba0b1154b89dcae1b8fbc249db6a4edda383679ac771c3ce",
+      "sha256": "05633692bbb21c798117700e7f5539cc41d719dbd4ead6c74c284aa9dcd18445",
       "original_import_sha256": "4c6e6f580e620011024bed7b1f9b1993c48f72d7a2bab9e2cb021dd18c428f7e"
     },
     {
@@ -1427,6 +1427,11 @@
       "source": "policy/test_handoff_capabilities.py",
       "destination": "components/policy/test_handoff_capabilities.py",
       "sha256": "1e17f798ebbda64a43f2854c0f400f6b1ec13025d0725629e1fb5d3002df31c3"
+    },
+    {
+      "source": "kernel-handoff/stock-kernel/runtime_metadata.py",
+      "destination": "components/kernel/handoff/stock-kernel/runtime_metadata.py",
+      "sha256": "eb516a1a883bb4cd7d2af5f65b5ccb44f54daecbfc699c074f738f27c08fb63f"
     }
   ],
   "excluded": [
