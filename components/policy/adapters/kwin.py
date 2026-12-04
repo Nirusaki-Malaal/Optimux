@@ -34,6 +34,12 @@ def query():
     value=json.loads(bus('org.kde.KWin','/org/optimux/Handoff','org.optimux.Handoff1.status'))
     if not isinstance(value,dict) or value.get('api_version')!=1 or value.get('backend')!='kwin':
         raise RuntimeError('The patched KWin observation API is unavailable')
+    from handoff_capabilities import capabilities
+    features=capabilities()
+    value['software_adoption_supported']=features['software_adoption']
+    if not features['software_adoption']:
+        value['controller_ready']=False
+        value['controller_error']=features['error']
     return value
 
 

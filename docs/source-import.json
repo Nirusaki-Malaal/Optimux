@@ -676,7 +676,7 @@
     {
       "source": "release/build.py",
       "destination": "components/packaging/build.py",
-      "sha256": "9d23531ae9bd071f9910b893844c94524a1e545eb3a5194a37dae565c9b49882",
+      "sha256": "b11ae7759b8aba1e7060587e8014a9c63b1e8556b74359cad9a979efc389bef0",
       "original_import_sha256": "89c4b583a50ff98bc0c363b0438b26ef3e712c5d844850f99c3802df11b58964"
     },
     {
@@ -1394,7 +1394,7 @@
     {
       "source": "policy/adapters/kwin.py",
       "destination": "components/policy/adapters/kwin.py",
-      "sha256": "b30ea8c7b3ab8bfa5f84ffb983863b53b458cba1503f638110e1c6b7684cd9c4",
+      "sha256": "e740ef614700ead92bc4561c0bb7d56bc59b3cb643574320276ab67b88b9b0f0",
       "original_import_sha256": "4758d394f9e1b5c95161855a1b09fcc265843bfb19bc44eea9589e2a5bd14155"
     },
     {
@@ -1417,6 +1417,16 @@
       "source": "policy/test_kwin_manual.py",
       "destination": "components/policy/test_kwin_manual.py",
       "sha256": "e53e1219197c886ed68c321e00e59929b79cf00e4379443bd8b5976884c3338a"
+    },
+    {
+      "source": "policy/handoff_capabilities.py",
+      "destination": "components/policy/handoff_capabilities.py",
+      "sha256": "6a4b5190ff1ebedb66a12060bcec7473b27eb5b97d1e189f5ffea7aad2739fd3"
+    },
+    {
+      "source": "policy/test_handoff_capabilities.py",
+      "destination": "components/policy/test_handoff_capabilities.py",
+      "sha256": "1e17f798ebbda64a43f2854c0f400f6b1ec13025d0725629e1fb5d3002df31c3"
     }
   ],
   "excluded": [

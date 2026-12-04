@@ -60,7 +60,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
                 if hashlib.sha256(data).hexdigest()!=records[target]['sha256']:raise ValueError('Build input changed during packaging: '+target)
         inventory[name]=dict(archive=str(path.relative_to(output)),sha256=sha(path),requires=list(requires),files=records)
     core={}
-    for name in ('session_backend.py','terminal.py','terminal_views.py','power_status.py','engine.py','observations.py','processes.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
+    for name in ('handoff_capabilities.py','session_backend.py','terminal.py','terminal_views.py','power_status.py','engine.py','observations.py','processes.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
         core['policy/'+name]=source/'policy'/name
     core['policy/adapters/__init__.py']=source/'policy/adapters/__init__.py'
     core['libexec/system-session']=source/'tools/system/session.py'

@@ -107,5 +107,6 @@ and removes that override on session exit. It refuses to replace an active KWin.
 The test session enables the manual test interface. It does not enable automatic
 switching or verify physical presentation. Return to Intel before leaving an
 experimental handoff session while teardown recovery remains incomplete.
-The software-adoption coordinator update loaded for the current development boot
-is not yet part of the boot image. Rebooting restores that image's older module.
+The coordinator must advertise software-adoption support. The frontend queries
+the loaded ABI before advertising manual readiness. Module updates must also be
+included in the selected initramfs so a reboot cannot restore an older coordinator.
