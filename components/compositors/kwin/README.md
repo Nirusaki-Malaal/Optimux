@@ -13,10 +13,13 @@ The current library/kernel ABI supports an Intel/NVIDIA pair.
 Native switching is not enabled. The patch now includes logical-output rebinding
 that preserves the output name, UUID and geometry, plus commit-queue admission gates.
 The patch also includes per-GPU CRTC/retained-framebuffer adoption helpers and a
-renderer replacement helper with rollback. The D-Bus `preflight` method briefly
-acquires both commit queues, checks internal connectors, compatible CRTCs, the
-source framebuffer, panel identity and leases, then releases every queue. It
-does not bind or change the MUX route.
+renderer replacement helper with rollback. The D-Bus `preflight` method inhibits rendering for at most one second while
+existing commits drain through the event loop. It then acquires both commit queues,
+checks internal connectors, compatible CRTCs, the source framebuffer, panel identity
+and leases, and releases every queue. Rendering resumes on success or timeout.
+It does not bind or change the MUX route. Atomic scanout frames are read from the
+primary plane, including after software adoption, rather than the legacy CRTC
+framebuffer slot.
 
 `probeScanout` additionally tests one temporary GPU-only target snapshot without
 binding or switching. The target allocation uses the scanout GPU's allocator,
@@ -24,6 +27,10 @@ KWin's existing `MultiGpuSwapchain`, modifier negotiation and explicit
 completion fences. Its upstream Vulkan/EGL paths handle copy and stride details.
 Unsupported native devices, formats or fences are rejected. The probe releases its
 temporary target before returning; framebuffer IDs are not reusable handles.
+
+The controller validates topology before capture and acquires the queues only after
+a composed frame is retained and its render loop is inhibited. A busy queue at
+request time cannot reject capture before that drain phase.
 
 The experimental controller now connects composed-frame capture, both retained
 scanouts, BIND/SUBMIT, exact presentation tickets, logical-output adoption and
@@ -39,7 +46,8 @@ endpoints for reauthorization, with bounded resume retries and a sleep inhibitor
 during handoff. Software adoption uses a separate coordinator capability and
 does not claim physical visibility. These paths still need hardware tests.
 Safe teardown and recovery after a first-live-frame timeout remain incomplete.
-The policy adapter and control UI are not connected yet.
+The policy/UI observation adapter reports the current route and display metrics.
+GUI actuation and automatic switching remain disabled pending manual validation.
 
 The same patch also applies to the reviewed v6.8.3 base. Clone that tag and
 pass `--tag v6.8.3` to `prepare.py` when matching a Plasma 6.8.3 installation.
