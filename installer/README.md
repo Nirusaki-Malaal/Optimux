@@ -14,7 +14,10 @@ Auto remains unchanged until you enable it.
 
 Use `--check` or `--plan` to inspect compatibility without installing.
 From a TTY, specify `--compositor niri` or `--compositor kwin`.
-The supported host is Arch Linux x86-64, Linux 7.3.6, NVIDIA
+Source builds use Linux x86-64 host capabilities instead of a distro whitelist.
+The installer uses available pacman, DNF or apt tooling for build dependencies,
+and mkinitcpio or dracut for boot images. No separate Nobara package is needed.
+The current external-module recipes cover Linux 7.3.6, NVIDIA
 620.73.04/620.85.02 and the reviewed Acer PHN16-71 BIOS V1.20 profile.
 KWin must match a reviewed 6.8.3 or 6.8.4 recipe. Unsupported combinations stop
 before installation. Suspend/wake remains experimental.
@@ -41,7 +44,14 @@ Disk space is checked on each build filesystem before compilation. Low space
 stops with the cache path and required space. Local niri installation builds the
 executable; workspace and EGL tests remain enabled in CI builds.
 
-Missing build packages are installed through pacman. NVIDIA packages must match
+Missing build dependencies are installed through the detected package manager.
+Matching NVIDIA open DKMS sources remain required. Existing akmods-only driver
+providers are reported as a missing build capability, not silently replaced.
+The Arch path can install matching nvidia-open-dkms from its repository.
+DNF/apt KWin builds resolve development dependencies through native builddep
+metadata; the builddep plugin and source repositories must be available.
+RPM/DEB integration has filesystem and command-contract tests, not a completed
+Nobara hardware install test. NVIDIA packages must match
 the reviewed userspace version. Builds are cached under the install prefix,
 which defaults to `~/.local/lib/optimux`. A failed build reports its log path and
 does not fall back to a release. Source control versions include the revision
@@ -49,7 +59,13 @@ and content hash. Desktop/backend/runtime settings get separate immutable bundle
 
 DKMS failures restore captured boot images, module files and managed configuration.
 Recovery copies remain under `/var/lib/optimux/recovery`. This file recovery does
-not roll back pacman's package database. Running graphics modules are not unloaded.
+not roll back the package manager database. Running graphics modules are not unloaded.
 Staged and loaded module IDs must agree before switching is enabled.
 
 See the [installation guide](../docs/installation.md) for session and power details.
+
+The dracut path uses explicit kernel/image arguments and adds the matched drivers
+and early modprobe configuration to that image. See the upstream
+[dracut usage documentation](https://github.com/dracut-ng/dracut/blob/main/man/dracut.usage.adoc).
+Firmware identity checks are independent of the distribution; recognizing the
+board does not establish compatibility with a different BIOS revision.

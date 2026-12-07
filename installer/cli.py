@@ -197,7 +197,7 @@ def plain(args):
     print('OPTIMUX installer - text mode')
     print(f"System: {system['distribution']} {system['architecture']}; kernel {system['kernel']}")
     if not system['supported']:
-        print('Supported host: Arch Linux x86-64. No changes made.');return 1
+        print('Supported host: Linux x86-64. No changes made.');return 1
     while True:
         print('Compositor: '+str(system['selected_compositor'] or 'select with C'))
         for number,key in enumerate(('control','compositor','modules'),1):

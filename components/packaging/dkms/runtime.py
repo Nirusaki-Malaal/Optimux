@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import runpy
 
 STATE = Path('/var/lib/optimux/dkms')
 ROOT = Path('/opt/optimux/dkms')
@@ -63,7 +64,10 @@ def activate(kernel):
     digest = hashlib.sha256(binary.read_bytes()).hexdigest() if binary.is_file() else None
     settings=json.loads(SETTINGS.read_text())
     profile_digest=hashlib.sha256(Path(settings['profile']).read_bytes()).hexdigest()
-    identity = hashlib.sha256(json.dumps({'modules':records,'niri':digest,'profile':profile_digest}, sort_keys=True).encode()).hexdigest()[:12]
+    shared=Path(__file__).with_name('host_support.py')
+    if not shared.is_file():shared=Path(__file__).resolve().parent.parent/'host_support.py'
+    verifier=hashlib.sha256(Path(__file__).with_name('session.py').read_bytes()+shared.read_bytes()).hexdigest()
+    identity = hashlib.sha256(json.dumps({'modules':records,'niri':digest,'profile':profile_digest,'verifier':verifier}, sort_keys=True).encode()).hexdigest()[:12]
     destination = ROOT / (kernel + '-' + version + '-' + identity)
     if not destination.exists():
         ROOT.mkdir(parents=True, exist_ok=True)
@@ -74,6 +78,9 @@ def activate(kernel):
             if digest is not None:
                 shutil.copy2(binary, runtime / 'bin/niri')
             shutil.copy2(Path(__file__).with_name('session.py'), runtime / 'session')
+            shared=Path(__file__).with_name('host_support.py')
+            if not shared.is_file():shared=Path(__file__).resolve().parent.parent/'host_support.py'
+            shutil.copy2(shared,runtime/'host_support.py')
             (runtime / 'session').chmod(0o755)
             settings = json.loads(SETTINGS.read_text())
             shutil.copy2(settings['profile'], runtime / 'platform-profile.json')
@@ -119,18 +126,26 @@ def ready():
     return 0
 
 
-def synchronize():
-    changed = False
+def synchronize(tool=None):
+    shared=Path(__file__).with_name('host_support.py')
+    if not shared.is_file():shared=Path(__file__).resolve().parent.parent/'host_support.py'
+    host=runpy.run_path(str(shared));tool=tool or host['boot_tool']()
+    matched=[];stock=[]
     for directory in sorted(Path('/usr/lib/modules').iterdir()):
-        if not (directory / 'build').exists():
-            continue
+        if not (directory / 'build').exists():continue
         try:
-            changed = activate(directory.name) is not None or changed
+            (matched if activate(directory.name) is not None else stock).append(directory.name)
         except (OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
-            print('Optimux: keeping normal boot fallback for ' + directory.name + ': ' + str(error), file=sys.stderr)
-    # A driver update can remove support. Replace any previously packed stack too.
-    if changed or any(STATE.glob('runtime-*.json')):
-        subprocess.run(['mkinitcpio', '-P'], check=True)
+            print('Optimux: keeping normal boot fallback for '+directory.name+': '+str(error),file=sys.stderr)
+            stock.append(directory.name)
+    if tool=='mkinitcpio':
+        if matched or any(STATE.glob('runtime-*.json')):host['rebuild'](os.uname().release,tool=tool)
+    elif tool=='dracut':
+        for kernel in matched:host['rebuild'](kernel,tool=tool)
+        for kernel in stock:
+            if (STATE/('runtime-'+kernel+'.json')).exists():
+                subprocess.run(['dracut','--force','--kver',kernel,str(host['image_path'](kernel,tool=tool))],check=True)
+    else:raise ValueError('No supported initramfs tool')
 
 
 if __name__ == '__main__':
@@ -141,5 +156,6 @@ if __name__ == '__main__':
         synchronize()
     elif action == 'activate':
         activate(sys.argv[2])
+        synchronize()
     elif action != 'ready':
         raise SystemExit('Unknown runtime action')

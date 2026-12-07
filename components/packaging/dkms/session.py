@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import struct
+import runpy
 import sys
 
 ROOT = Path(__file__).resolve().parent
@@ -31,8 +32,8 @@ def verify():
         raise RuntimeError('The Optimux runtime does not match the running kernel')
     if Path('/sys/module/nvidia/version').read_text().strip() != manifest['nvidia_version']:
         raise RuntimeError('Reboot to load the matching NVIDIA driver')
-    library = Path('/usr/lib/libnvidia-ml.so.1')
-    if not library.is_file() or library.resolve().name != 'libnvidia-ml.so.' + manifest['nvidia_version']:
+    host=runpy.run_path(str(ROOT/'host_support.py'))
+    if host['nvidia_version']()!=manifest['nvidia_version']:
         raise RuntimeError('NVIDIA userspace differs from the loaded module; reboot after the update')
     for name, record in manifest['kernel_modules'].items():
         note = Path('/sys/module') / name.replace('-', '_') / 'notes/.note.gnu.build-id'

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path
 import re
 import shutil
@@ -91,6 +92,7 @@ def build(work, run_tests=True):
     verify_sources(work, value)
     target = Path(os.environ.get('CARGO_TARGET_DIR', source / 'target')).resolve() / 'release/niri'
     record = dict(schema=1, recipe=value['id'], trees=trees, binary_sha256=sha(target),
+                  build_distribution=platform.freedesktop_os_release().get('ID','unknown'),
                   rustc=command(['rustc', '--version'], capture=True).strip(),
                   kernel_compiled=False, physical_switch_tested=False,
                   tests=['workspace-release', 'software-EGL-contexts', 'handoff-coordinator'] if run_tests else [])
@@ -125,7 +127,7 @@ def package(work, output, binary):
         (payload / 'runtime-dependencies.txt').write_text(dependencies)
         files = {str(path.relative_to(payload)):dict(sha256=sha(path), size=path.stat().st_size,
                  mode=path.stat().st_mode & 0o777) for path in sorted(payload.rglob('*')) if path.is_file()}
-        manifest = dict(schema=1, id=value['id'], arch=value['arch'], distribution=value['distribution'],
+        manifest = dict(schema=1, id=value['id'], arch=value['arch'], distribution=record.get('build_distribution',value['distribution']),
                         files=files, source_trees=trees, kernel_compiled=False,
                         requires_patched_driver_modules=True, physical_switch_tested=False)
         (payload / 'manifest.json').write_text(json.dumps(manifest, indent=2) + '\n')
