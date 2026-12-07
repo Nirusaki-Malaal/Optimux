@@ -104,11 +104,7 @@ def prepare(root, cache, name, notify, run, version=None):
         run(step, log, notify)
     staged = work/'staged'
     environment = dict(os.environ, DESTDIR=str(staged))
-    notify('build', 'Staging KWin; log: '+str(log))
-    with log.open('a') as output:
-        result = subprocess.run(steps[-1], env=environment, stdout=output, stderr=subprocess.STDOUT)
-    if result.returncode:
-        raise RuntimeError('KWin staging failed: '+str(log))
+    run(steps[-1], log, notify, env=environment)
     return dict(name=name, path=staged/'usr', recipe=record)
 
 
