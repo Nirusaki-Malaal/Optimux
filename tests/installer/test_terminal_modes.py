@@ -35,7 +35,11 @@ class TerminalModeTests(unittest.TestCase):
                     data+=block
                     if not sent and any(marker in data for marker in [b'OPTIMUX',b'Resize the terminal',b'No changes made']):os.write(master,b'q\n');sent=True
                 if process.poll() is not None:break
-            if process.poll() is None:process.kill();self.fail('Installer did not exit in the PTY: '+data.decode(errors='replace'))
+            try:
+                process.wait(timeout=max(.1,deadline-time.monotonic()))
+            except subprocess.TimeoutExpired:
+                process.kill();process.wait()
+                self.fail('Installer did not exit in the PTY: '+data.decode(errors='replace'))
             self.assertIn(process.wait(),(0,1),data.decode(errors='replace'))
             self.assertNotIn(b'Traceback',data)
             return data
