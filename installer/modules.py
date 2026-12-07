@@ -57,7 +57,8 @@ def inspect(root, sysroot=Path('/'), kernel=None, query=subprocess.run):
             else:issues.append('Headers matching '+kernel+' are unavailable; install matching headers/reboot into the supported kernel')
     current=host.nvidia_version(sysroot,query) or driver_version(package_version('nvidia-utils',query=query))
     target=current or (driver_version(package_version('nvidia-open-dkms',True,query)) if host.manager()=='pacman' else None)
-    if target not in NVIDIA:issues.append('No reviewed NVIDIA recipe for '+str(target)+'; supported: '+', '.join(NVIDIA))
+    if target is None:issues.append('NVIDIA userspace library could not be identified; install matching NVIDIA userspace and open DKMS sources')
+    elif target not in NVIDIA:issues.append('No reviewed NVIDIA recipe for '+str(target)+'; supported: '+', '.join(NVIDIA))
     if target and not ((sysroot/'usr/src'/('nvidia-'+target)/'version.mk').is_file() or host.source_root(target,sysroot)):
         candidate=driver_version(package_version('nvidia-open-dkms',True,query)) if host.manager()=='pacman' else None
         if candidate!=target:issues.append('Matching NVIDIA open DKMS sources are required for '+target+'; installed userspace was detected independently of the distro')
