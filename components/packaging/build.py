@@ -14,10 +14,19 @@ from installer import ID,sha
 
 def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boot_image=None,kernel_image=None,reuse=None,profile_path=None):
     if not ID.fullmatch(version):raise ValueError('Invalid release version')
-    sys.path.insert(0, str(source/'policy'))
+    modular = (source/'components/policy').is_dir()
+    policy = source/'components/policy' if modular else source/'policy'
+    release = source/'components/packaging' if modular else source/'release'
+    platforms = source/'components/platforms' if modular else source/'platforms'
+    shell = source/'components/shells/noctalia' if modular else source/'tools/noctalia-panel'
+    switch_helper = source/'tools/boot/manual-stack/runtime/bin/switch-test' if modular else source/'boot-test/manual-stack/runtime/bin/switch-test'
+    default_config = source/'components/compositors/niri/default-config.kdl' if modular else source/'niri-upstream/resources/default-config.kdl'
+    component_docs = source/'docs/components.md' if modular else source/'COMPONENTS.md'
+    icon = source/'assets/optimux-3d.png' if modular else release/'ci/assets/optimux-3d.png'
+    sys.path.insert(0, str(policy))
     from platform_profiles import load_profile
     if profile_path is None:
-        candidates = sorted((source/'platforms/profiles').glob('*.json'))
+        candidates = sorted((platforms/'profiles').glob('*.json'))
         if len(candidates) != 1:
             raise ValueError('Choose --platform-profile explicitly')
         profile_path = candidates[0]
@@ -27,7 +36,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     profile_component = 'profile-' + platform_id
     output.mkdir(parents=True,exist_ok=False)
     (output/'components').mkdir()
-    for name in ('installer.py','install.sh','platform_boot.py','integrate.py'):shutil.copy2(source/'release'/name,output/name)
+    for name in ('installer.py','install.sh','platform_boot.py','integrate.py'):shutil.copy2(release/name,output/name)
     (output/'install.sh').chmod(0o755)
     inventory={};owners={}
     cached=json.loads((reuse/'manifest.json').read_text())['components'] if reuse else {}
@@ -61,47 +70,47 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
         inventory[name]=dict(archive=str(path.relative_to(output)),sha256=sha(path),requires=list(requires),files=records)
     core={}
     for name in ('handoff_capabilities.py','session_backend.py','terminal.py','terminal_views.py','power_status.py','engine.py','observations.py','processes.py','platform_profiles.py','constants.py','runtime.py','service.py','contracts.py','workloads.py','x11.py','backend_cli.py','event_proxy.py','plugins.py'):
-        core['policy/'+name]=source/'policy'/name
-    core['policy/adapters/__init__.py']=source/'policy/adapters/__init__.py'
+        core['policy/'+name]=policy/name
+    core['policy/adapters/__init__.py']=policy/'adapters/__init__.py'
     core['libexec/system-session']=source/'tools/system/session.py'
-    core['libexec/switch-helper']=source/'boot-test/manual-stack/runtime/bin/switch-test'
-    core['bin/optimus-control']=source/'release/launcher.py'
-    core['bin/optimux']=source/'release/terminal_launcher.py'
-    core['bin/optimus-policy']=source/'release/policy_launcher.py'
-    core['bin/optimus-session']=source/'release/session.py'
-    core['share/niri-default.kdl']=source/'niri-upstream/resources/default-config.kdl'
-    core['policy/sensors/__init__.py']=source/'policy/sensors/__init__.py'
-    core['policy/hardware_check.py']=source/'policy/hardware_check.py'
-    for reference in sorted((source/'platforms/reference').glob('*.json')):
+    core['libexec/switch-helper']=switch_helper
+    core['bin/optimus-control']=release/'launcher.py'
+    core['bin/optimux']=release/'terminal_launcher.py'
+    core['bin/optimus-policy']=release/'policy_launcher.py'
+    core['bin/optimus-session']=release/'session.py'
+    core['share/niri-default.kdl']=default_config
+    core['policy/sensors/__init__.py']=policy/'sensors/__init__.py'
+    core['policy/hardware_check.py']=policy/'hardware_check.py'
+    for reference in sorted((platforms/'reference').glob('*.json')):
         core['share/compatibility/'+reference.name]=reference
-    core['share/doc/COMPONENTS.md']=source/'COMPONENTS.md'
-    core['share/doc/POLICY.md']=source/'policy/README.md'
+    core['share/doc/COMPONENTS.md']=component_docs
+    core['share/doc/POLICY.md']=policy/'README.md'
     component('policy-core',core)
-    component('adapter-niri',{'policy/adapters/niri.py':source/'policy/adapters/niri.py','policy/adapters/niri_executor.py':source/'policy/adapters/niri_executor.py',
-        'policy/adapters/niri_session.py':source/'policy/adapters/niri_session.py',
-        'policy/confirm_report.py':source/'policy/confirm_report.py','policy/confirm_roundtrip.py':source/'policy/confirm_roundtrip.py',
+    component('adapter-niri',{'policy/adapters/niri.py':policy/'adapters/niri.py','policy/adapters/niri_executor.py':policy/'adapters/niri_executor.py',
+        'policy/adapters/niri_session.py':policy/'adapters/niri_session.py',
+        'policy/confirm_report.py':policy/'confirm_report.py','policy/confirm_roundtrip.py':policy/'confirm_roundtrip.py',
         'manifests/adapters/niri.json':b'{"id":"niri","api_version":1,"module":"adapters.niri"}\n'},['policy-core'])
-    component('adapter-kwin',{'policy/adapters/kwin.py':source/'policy/adapters/kwin.py',
-        'policy/adapters/kwin_manual.py':source/'policy/adapters/kwin_manual.py',
+    component('adapter-kwin',{'policy/adapters/kwin.py':policy/'adapters/kwin.py',
+        'policy/adapters/kwin_manual.py':policy/'adapters/kwin_manual.py',
         'manifests/adapters/kwin.json':b'{"id":"kwin","api_version":1,"module":"adapters.kwin"}\n'},['policy-core'])
-    component('telemetry-intel-nvidia',{'policy/sensors/intel_nvidia.py':source/'policy/sensors/intel_nvidia.py',
-        'policy/nvml_probe.py':source/'policy/nvml_probe.py',
+    component('telemetry-intel-nvidia',{'policy/sensors/intel_nvidia.py':policy/'sensors/intel_nvidia.py',
+        'policy/nvml_probe.py':policy/'nvml_probe.py',
         'vendor/pynvml.py':nvml/'pynvml.py',
         'manifests/sensors/intel-nvidia.json':b'{"id":"intel-nvidia","api_version":1,"module":"sensors.intel_nvidia"}\n'},['policy-core'])
     component('x11-provenance',{'libexec/x11-probe':x11},['policy-core'])
-    component('gui',{'bin/optimus-control-gui':gui,'share/icons/optimux.png':source/'release/ci/assets/optimux-3d.png'},['policy-core'])
-    component('update-queue',{'libexec/update-queue':source/'release/updates.py',
-        'share/rebuild-recipes.json':source/'release/rebuild-recipes.json',
-        **{'share/integration/'+name:source/'release/integration'/name for name in ('95-optimus-control.hook','optimus-rebuild.service','optimus-rebuild.timer','optimus-build.conf')}},['policy-core'])
-    shell={}
+    component('gui',{'bin/optimus-control-gui':gui,'share/icons/optimux.png':icon},['policy-core'])
+    component('update-queue',{'libexec/update-queue':release/'updates.py',
+        'share/rebuild-recipes.json':release/'rebuild-recipes.json',
+        **{'share/integration/'+name:release/'integration'/name for name in ('95-optimus-control.hook','optimus-rebuild.service','optimus-rebuild.timer','optimus-build.conf')}},['policy-core'])
+    shell_files={}
     for name in ('launch.py','restart-after-exit.py'):
-        shell['plugins/noctalia/'+name]=source/'tools/noctalia-panel'/name
-    component('shell-noctalia',shell,['adapter-niri'])
+        shell_files['plugins/noctalia/'+name]=shell/name
+    component('shell-noctalia',shell_files,['adapter-niri'])
     profile=dict(id=platform_id,product=hardware['dmi']['product'],bios=hardware['dmi']['bios'],vendor=hardware['dmi']['vendor'],status='experimental',
                  telemetry=hardware.get('telemetry','intel-nvidia'),kernel=None,driver=None,requires_existing_runtime=True)
     if runtime:
         manifest=json.loads((runtime/'manifest.json').read_text());stack=json.loads((runtime/'stack-manifest.json').read_text())
-        manifest['runtime']='.';manifest['helper_sha256']=sha(source/'boot-test/manual-stack/runtime/bin/switch-test')
+        manifest['runtime']='.';manifest['helper_sha256']=sha(switch_helper)
         stack.pop('physical_handoffs',None);stack.pop('installed',None);stack['module_root']='@platform/modules'
         for name,record in stack['modules'].items():record['path']='@platform/modules/'+name+'.ko'
         if 'predator_sense' in stack:stack['predator_sense']['path']='@platform/modules/predatrix_sense.ko'
@@ -114,10 +123,10 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
         for path in sorted((runtime/'gbm').glob('*')):
             if path.is_file():drivers['runtime/gbm/'+path.name]=path
         component('driver-nvidia',drivers)
-        platform_files={'runtime/session':runtime/'session','runtime/bin/switch-test':source/'boot-test/manual-stack/runtime/bin/switch-test',
+        platform_files={'runtime/session':runtime/'session','runtime/bin/switch-test':switch_helper,
             'runtime/manifest.json':(json.dumps(manifest,indent=2)+'\n').encode(),
             'runtime/stack-manifest.json':(json.dumps(stack,indent=2)+'\n').encode()}
-        for name in ('launch.py','restart-after-exit.py'):platform_files['runtime/plugins/noctalia/'+name]=source/'tools/noctalia-panel'/name
+        for name in ('launch.py','restart-after-exit.py'):platform_files['runtime/plugins/noctalia/'+name]=shell/name
         if platform_root:
             if not boot_image or not kernel_image:raise ValueError('Platform modules require kernel and initramfs inputs')
             platform_files['kernel/initramfs.img']=boot_image;platform_files['kernel/vmlinuz']=kernel_image
@@ -133,7 +142,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
                 default_backend='niri',platform_component=platform_component,default_components=['gui','adapter-niri','adapter-kwin',profile_component,'shell-noctalia','update-queue'],
                 automatic_switching_enabled_on_install=False,checksum_authentication='local bundle checksums; no publisher signature')
     (output/'manifest.json').write_text(json.dumps(result,indent=2)+'\n')
-    shutil.copy2(source/'release/README.md',output/'README.md')
+    shutil.copy2(release/'README.md',output/'README.md')
     entries=[p for p in output.rglob('*') if p.is_file()]
     (output/'SHA256SUMS').write_text(''.join(sha(p)+'  '+str(p.relative_to(output))+'\n' for p in sorted(entries)))
     return dict(bundle=str(output),components=list(inventory),archive_bytes=sum((output/v['archive']).stat().st_size for v in inventory.values()))
@@ -147,4 +156,4 @@ if __name__=='__main__':
     p.add_argument('--reuse',type=Path)
     p.add_argument('--platform-profile',type=Path)
     a=p.parse_args()
-    print(json.dumps(build(Path(__file__).resolve().parents[1],a.output,a.version,a.gui,a.x11,a.nvml,a.runtime,a.platform_root,a.boot_image,a.kernel_image,a.reuse,a.platform_profile),indent=2))
+    print(json.dumps(build(Path(__file__).resolve().parents[2],a.output,a.version,a.gui,a.x11,a.nvml,a.runtime,a.platform_root,a.boot_image,a.kernel_image,a.reuse,a.platform_profile),indent=2))
