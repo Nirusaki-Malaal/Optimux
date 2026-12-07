@@ -37,6 +37,10 @@ Plain terminal mode streams the same output.
 Unknown terminals fall back to a plain menu. Privileged operations use sudo
 on the terminal before background builds; passwords are not stored.
 
+Disk space is checked on each build filesystem before compilation. Low space
+stops with the cache path and required space. Local niri installation builds the
+executable; workspace and EGL tests remain enabled in CI builds.
+
 Missing build packages are installed through pacman. NVIDIA packages must match
 the reviewed userspace version. Builds are cached under the install prefix,
 which defaults to `~/.local/lib/optimux`. A failed build reports its log path and

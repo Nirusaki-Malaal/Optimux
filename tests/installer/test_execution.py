@@ -34,7 +34,7 @@ class ExecutionTests(unittest.TestCase):
             def read(path,*a,**kw):
                 if str(path)=='/var/lib/optimux/dkms/install-result.json':return json.dumps({'kernel':'7.3.6-test','nvidia':'620.85.02','modules_installed':True})
                 return original(path,*a,**kw)
-            with patch.object(backend.os,'geteuid',return_value=0),patch.object(source,'run',side_effect=run), \
+            with patch.object(backend.os,'geteuid',return_value=0),patch.object(source,'run',side_effect=run),patch.object(source,'require_space'), \
                  patch.object(source,'prepare',side_effect=build) as gui,patch.object(backend.modules,'linux_archive',return_value=root/'linux'), \
                  patch.object(backend.compositors,'prepare',side_effect=compositor_build), \
                  patch.object(backend.compositors,'install',side_effect=compositor_install), \

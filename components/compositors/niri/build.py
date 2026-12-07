@@ -73,26 +73,27 @@ def prepare(work, mirrors):
     print(json.dumps(dict(prepared=True, trees=trees, kernel_compiled=False)))
 
 
-def build(work):
+def build(work, run_tests=True):
     value = recipe()
     trees = verify_sources(work, value)
     source = work / 'niri'
     command(['cargo', 'fetch', '--locked'], source)
-    command(['cargo', 'test', '--locked', '--offline', '--release', '--all',
-             '--exclude', 'niri-visual-tests'], source)
-    # Explicit software EGL coverage. These tests do not prove physical MUX switching.
-    env = dict(os.environ, LIBGL_ALWAYS_SOFTWARE='1')
-    subprocess.run(['cargo', 'test', '--locked', '--offline', '--release', '-p',
-                    'niri', 'renderer_context_tests', '--', '--ignored', '--test-threads=1'],
-                   cwd=source, env=env, check=True)
-    command(['cargo', 'test', '--locked', '--release'], source / 'experiments/display-handoff')
+    if run_tests:
+        command(['cargo', 'test', '--locked', '--offline', '--release', '--all',
+                 '--exclude', 'niri-visual-tests'], source)
+        # Explicit software EGL coverage. These tests do not prove physical MUX switching.
+        env = dict(os.environ, LIBGL_ALWAYS_SOFTWARE='1')
+        subprocess.run(['cargo', 'test', '--locked', '--offline', '--release', '-p',
+                        'niri', 'renderer_context_tests', '--', '--ignored', '--test-threads=1'],
+                       cwd=source, env=env, check=True)
+        command(['cargo', 'test', '--locked', '--release'], source / 'experiments/display-handoff')
     command(['cargo', 'build', '--locked', '--offline', '--release', '-p', 'niri'], source)
     verify_sources(work, value)
     target = Path(os.environ.get('CARGO_TARGET_DIR', source / 'target')).resolve() / 'release/niri'
     record = dict(schema=1, recipe=value['id'], trees=trees, binary_sha256=sha(target),
                   rustc=command(['rustc', '--version'], capture=True).strip(),
                   kernel_compiled=False, physical_switch_tested=False,
-                  tests=['workspace-release', 'software-EGL-contexts', 'handoff-coordinator'])
+                  tests=['workspace-release', 'software-EGL-contexts', 'handoff-coordinator'] if run_tests else [])
     (work / 'build.json').write_text(json.dumps(record, indent=2) + '\n')
     return target
 
@@ -161,6 +162,7 @@ def upstream_check(output):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('command', choices=['prepare', 'build', 'package', 'upstream-check'])
+    parser.add_argument('--skip-tests', action='store_true', help='Build only the executable; full validation remains the CI default')
     parser.add_argument('--work', type=Path, default=Path('work'))
     parser.add_argument('--output', type=Path, default=Path('dist'))
     parser.add_argument('--mirror', action='append', default=[], help='Local audit only: name=repository')
@@ -169,7 +171,7 @@ def main():
     if args.command == 'prepare':
         prepare(work, {key:Path(path).resolve() for key, path in (item.split('=', 1) for item in args.mirror)})
     elif args.command == 'build':
-        binary = build(work)
+        binary = build(work, run_tests=not args.skip_tests)
         print(package(work, output, binary))
     elif args.command == 'package':
         binary = Path(os.environ.get('CARGO_TARGET_DIR', work / 'niri/target')).resolve() / 'release/niri'

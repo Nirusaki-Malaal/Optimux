@@ -65,7 +65,7 @@ def commands(root, cache, name, version=None):
     if name == 'niri':
         return record, work, [
             [sys.executable, str(component/'build.py'), 'prepare', '--work', str(work/'source')],
-            [sys.executable, str(component/'build.py'), 'build', '--work', str(work/'source'), '--output', str(work/'dist')]]
+            [sys.executable, str(component/'build.py'), 'build', '--skip-tests', '--work', str(work/'source'), '--output', str(work/'dist')]]
     upstream, patched, build, staged = (work/key for key in ('upstream', 'patched', 'build', 'staged'))
     return record, work, [
         ['git', 'clone', '--no-checkout', record['repository'], str(upstream)],
