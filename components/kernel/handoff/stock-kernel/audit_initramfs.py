@@ -16,8 +16,7 @@ def sha(path):
 def audit_image(image, kernel, manifest=None):
     report=dict(image=str(image),image_sha256=sha(image),kernel=kernel,
                 passed=False,module_files=0,errors=[],dependencies={},matched_candidate_modules=[])
-    cache=Path('/home/nirusaki/.cache/optimus-research/stock-compat')
-    with tempfile.TemporaryDirectory(prefix='boot-image-audit-',dir=cache) as directory:
+    with tempfile.TemporaryDirectory(prefix='boot-image-audit-') as directory:
         root=Path(directory)
         subprocess.run(['lsinitcpio','-x',str(image.resolve())],cwd=root,
                        stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,check=True)
@@ -47,7 +46,10 @@ def audit_image(image, kernel, manifest=None):
         if manifest:
             for name,record in manifest['modules'].items():
                 if name in ('kvmgt','nvidia-peermem'):continue
-                path=modules/'updates/optimux'/(name+'.ko')
+                installed=Path(record.get('path',''))
+                module_root=Path('/usr/lib/modules')/kernel
+                path=(modules/installed.relative_to(module_root) if installed.is_relative_to(module_root)
+                      else modules/'updates/optimux'/(name+'.ko'))
                 if path.is_symlink() or not path.is_file() or sha(path)!=record['sha256']:
                     report['errors'].append(name+': candidate module differs from manifest')
                 else:report['matched_candidate_modules'].append(name)

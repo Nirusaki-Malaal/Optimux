@@ -1,0 +1,7 @@
+#!/usr/bin/bash
+build() {
+    add_file /usr/lib/optimux/dkms/modprobe.conf /etc/modprobe.d/zz-optimux-dkms.conf
+}
+help() {
+    echo 'Configure the matched Optimux NVIDIA stack during early boot.'
+}

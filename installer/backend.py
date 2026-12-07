@@ -14,6 +14,10 @@ import subprocess
 import tarfile
 import tempfile
 import urllib.request
+import compositors
+import dependencies
+import modules
+import threading
 
 ROOT=Path(__file__).resolve().parents[1]
 REPOSITORY='Nirusaki-Malaal/Optimux'
@@ -27,6 +31,7 @@ def inspect():
     try:distro=platform.freedesktop_os_release().get('ID','unknown')
     except OSError:distro='unknown'
     runtime=None
+    runtime_issues=[]
     choices=[Path('/opt/optimux/system/runtime/manifest.json')]
     choices+=sorted(Path('/opt/optimux').glob('stock-*/runtime/manifest.json'),reverse=True)
     choices.append(Path('/opt/optimus-manual/manifest.json'))
@@ -37,10 +42,12 @@ def inspect():
             if record['kernel']==platform.release() and launcher.is_file() and launcher.stat().st_uid==0 and not launcher.stat().st_mode&0o022:
                 result=subprocess.run([sys.executable,'-c',"import runpy,sys;runpy.run_path(sys.argv[1])['verify']()",str(launcher)],capture_output=True,text=True,timeout=5)
                 if result.returncode==0:runtime=file.parent;break
+                runtime_issues.append(result.stderr.strip() or result.stdout.strip() or 'Runtime verification failed')
         except (OSError,KeyError,ValueError,subprocess.SubprocessError):continue
     supported=distro=='arch' and platform.machine()=='x86_64'
     return dict(distribution=distro,architecture=platform.machine(),kernel=platform.release(),
                 runtime=str(runtime) if runtime else None,supported=supported,
+                compositor=compositors.detect(query=subprocess.run),runtime_issues=[] if runtime else runtime_issues,
                 github_cli_available=bool(shutil.which('gh')),
                 kernel_rebuild=False,automatic_switching_enabled=False)
 
@@ -224,31 +231,173 @@ def rollback(prefix):
         return 'Previous control release selected. Running session unchanged.'
 
 
-def install_source(selected, prefix, notify, desktop=True):
-    if set(selected) != {'control'}:
-        raise ValueError('--source installs control userspace only; compositor/module builds are separate components')
-    system = inspect()
-    if not system['supported']:
-        raise RuntimeError('Source installation currently supports Arch Linux x86-64')
-    if not system['runtime']:
-        raise RuntimeError('Source control requires an existing compatible Optimux runtime')
+def plan(selected=None, *, source=False, compositor='auto', system=None):
+    system = inspect() if system is None else system
+    chosen = set(selected or ())
+    if selected is not None and not chosen:raise ValueError('Select at least one component')
+    if 'all' in chosen:
+        chosen.remove('all');chosen.update(('control','compositor','modules'))
+    if chosen - {'control','compositor','niri','kwin','modules'}:
+        raise ValueError('Unknown installer component')
+    requested = compositor
+    explicit = chosen & {'niri','kwin'}
+    if len(explicit) > 1:
+        raise ValueError('Select one compositor per installation')
+    if explicit:
+        name = next(iter(explicit))
+        if requested not in ('auto',name):
+            raise ValueError('Compositor option conflicts with the selected component')
+        requested = name
+    detected = system.get('compositor',{})
+    name = requested if requested != 'auto' else detected.get('id')
+    problem = None
+    if not name:
+        problem = 'Compositor is ambiguous. Use --compositor niri or --compositor kwin.'
+    if explicit or 'compositor' in chosen:
+        chosen.difference_update(explicit);chosen.add('compositor')
+        if source:chosen.add('control')
+    module_plan=modules.inspect(ROOT) if source else {'available':False,'issues':['Select source mode for DKMS installation'],'packages':[]}
+    if source and chosen & {'control','compositor'} and not system.get('runtime'):
+        chosen.update(('modules','compositor','control'))
+    items = {}
+    for key in ('control','compositor','modules'):
+        issues = []
+        if not system['supported']:issues.append('Supported host: Arch Linux x86-64')
+        if problem:issues.append(problem)
+        if key in ('control','compositor') and not system.get('runtime') and not (source and module_plan['available']):
+            issues.append('Matching Optimux driver/module runtime is missing or requires reboot')
+        if key=='modules':issues.extend(module_plan['issues'])
+        if not source and key == 'control' and name not in catalog()['components']['control'].get('compositors',['niri']):
+            issues.append('Published control bundle does not support '+str(name)+'; use --source')
+        if key == 'compositor':
+            if source and name:
+                try:compositors.recipe(ROOT,name,detected.get('version') if name=='kwin' else None)
+                except (OSError,ValueError,RuntimeError) as error:issues.append(str(error))
+            elif name not in catalog()['components']:
+                issues.append('No published '+str(name)+' component; use --source')
+        items[key] = dict(available=not issues,issues=issues)
+    needed=set()
+    if source:
+        for key in chosen:
+            component=name if key=='compositor' else key
+            if component in ('control','niri','kwin','modules'):needed.update(dependencies.packages(component))
+        if 'modules' in chosen:needed.update(p for p in module_plan['packages'] if not p.startswith('nvidia'))
+    blockers = [issue for key in sorted(chosen) for issue in items[key]['issues']]
+    return dict(system=system,compositor=name,source=source,selected=sorted(chosen),components=items,
+                blockers=list(dict.fromkeys(blockers)),changes_running_session=False,
+                requires_logout='compositor' in chosen or detected.get('session') not in ('wayland',None),full_machine_install_supported=source and module_plan['available'],module_plan=module_plan,
+                dependency_packages=sorted(needed),requires_privilege=bool(needed or chosen & {'compositor','modules'}))
+
+
+def install_selection(selected,prefix,notify,desktop=True,*,source=False,compositor='auto'):
+    proposed = plan(selected,source=source,compositor=compositor)
+    if proposed['blockers']:
+        raise RuntimeError('; '.join(proposed['blockers']))
+    if source:
+        return install_source(proposed['selected'],prefix,notify,desktop,compositor=proposed['compositor'],proposed=proposed)
+    resolved = ['control' if item=='control' else proposed['compositor'] for item in proposed['selected']]
+    return install(resolved,prefix,notify,desktop)
+
+
+@contextmanager
+def credential_lease(required):
+    if not required or os.geteuid()==0:
+        yield;return
+    compositors.privilege_command([sys.executable,'--version'])
+    stop=threading.Event()
+    def keepalive():
+        while not stop.wait(45):
+            try:subprocess.run(['sudo','-n','-v'],capture_output=True,timeout=10)
+            except (OSError,subprocess.SubprocessError):return
+    thread=threading.Thread(target=keepalive,daemon=True);thread.start()
+    try:yield
+    finally:stop.set();thread.join(timeout=1)
+
+
+def install_source(selected, prefix, notify, desktop=True, *, compositor='auto', proposed=None):
+    proposed = proposed or plan(selected,source=True,compositor=compositor)
+    if proposed['blockers']:
+        raise RuntimeError('; '.join(proposed['blockers']))
     import source
-    with operation_lock(prefix) as prefix:
-        bundle = source.prepare(ROOT, prefix/'cache/source', notify)
+    system, name = proposed['system'],proposed['compositor']
+    with operation_lock(prefix) as prefix, credential_lease(proposed['requires_privilege']):
+        with_compositor = 'compositor' in proposed['selected']
+        with_modules = 'modules' in proposed['selected']
+        if with_compositor or with_modules or proposed['dependency_packages']:
+            compositors.privilege_command([sys.executable,'--version'])
+        archive=None
+        if with_modules:
+            check=[sys.executable,str(ROOT/'components/packaging/dkms/install.py'),'--check-profile',
+                '--profile',proposed['module_plan']['profile']]
+            source.run(compositors.privilege_command(check),prefix/'firmware-preflight.log',notify)
+            archive=modules.linux_archive(prefix/'cache/sources',notify)
+        if proposed['dependency_packages']:
+            command=[sys.executable,str(ROOT/'installer/system.py'),'--packages',*proposed['dependency_packages']]
+            source.run(compositors.privilege_command(command),prefix/'dependency-install.log',notify)
+        bundle = source.prepare(ROOT, prefix/'cache/source', notify) if 'control' in proposed['selected'] else None
+        runtime = system['runtime']
+        staged = None
+        if with_compositor:
+            staged = compositors.prepare(ROOT,prefix/'cache',name,notify,source.run,
+                system.get('compositor',{}).get('version') if name=='kwin' else None)
+        if with_modules:
+            command=[sys.executable,str(ROOT/'components/packaging/dkms/install.py'),
+                '--linux-archive',str(archive),'--kernel',proposed['module_plan']['kernel'],
+                '--profile',proposed['module_plan']['profile']]
+            source.run(compositors.privilege_command(command),prefix/'dkms-install.log',notify)
+            runtime='/opt/optimux/system/runtime'
+            record=json.loads(Path('/var/lib/optimux/dkms/install-result.json').read_text())
+            if record['kernel']!=proposed['module_plan']['kernel'] or record['nvidia']!=proposed['module_plan']['nvidia']:
+                raise RuntimeError('DKMS result does not match the requested stack')
+            if not record['modules_installed']:raise RuntimeError('DKMS did not finish installing the module stack')
+        if with_compositor:
+            installed=compositors.install(ROOT,staged,prefix,runtime,notify,pending=with_modules)
+            runtime=installed['runtime']
+        if bundle is None:
+            completed=['DKMS modules installed; reboot required before switching']
+            notify('done',completed[0]);return completed
         target = prefix/'control'
-        version = json.loads((bundle/'manifest.json').read_text())['version']
+        noctalia_config=Path(os.environ.get('XDG_CONFIG_HOME',Path.home()/'.config'))/'quickshell/noctalia-shell'
+        shell = 'noctalia' if name=='niri' and (shutil.which('noctalia-shell') or shutil.which('noctalia') or noctalia_config.is_dir()) else 'none'
+        configured = configured_bundle(bundle,prefix/'cache/configured',name,runtime,shell)
+        version = json.loads((configured/'manifest.json').read_text())['version']
         action = 'activate' if (target/'releases'/version/'receipt.json').is_file() else 'install'
-        command = [sys.executable, str(bundle/'installer.py'), action, '--bundle', str(bundle),
-                   '--prefix', str(target), '--runtime', system['runtime'], '--shell', 'noctalia']
-        if action == 'activate':
-            command.extend(['--version', version])
-        result = subprocess.run(command, capture_output=True, text=True)
-        if result.returncode:
-            raise RuntimeError(result.stderr.strip() or 'Source installation failed')
-        if desktop:
-            install_desktop(target)
-        notify('done', 'Installed checkout userspace; running session unchanged')
-        return ['Installed source '+json.loads((bundle/'manifest.json').read_text())['version']]
+        command = [sys.executable,str(configured/'installer.py'),action,'--bundle',str(configured),
+                   '--prefix',str(target),'--runtime',str(runtime),'--shell',shell,'--backend',name]
+        if action=='activate':command.extend(['--version',version])
+        result = subprocess.run(command,capture_output=True,text=True)
+        if result.returncode:raise RuntimeError(result.stderr.strip() or 'Source installation failed')
+        if with_compositor and name=='niri':
+            compositors.register_niri(ROOT,target)
+            config = Path(os.environ.get('XDG_CONFIG_HOME',Path.home()/'.config'))/'optimux/session.json'
+            config.parent.mkdir(parents=True,exist_ok=True)
+            temporary=config.with_suffix('.new');temporary.write_text(json.dumps({'control':str(target)})+'\n');temporary.chmod(0o600);temporary.replace(config)
+        if desktop:install_desktop(target)
+        completed = ['Installed '+version+' for '+name]
+        if with_compositor:completed.append('Log out and select '+('Niri (Optimux)' if name=='niri' else 'Plasma (Optimux Test)')+' at the login screen')
+        if with_modules:completed.append('Reboot required to load matching DKMS modules; switching stays disabled until then')
+        notify('done','; '.join(completed))
+        return completed
+
+
+def configured_bundle(bundle, cache, compositor, runtime, shell):
+    # A source build can have distinct immutable installations for each desktop/runtime.
+    settings=json.dumps([compositor,str(runtime),shell])
+    identity=hashlib.sha256(settings.encode()).hexdigest()[:10]
+    data=json.loads((bundle/'manifest.json').read_text())
+    data['version'] += '-'+identity
+    data['default_backend']=compositor
+    target=cache/data['version'];cache.mkdir(parents=True,exist_ok=True)
+    if target.exists():
+        if json.loads((target/'manifest.json').read_text()) != data:raise ValueError('Configured source bundle changed')
+        return target
+    with tempfile.TemporaryDirectory(prefix='.configure-',dir=cache) as tmp:
+        stage=Path(tmp)/'bundle';shutil.copytree(bundle,stage)
+        (stage/'manifest.json').write_text(json.dumps(data,indent=2)+'\n')
+        files=sorted(p for p in stage.rglob('*') if p.is_file() and p.name!='SHA256SUMS')
+        (stage/'SHA256SUMS').write_text(''.join(sha(p)+'  '+str(p.relative_to(stage))+'\n' for p in files))
+        stage.rename(target)
+    return target
 
 
 def install_desktop(target):

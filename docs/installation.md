@@ -1,59 +1,44 @@
 # Installation
 
-The terminal installer downloads prebuilt userspace components. It does not
-compile a kernel, switch GPUs or restart the session.
-
-## Start the TUI
-
-For a public checkout:
+Start the installer:
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh
 ```
 
-The repository is currently private. With GitHub CLI authentication:
+For the complete current source stack:
 
 ```sh
-gh api -H 'Accept: application/vnd.github.raw+json' \
-  repos/Nirusaki-Malaal/Optimux/contents/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh -s -- --source --install all
 ```
 
-For curl with an existing token in `GH_TOKEN`:
+The installer detects niri or Plasma/KWin and checks the reviewed hardware,
+firmware, driver and kernel recipes before installation. From a TTY, add
+`--compositor niri` or `--compositor kwin`. Use `--check` or `--plan` for a read-only
+report. Source installation builds the selected compositor and external driver
+modules, not the kernel. Missing build dependencies are installed through pacman.
 
-```sh
-curl -fsSL -H "Authorization: Bearer $GH_TOKEN" \
-  -H 'Accept: application/vnd.github.raw+json' \
-  https://api.github.com/repos/Nirusaki-Malaal/Optimux/contents/install.sh | sh
-```
-
-Use arrow keys to navigate, Space to select and I to install. The confirmation
-screen shows the selected components. R selects a verified previous control
-release when one is available.
-
-## Available components
-
-| Component | Requirement |
+| Component | Installation |
 | --- | --- |
-| GUI + policy | Arch x86-64 and an existing compatible runtime |
-| Prebuilt niri | Arch x86-64 and matching system libraries |
-| Kernel modules | Existing runtime is retained; generic deployment is pending |
+| NVIDIA and handoff modules | DKMS, matching headers, checked initramfs |
+| niri or KWin | Private patched compositor and separate login entry |
+| GUI and policy | Private versioned bundle, selected compositor adapter |
 
-The default prefix is `~/.local/lib/optimux`. Downloads are checksummed against
-the release catalog. Niri installation preserves the distribution binary and
-running session. Installing the GUI does not enable Auto. Launch Optimux from the desktop menu
-or with `~/.local/lib/optimux/control/current/bin/optimus-control`.
+Supported source recipes currently cover Arch x86-64, Linux 7.3.6, NVIDIA
+620.73.04/620.85.02, Acer PHN16-71 BIOS V1.20, and KWin 6.8.3/6.8.4.
+Other combinations stop with a compatibility explanation. Sleep/wake is still
+experimental. Installation alone does not establish physical switching support.
 
-The niri component is staged for a future session. Installing it alone does not
-configure a new Optimux display session or provide matching kernel modules.
+Arrow keys navigate, Space selects and I installs. C changes compositor and S
+changes source/release mode. R rolls back only the control bundle. The default
+prefix is `~/.local/lib/optimux`. Reboot after module installation, then choose
+the Optimux session in the login manager. Switching stays disabled until loaded
+module IDs match the installed stack. Auto is not enabled by installation.
+The distribution compositor and running session are preserved.
 
-```sh
-python3 installer/cli.py --check
-python3 installer/cli.py --plan
-python3 installer/cli.py --prefix /custom/path
-```
-
-The supported hardware profile remains Acer PHN16-71 BIOS V1.20. Other machines
-need validated platform and module packages before live panel switching.
+`--release` uses the checksummed catalog, currently niri only. `--source` builds
+the downloaded commit or local checkout and never silently selects an older
+release. See [installer details](../installer/README.md) for recovery and caching.
 
 ## Idle NVIDIA power
 

@@ -93,6 +93,16 @@ def start_session(root,settings):
 
 
 def display_status():
+    from runtime import installation_problem
+    result=_display_status()
+    problem=installation_problem()
+    if problem:
+        result['available_targets']=[]
+        result['limitation']=problem
+    return result
+
+
+def _display_status():
     state=query()
     response=subprocess.run(['kscreen-doctor','-j'],capture_output=True,text=True,timeout=3,check=True)
     panels=[output for output in json.loads(response.stdout)['outputs']
@@ -138,6 +148,9 @@ def reject_execution(*args,**kwargs):
 
 
 def manual_switch(target,log):
+    from runtime import installation_problem
+    problem=installation_problem()
+    if problem:raise RuntimeError(problem)
     from adapters.kwin_manual import switch
     return switch(target,log)
 executor=SimpleNamespace(identity=identity,validate_reports=reject_execution,

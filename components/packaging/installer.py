@@ -134,7 +134,8 @@ def activate(prefix,version):
     atom_json(prefix/'activation.json',dict(current=version,previous=previous,activated_at=time.time(),restart_performed=False))
 
 
-def install(bundle,prefix,components,runtime,shell,check_host=True):
+def install(bundle,prefix,components,runtime,shell,check_host=True,backend=None):
+    if backend not in (None,'niri','kwin'):raise ValueError('Unsupported compositor backend')
     manifest=read_bundle(bundle);chosen=selection(manifest,components)
     platform_staged=any('runtime/session' in manifest['components'][name]['files'] for name in chosen)
     if check_host:
@@ -150,7 +151,7 @@ def install(bundle,prefix,components,runtime,shell,check_host=True):
             stage=Path(d)
             for name in chosen:unpack_component(bundle,manifest['components'][name],stage)
             if platform_staged:runtime='@release/runtime'
-            atom_json(stage/'installation.json',dict(schema=1,backend=manifest.get('default_backend','niri'),telemetry=manifest['platform'].get('telemetry','intel-nvidia'),runtime=runtime,shell=shell,release=manifest['version'],platform_profile=manifest['platform'].get('id')))
+            atom_json(stage/'installation.json',dict(schema=1,backend=backend or manifest.get('default_backend','niri'),telemetry=manifest['platform'].get('telemetry','intel-nvidia'),runtime=runtime,shell=shell,release=manifest['version'],platform_profile=manifest['platform'].get('id')))
             files={k:v for n in chosen for k,v in manifest['components'][n]['files'].items()}
             files['installation.json']=dict(sha256=sha(stage/'installation.json'),size=(stage/'installation.json').stat().st_size,mode=0o644)
             atom_json(stage/'receipt.json',dict(version=manifest['version'],components=chosen,files=files,installed_at=time.time()))
@@ -168,6 +169,7 @@ def main():
     parser.add_argument('--bundle',type=Path,default=Path(__file__).resolve().parent)
     parser.add_argument('--prefix',type=Path,default=Path('/opt/optimus-control'))
     parser.add_argument('--components',nargs='+')
+    parser.add_argument('--backend',choices=('niri','kwin'))
     parser.add_argument('--runtime',default='/opt/optimus-manual')
     parser.add_argument('--shell',choices=('none','noctalia'),default='none')
     parser.add_argument('--version')
@@ -180,7 +182,7 @@ def main():
     elif args.command=='install':
         components=list(args.components or read_bundle(bundle)['default_components'])
         if args.prepare_platform:components.append(platform_component(read_bundle(bundle)))
-        result=install(bundle,prefix,components,args.runtime,args.shell)
+        result=install(bundle,prefix,components,args.runtime,args.shell,backend=args.backend)
         if args.prepare_platform:
             from platform_boot import prepare
             try:result['boot']=prepare(prefix,apply=True)

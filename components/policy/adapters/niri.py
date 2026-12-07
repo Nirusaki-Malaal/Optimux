@@ -187,6 +187,16 @@ def manual_switch_busy(runtime_dir=None):
 
 
 def display_status():
+    from runtime import installation_problem
+    result=_display_status()
+    problem=installation_problem()
+    if problem:
+        result['available_targets']=[]
+        result['limitation']=problem
+    return result
+
+
+def _display_status():
     handoff=query('panel-switch-status');render=query('rendering-info');outputs=query('outputs')
     panels=[o for o in outputs.values() if o.get('logical') is not None and o['name'].startswith('eDP-')]
     if len(panels)!=1:raise RuntimeError('Need one active internal panel')
@@ -208,6 +218,9 @@ def display_status():
                 resolution=f"{mode['width']} × {mode['height']}",native=output.get('cross_gpu_composition') is False,error=handoff.get('error'))
 
 def manual_switch(target,log):
+    from runtime import installation_problem
+    problem=installation_problem()
+    if problem:raise RuntimeError(problem)
     if target not in ('intel','nvidia'):raise ValueError('Invalid target GPU')
     with Path(log).open('a') as stream:
         # Independent log avoids broken GUI pipes interrupting a handoff.

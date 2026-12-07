@@ -13,3 +13,23 @@ NVML_BINDINGS=Path(os.environ.get('OPTIMUS_NVML_BINDINGS',ROOT/'vendor'))
 if not (NVML_BINDINGS/'pynvml.py').is_file() and 'OPTIMUS_NVML_BINDINGS' not in os.environ:
     NVML_BINDINGS=Path.home()/'.cache/optimus-research/policy-python'
 SHELL_PARTICIPANT=os.environ.get('OPTIMUS_SHELL_PARTICIPANT','noctalia')
+
+
+def installation_problem(root=None,sysroot=Path('/')):
+    """Read module notes without opening a GPU, including before the first reboot."""
+    import json
+    root=MANUAL if root is None else Path(root)
+    try:
+        manifest=json.loads((root/'manifest.json').read_text())
+    except (OSError,ValueError):
+        return None  # Legacy runtimes retain their own admission checks.
+    records=manifest.get('kernel_modules')
+    if not records:return None
+    if manifest.get('kernel')!=os.uname().release:
+        return 'Reboot into the kernel matching the installed Optimux modules'
+    from power_status import build_id
+    for name,record in records.items():
+        note=sysroot/'sys/module'/name.replace('-','_')/'notes/.note.gnu.build-id'
+        if build_id(note)!=record['elf_build_id']:
+            return 'Reboot required to load the matching Optimux module: '+name
+    return None

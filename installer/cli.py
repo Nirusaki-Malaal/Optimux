@@ -27,22 +27,23 @@ def frame(width,height,system,selected,cursor,message,working=False):
     add(3,left,'─'*(width-8),'muted')
     for y in range(4,height-8):add(y,max(37,width//2)-3,'│','muted')
     add(4,left,'SELECT COMPONENTS','muted')
-    items=[('control','GUI + policy','Controls and policy'),
-           ('niri','Prebuilt niri','No local compilation'),
-           ('modules','Kernel modules','Existing runtime retained')]
+    name=system.get('selected_compositor') or 'Select compositor (C)'
+    items=[('control','GUI + policy','Source build' if system.get('source') else 'Verified release'),
+           ('compositor',('Patched '+name) if name in ('niri','kwin') else name,'Additional login session'),
+           ('modules','Driver/module runtime','Separate provisioning required')]
     for index,(key,name,detail) in enumerate(items):
         y=6+index*3;mark='[x]' if key in selected else '[ ]'
-        enabled=system['supported'] and (key!='control' or system['runtime']) and key!='modules' and (not system.get('source') or key=='control')
+        enabled=system.get('install_plan',{}).get('components',{}).get(key,{}).get('available',False)
         style='accent' if cursor==index and enabled else 'muted' if not enabled else 'text'
         add(y,left,('› ' if cursor==index else '  ')+mark+' '+name,style)
         add(y+1,left+6,detail[:right-left-12],'muted')
     add(4,right,'SYSTEM','muted')
     rows=[('Distribution',system['distribution']),('Architecture',system['architecture']),('Kernel',system['kernel']),
-          ('Runtime','Detected' if system['runtime'] else 'Not installed'),('Release',system.get('version','alpha')),('Kernel rebuild','Never'),('Auto mode','Not enabled by installer')]
+          ('Runtime','Verified' if system['runtime'] else 'Missing / mismatched'),('Compositor',system.get('selected_compositor') or 'Choose with C'),('Release',system.get('version','alpha')),('Kernel rebuild','Never'),('Auto mode','Not enabled by installer')]
     for index,(label,value) in enumerate(rows):add(6+index,right,label+': '+str(value),'text' if index<4 else 'muted')
     add(height-7,left,'STATUS','muted')
     for index,line in enumerate(textwrap.wrap(message,width-10)[:2]):add(height-5+index,left,line,'accent' if working else 'text')
-    add(height-2,left,'↑↓  Navigate    SPACE  Select    I  Install    R  Rollback    Q  Exit','muted')
+    add(height-2,left,'↑↓ Move  SPACE Select  C Desktop S Source I Install  R Control rollback Q Quit','muted')
     return lines
 
 
@@ -65,7 +66,8 @@ def run(screen,args):
                 curses.init_pair(index,fg,bg);styles[name]=curses.color_pair(index)
             except curses.error:pass
     screen.bkgd(' ',styles['text'])
-    system=backend.inspect();system['version']='Git checkout' if args.source else backend.catalog()['tag'];system['source']=args.source;selected={'control'} if system['supported'] and system['runtime'] else {'niri'} if system['supported'] and not args.source else set()
+    system=installer_state(args)
+    selected=default_selection(system)
     cursor=0;working=False;confirm=False;events=queue.Queue()
     message='Choose components. The installer will not restart the session or switch GPUs.'
     def notify(stage,text):events.put((stage,text))
@@ -102,19 +104,35 @@ def run(screen,args):
             continue
         if confirm:
             if key in (ord('y'),ord('Y')):
-                confirm=False;working=True;threading.Thread(target=worker,daemon=False).start()
+                confirm=False
+                try:
+                    curses.def_prog_mode();curses.endwin()
+                    authorize(selected,args)
+                except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
+                    message=str(error)
+                else:
+                    working=True;threading.Thread(target=worker,daemon=False).start()
+                finally:
+                    curses.reset_prog_mode();screen.refresh()
             elif key in (ord('n'),ord('N'),27):confirm=False
             continue
         if key in (ord('q'),ord('Q'),27):return
         if key in (curses.KEY_UP,ord('k')):cursor=(cursor-1)%3
         elif key in (curses.KEY_DOWN,ord('j')):cursor=(cursor+1)%3
         elif key==ord(' '):
-            component=('control','niri','modules')[cursor]
-            available=system['supported'] and component!='modules' and (not args.source or component=='control') and (component!='control' or system['runtime'])
+            component=('control','compositor','modules')[cursor]
+            available=system['install_plan']['components'][component]['available']
             if available:
                 if component in selected:selected.remove(component)
                 else:selected.add(component)
-            else:message='This component needs a compatible existing runtime or a tested module package.'
+            else:message='; '.join(system['install_plan']['components'][component]['issues'])
+        elif key in (ord('s'),ord('S')):
+            args.source=not args.source;system=installer_state(args);selected=default_selection(system)
+            message='Source build' if args.source else 'Published release'
+        elif key in (ord('c'),ord('C')):
+            args.compositor={'auto':'niri','niri':'kwin','kwin':'auto'}[args.compositor]
+            system=installer_state(args);selected=default_selection(system)
+            message='Selected '+str(system['selected_compositor'] or 'auto')
         elif key in (ord('i'),ord('I')):
             if selected:confirm=True
             else:message='Select at least one available component.'
@@ -123,59 +141,105 @@ def run(screen,args):
             except Exception as error:message=str(error)
 
 
+def installer_state(args):
+    proposed=backend.plan(source=args.source,compositor=args.compositor)
+    system=proposed['system']
+    system.update(version='Git checkout' if args.source else backend.catalog()['tag'],
+        source=args.source,selected_compositor=proposed['compositor'],install_plan=proposed)
+    # Keep the serialized plan acyclic.
+    proposed['system']={k:v for k,v in system.items() if k!='install_plan'}
+    return system
+
+
+def default_selection(system):
+    items=system['install_plan']['components']
+    selected={'control'} if items['control']['available'] else set()
+    if system.get('source') and items['modules']['available'] and not system.get('runtime'):
+        selected.add('modules')
+    if system.get('source') and items['compositor']['available']:
+        selected.add('compositor')
+    return selected
+
+
 def plain(args):
-    system=backend.inspect()
-    selected={'control'} if system['supported'] and system['runtime'] else {'niri'} if system['supported'] and not args.source else set()
+    system=installer_state(args);selected=default_selection(system)
     print('OPTIMUX installer - text mode')
     print(f"System: {system['distribution']} {system['architecture']}; kernel {system['kernel']}")
     if not system['supported']:
-        print('This binary release supports Arch Linux x86-64. No changes made.')
-        return 1
+        print('Supported host: Arch Linux x86-64. No changes made.');return 1
     while True:
-        print('1 [%s] GUI + policy   2 [%s] Prebuilt niri' % ('x' if 'control' in selected else ' ', 'x' if 'niri' in selected else ' '))
-        try:choice=input('1/2 toggle, I install, R rollback, Q quit: ').strip().lower()
+        print('Compositor: '+str(system['selected_compositor'] or 'select with C'))
+        for number,key in enumerate(('control','compositor','modules'),1):
+            record=system['install_plan']['components'][key]
+            print(str(number)+' ['+('x' if key in selected else ' ')+'] '+key+
+                ('' if record['available'] else ' - '+'; '.join(record['issues'])))
+        try:choice=input('1/2/3 toggle, C compositor, S source/release, I install, R control rollback, Q quit: ').strip().lower()
         except EOFError:return 0
         if choice in ('q','quit','exit'):return 0
-        if choice in ('1','2'):
-            component='control' if choice=='1' else 'niri'
-            if args.source and component!='control':
-                print('Source mode builds control userspace only.');continue
-            if component=='control' and not system['runtime']:
-                print('GUI + policy requires a compatible existing runtime.');continue
+        if choice=='s':
+            args.source=not args.source;system=installer_state(args);selected=default_selection(system)
+        elif choice=='c':
+            try:value=input('Compositor [auto/niri/kwin]: ').strip().lower()
+            except EOFError:return 0
+            if value not in ('auto','niri','kwin'):print('Unknown compositor');continue
+            args.compositor=value;system=installer_state(args);selected=default_selection(system)
+        elif choice in ('1','2','3'):
+            component=('control','compositor','modules')[int(choice)-1]
+            record=system['install_plan']['components'][component]
+            if not record['available']:print('; '.join(record['issues']));continue
             if component in selected:selected.remove(component)
             else:selected.add(component)
         elif choice=='i':
-            if not selected:print('Select at least one component.');continue
+            if not selected:print('Select an available component.');continue
             try:answer=input('Install '+', '.join(sorted(selected))+'? [y/N] ').strip().lower()
             except EOFError:return 0
             if answer!='y':continue
             try:
-                result=install_selected(selected,args,lambda stage,text:print(stage+': '+text,flush=True))
-                print('; '.join(result))
+                authorize(selected,args)
+                print('; '.join(install_selected(selected,args,lambda a,b:print(a+': '+b,flush=True))))
             except Exception as error:print('Installation failed: '+str(error),file=sys.stderr)
         elif choice=='r':
             try:print(backend.rollback(args.prefix))
             except Exception as error:print('Rollback failed: '+str(error),file=sys.stderr)
 
 
+def authorize(selected,args):
+    proposed=backend.plan(selected,source=args.source,compositor=args.compositor)
+    if proposed['blockers']:raise RuntimeError('; '.join(proposed['blockers']))
+    if proposed['requires_privilege'] and os.geteuid()!=0:
+        if sys.stdin.isatty() and __import__('shutil').which('sudo'):
+            subprocess.run(['sudo','-v'],check=True)
+        else:
+            backend.compositors.privilege_command([sys.executable,'--version'])
+
+
 def install_selected(selected,args,notify):
-    action = backend.install_source if args.source else backend.install
-    return action(sorted(selected),args.prefix,notify,not args.no_desktop)
+    return backend.install_selection(sorted(selected),args.prefix,notify,not args.no_desktop,
+        source=args.source,compositor=args.compositor)
 
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--source',action='store_true',help='Build GUI and policy from this checkout, without release downloads')
+    parser.add_argument('--compositor',choices=('auto','niri','kwin'),default='auto',help='Auto-detect the active desktop, or choose explicitly in a TTY')
+    parser.add_argument('--source',action='store_true',default=None,help='Build GUI and policy from this checkout, without release downloads')
+    parser.add_argument('--release',dest='source',action='store_false',help='Use only published release components')
     parser.add_argument('--prefix',type=Path,default=Path.home()/'.local/lib/optimux')
     parser.add_argument('--check',action='store_true')
     parser.add_argument('--plan',action='store_true')
     parser.add_argument('--no-desktop',action='store_true')
-    parser.add_argument('--install',nargs='+',choices=['control','niri'])
+    parser.add_argument('--install',nargs='+',choices=['all','control','compositor','niri','kwin','modules'])
     parser.add_argument('--plain',action='store_true',help='Use the text menu without curses')
     args=parser.parse_args(argv)
+    if args.source is None:
+        detected=backend.inspect()
+        name=args.compositor if args.compositor!='auto' else detected.get('compositor',{}).get('id')
+        args.source=not detected.get('runtime') or name not in backend.catalog()['components']['control'].get('compositors',['niri'])
     if args.check or args.plan:
-        print(json.dumps(dict(system=backend.inspect(),prefix=str(args.prefix),components=({'control':{'build_from_checkout':True}} if args.source else backend.catalog()['components']),install_source='checkout' if args.source else backend.catalog()['tag'],changes_running_session=False),indent=2));return
+        proposed=backend.plan(args.install,source=args.source,compositor=args.compositor)
+        proposed.update(prefix=str(args.prefix),install_source='checkout' if args.source else backend.catalog()['tag'])
+        print(json.dumps(proposed,indent=2));return
     if args.install:
+        authorize(args.install,args)
         print(json.dumps(install_selected(args.install,args,lambda stage,text:print(stage+': '+text))));return
     if not __import__('sys').stdin.isatty():
         parser.error('Interactive installation needs a terminal. Use --check or --install.')
