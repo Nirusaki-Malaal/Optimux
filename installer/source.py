@@ -37,6 +37,16 @@ def revision(root):
     return value
 
 
+def require_space(path, gib):
+    path=Path(path).expanduser()
+    existing=path
+    while not existing.exists():existing=existing.parent
+    free=shutil.disk_usage(existing).free/(1024**3)
+    if free<gib:
+        raise RuntimeError(f'Not enough disk space for {path}: {free:.1f} GiB free; '
+                           f'at least {gib} GiB required. Free space or move the build cache to a larger filesystem before retrying.')
+
+
 def run(command, log, notify, *, env=None):
     notify('build', 'Running '+Path(str(command[0])).name+'; log: '+str(log))
     environment=dict(os.environ if env is None else env, PYTHONUNBUFFERED='1', CARGO_TERM_COLOR='never')

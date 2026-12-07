@@ -321,6 +321,11 @@ def install_source(selected, prefix, notify, desktop=True, *, compositor='auto',
     import source
     system, name = proposed['system'],proposed['compositor']
     with operation_lock(prefix) as prefix, credential_lease(proposed['requires_privilege']):
+        if 'control' in proposed['selected']:source.require_space(prefix/'cache/source/cargo-target',4)
+        if 'compositor' in proposed['selected']:
+            _,work,_=compositors.commands(ROOT,prefix/'cache',name,system.get('compositor',{}).get('version') if name=='kwin' else None)
+            source.require_space(work/('source/niri/target' if name=='niri' else 'build'),8 if name=='kwin' else 6)
+        if 'modules' in proposed['selected']:source.require_space(Path('/usr/src'),3)
         with_compositor = 'compositor' in proposed['selected']
         with_modules = 'modules' in proposed['selected']
         if with_compositor or with_modules or proposed['dependency_packages']:
