@@ -30,7 +30,7 @@ def frame(width,height,system,selected,cursor,message,working=False):
     name=system.get('selected_compositor') or 'Select compositor (C)'
     items=[('control','GUI + policy','Source build' if system.get('source') else 'Verified release'),
            ('compositor',('Patched '+name) if name in ('niri','kwin') else name,'Additional login session'),
-           ('modules','Driver/module runtime','Separate provisioning required')]
+           ('modules','Driver/module runtime','DKMS + matching initramfs' if system.get('source') else 'Select source mode')]
     for index,(key,name,detail) in enumerate(items):
         y=6+index*3;mark='[x]' if key in selected else '[ ]'
         enabled=system.get('install_plan',{}).get('components',{}).get(key,{}).get('available',False)
@@ -39,7 +39,7 @@ def frame(width,height,system,selected,cursor,message,working=False):
         add(y+1,left+6,detail[:right-left-12],'muted')
     add(4,right,'SYSTEM','muted')
     rows=[('Distribution',system['distribution']),('Architecture',system['architecture']),('Kernel',system['kernel']),
-          ('Runtime','Verified' if system['runtime'] else 'Missing / mismatched'),('Compositor',system.get('selected_compositor') or 'Choose with C'),('Release',system.get('version','alpha')),('Kernel rebuild','Never'),('Auto mode','Not enabled by installer')]
+          ('Runtime','Verified' if system['runtime'] else 'Missing / mismatched'),('Compositor',system.get('selected_compositor') or 'Choose with C'),('Source' if system.get('source') else 'Release',system.get('version','alpha')),('Kernel rebuild','Never'),('Auto mode','Not enabled by installer')]
     for index,(label,value) in enumerate(rows):add(6+index,right,label+': '+str(value),'text' if index<4 else 'muted')
     add(height-7,left,'STATUS','muted')
     for index,line in enumerate(textwrap.wrap(message,width-10)[:2]):add(height-5+index,left,line,'accent' if working else 'text')
@@ -144,7 +144,8 @@ def run(screen,args):
 def installer_state(args):
     proposed=backend.plan(source=args.source,compositor=args.compositor)
     system=proposed['system']
-    system.update(version='Git checkout' if args.source else backend.catalog()['tag'],
+    import source
+    system.update(version='Git '+source.revision(backend.ROOT)[:12] if args.source else backend.catalog()['tag'],
         source=args.source,selected_compositor=proposed['compositor'],install_plan=proposed)
     # Keep the serialized plan acyclic.
     proposed['system']={k:v for k,v in system.items() if k!='install_plan'}
@@ -221,7 +222,7 @@ def install_selected(selected,args,notify):
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--compositor',choices=('auto','niri','kwin'),default='auto',help='Auto-detect the active desktop, or choose explicitly in a TTY')
-    parser.add_argument('--source',action='store_true',default=None,help='Build GUI and policy from this checkout, without release downloads')
+    parser.add_argument('--source',action='store_true',default=True,help='Build this checkout (default), without release downloads')
     parser.add_argument('--release',dest='source',action='store_false',help='Use only published release components')
     parser.add_argument('--prefix',type=Path,default=Path.home()/'.local/lib/optimux')
     parser.add_argument('--check',action='store_true')
@@ -230,10 +231,6 @@ def main(argv=None):
     parser.add_argument('--install',nargs='+',choices=['all','control','compositor','niri','kwin','modules'])
     parser.add_argument('--plain',action='store_true',help='Use the text menu without curses')
     args=parser.parse_args(argv)
-    if args.source is None:
-        detected=backend.inspect()
-        name=args.compositor if args.compositor!='auto' else detected.get('compositor',{}).get('id')
-        args.source=not detected.get('runtime') or name not in backend.catalog()['components']['control'].get('compositors',['niri'])
     if args.check or args.plan:
         proposed=backend.plan(args.install,source=args.source,compositor=args.compositor)
         proposed.update(prefix=str(args.prefix),install_source='checkout' if args.source else backend.catalog()['tag'])
