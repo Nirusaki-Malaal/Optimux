@@ -30,6 +30,10 @@ from `catalog.json`; the current release catalog supports niri only.
 
 Arrow keys move, Space selects, I installs, C changes compositor, S changes
 source/release mode and Q exits. R rolls back only the control component.
+Build and install commands stream output line by line into a live log view.
+PgUp/PgDn scroll, End follows new output, and L toggles the component menu.
+The view keeps the latest 1,000 lines; complete output remains in the build log.
+Plain terminal mode streams the same output.
 Unknown terminals fall back to a plain menu. Privileged operations use sudo
 on the terminal before background builds; passwords are not stored.
 

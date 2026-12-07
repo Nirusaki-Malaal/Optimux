@@ -37,11 +37,16 @@ def revision(root):
     return value
 
 
-def run(command, log, notify):
-    notify('build', 'Building checkout; log: '+str(log))
-    with log.open('a') as output:
-        result = subprocess.run(command, stdout=output, stderr=subprocess.STDOUT)
-    if result.returncode:
+def run(command, log, notify, *, env=None):
+    notify('build', 'Running '+Path(str(command[0])).name+'; log: '+str(log))
+    environment=dict(os.environ if env is None else env, PYTHONUNBUFFERED='1', CARGO_TERM_COLOR='never')
+    with log.open('a') as output, subprocess.Popen(command, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, errors='replace', bufsize=1, env=environment) as process:
+        for line in process.stdout:
+            output.write(line);output.flush()
+            notify('log',line.rstrip('\r\n'))
+        code=process.wait()
+    if code:
         tail = '\n'.join(log.read_text(errors='replace').splitlines()[-15:])
         raise RuntimeError('Source build failed. '+str(log)+'\n'+tail)
 

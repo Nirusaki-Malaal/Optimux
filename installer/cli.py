@@ -16,6 +16,8 @@ import textwrap
 import threading
 import time
 import backend
+from collections import deque
+import re
 
 
 def frame(width,height,system,selected,cursor,message,working=False):
@@ -47,6 +49,15 @@ def frame(width,height,system,selected,cursor,message,working=False):
     return lines
 
 
+def log_rows(lines,width):
+    rows=[]
+    for line in lines:
+        clean=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',line)
+        clean=''.join(c for c in clean.expandtabs(4) if c.isprintable())
+        rows.extend(textwrap.wrap(clean,max(1,width)) or [''])
+    return rows
+
+
 def run(screen,args):
     try:curses.curs_set(0)
     except curses.error:pass
@@ -68,7 +79,8 @@ def run(screen,args):
     screen.bkgd(' ',styles['text'])
     system=installer_state(args)
     selected=default_selection(system)
-    cursor=0;working=False;confirm=False;events=queue.Queue()
+    cursor=0;working=False;confirm=False;events=queue.Queue(maxsize=1000)
+    logs=deque(maxlen=1000);show_logs=False;scroll=0
     message='Choose components. The installer will not restart the session or switch GPUs.'
     def notify(stage,text):events.put((stage,text))
     def worker():
@@ -78,8 +90,10 @@ def run(screen,args):
         except Exception as error:events.put(('failure',str(error)))
     while True:
         try:
-            while True:
-                stage,text=events.get_nowait();message=text
+            for _ in range(200):
+                stage,text=events.get_nowait()
+                logs.extend(str(text).splitlines() or [''])
+                if stage!='log':message=text
                 if stage in ('success','failure'):working=False
         except queue.Empty:pass
         height,width=screen.getmaxyx();screen.erase()
@@ -92,11 +106,26 @@ def run(screen,args):
                 if y<height:
                     try:screen.addstr(y,x,text,styles[style]|(curses.A_BOLD if style in ('title','accent') else 0))
                     except curses.error:pass
+            if show_logs:
+                rows=log_rows(logs,width-10);capacity=max(1,height-13)
+                scroll=min(scroll,max(0,len(rows)-capacity))
+                end=len(rows)-scroll;visible=rows[max(0,end-capacity):end]
+                for y in range(4,height-8):screen.move(y,2);screen.clrtoeol()
+                screen.addnstr(4,4,'LIVE INSTALL LOG  |  PgUp/PgDn scroll  End follows  L menu',width-8,styles['accent'])
+                for y,line in enumerate(visible,6):
+                    screen.addnstr(y,4,line,width-8,styles['text'])
             if working:
                 spinner='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'[int(time.monotonic()*10)%10]
                 try:screen.addstr(height-7,width-6,spinner,styles['accent'])
                 except curses.error:pass
         screen.refresh();key=screen.getch()
+        if key in (ord('l'),ord('L')) and logs:
+            show_logs=not show_logs;continue
+        if show_logs:
+            if key==curses.KEY_PPAGE:scroll+=max(1,height-13);continue
+            if key==curses.KEY_NPAGE:scroll=max(0,scroll-max(1,height-13));continue
+            if key==curses.KEY_HOME:scroll=1000000;continue
+            if key==curses.KEY_END:scroll=0;continue
         if working:continue
         if width<78 or height<23:
             confirm=False
@@ -111,6 +140,7 @@ def run(screen,args):
                 except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
                     message=str(error)
                 else:
+                    logs.clear();show_logs=True;scroll=0
                     working=True;threading.Thread(target=worker,daemon=False).start()
                 finally:
                     curses.reset_prog_mode();screen.refresh()
@@ -197,7 +227,7 @@ def plain(args):
             if answer!='y':continue
             try:
                 authorize(selected,args)
-                print('; '.join(install_selected(selected,args,lambda a,b:print(a+': '+b,flush=True))))
+                print('; '.join(install_selected(selected,args,lambda a,b:print(b if a=='log' else a+': '+b,flush=True))))
             except Exception as error:print('Installation failed: '+str(error),file=sys.stderr)
         elif choice=='r':
             try:print(backend.rollback(args.prefix))
@@ -237,7 +267,7 @@ def main(argv=None):
         print(json.dumps(proposed,indent=2));return
     if args.install:
         authorize(args.install,args)
-        print(json.dumps(install_selected(args.install,args,lambda stage,text:print(stage+': '+text))));return
+        print(json.dumps(install_selected(args.install,args,lambda stage,text:print(text if stage=='log' else stage+': '+text,flush=True))));return
     if not __import__('sys').stdin.isatty():
         parser.error('Interactive installation needs a terminal. Use --check or --install.')
     try:locale.setlocale(locale.LC_ALL,'')
