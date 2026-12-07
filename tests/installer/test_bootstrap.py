@@ -25,8 +25,9 @@ else:
     assert endpoint.endswith('/tarball/'+'b'*40)
     data=io.BytesIO()
     with tarfile.open(fileobj=data,mode='w:gz') as tar:
-        for name in ('cli.py','backend.py','catalog.json','source.py','compositors.py','dependencies.py','modules.py','system.py'):
+        for name in ('cli.py','backend.py','catalog.json','source.py','compositors.py','dependencies.py','modules.py','system.py','host.py'):
             tar.add(pathlib.Path(os.environ['FIXTURE_ROOT'])/'installer'/name,arcname='snapshot/installer/'+name)
+        tar.add(pathlib.Path(os.environ['FIXTURE_ROOT'])/'components/packaging/host_support.py',arcname='snapshot/components/packaging/host_support.py')
         tar.add(pathlib.Path(os.environ['FIXTURE_ROOT'])/'components/policy/session_backend.py',arcname='snapshot/components/policy/session_backend.py')
     sys.stdout.buffer.write(data.getvalue())
 """)

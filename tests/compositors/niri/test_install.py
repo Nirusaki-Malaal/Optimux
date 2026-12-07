@@ -5,6 +5,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "components/compositors/niri"))
@@ -14,6 +15,8 @@ import build as niri_ci
 
 class InstallerTests(unittest.TestCase):
     def setUp(self):
+        host=patch.object(install_niri.platform,'freedesktop_os_release',return_value={'ID':'arch'})
+        host.start();self.addCleanup(host.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -47,6 +50,17 @@ class InstallerTests(unittest.TestCase):
         self.assertTrue((prefix / 'current').is_symlink())
         self.assertFalse(result['running_session_changed'])
         self.assertFalse(result['kernel_compiled'])
+
+    def test_local_rpm_build_installs_on_its_build_host(self):
+        self.manifest['distribution']='nobara'
+        with patch.object(install_niri.platform,'freedesktop_os_release',return_value={'ID':'nobara'}):
+            result=install_niri.install(self.archive(),self.root/'install')
+        self.assertTrue(Path(result['binary']).is_file())
+
+    def test_prebuilt_target_is_not_mislabeled_portable(self):
+        with patch.object(install_niri.platform,'freedesktop_os_release',return_value={'ID':'nobara'}):
+            with self.assertRaisesRegex(ValueError,'Unsupported component target'):
+                install_niri.install(self.archive(),self.root/'install')
 
     def test_wrong_download_hash(self):
         with self.assertRaisesRegex(ValueError, 'Archive checksum'):

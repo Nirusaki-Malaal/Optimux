@@ -17,6 +17,7 @@ import urllib.request
 import compositors
 import dependencies
 import modules
+import host
 import threading
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -44,9 +45,9 @@ def inspect():
                 if result.returncode==0:runtime=file.parent;break
                 runtime_issues.append(result.stderr.strip() or result.stdout.strip() or 'Runtime verification failed')
         except (OSError,KeyError,ValueError,subprocess.SubprocessError):continue
-    supported=distro=='arch' and platform.machine()=='x86_64'
+    supported=sys.platform=='linux' and platform.machine()=='x86_64'
     return dict(distribution=distro,architecture=platform.machine(),kernel=platform.release(),
-                runtime=str(runtime) if runtime else None,supported=supported,
+                runtime=str(runtime) if runtime else None,supported=supported,package_manager=host.manager(),boot_tool=host.boot_tool(),
                 compositor=compositors.detect(query=subprocess.run),runtime_issues=[] if runtime else runtime_issues,
                 github_cli_available=bool(shutil.which('gh')),
                 kernel_rebuild=False,automatic_switching_enabled=False)
@@ -163,7 +164,7 @@ def _install(selected,prefix,notify,desktop=True):
     if not selected or set(selected) - {'control', 'niri'}:
         raise ValueError('Select at least one available component')
     system=inspect()
-    if not system['supported']:raise RuntimeError('This binary release requires Arch Linux x86-64')
+    if not system['supported'] or system.get('distribution','arch')!='arch':raise RuntimeError('This binary release requires Arch Linux x86-64; source builds use host capabilities')
     if 'control' in selected and not system['runtime']:
         raise RuntimeError('Control requires an existing compatible Optimux runtime')
     cache=prefix/'cache';cache.mkdir(parents=True,exist_ok=True)
@@ -218,7 +219,7 @@ def operation_lock(prefix):
 def install(selected,prefix,notify,desktop=True):
     if not selected or set(selected)-{'control','niri'}:raise ValueError('Select at least one available component')
     system=inspect()
-    if not system['supported']:raise RuntimeError('This binary release requires Arch Linux x86-64')
+    if not system['supported'] or system.get('distribution','arch')!='arch':raise RuntimeError('This binary release requires Arch Linux x86-64; source builds use host capabilities')
     if 'control' in selected and not system['runtime']:raise RuntimeError('Control requires an existing compatible Optimux runtime')
     with operation_lock(prefix) as prefix:return _install(selected,prefix,notify,desktop)
 
@@ -262,7 +263,8 @@ def plan(selected=None, *, source=False, compositor='auto', system=None):
     items = {}
     for key in ('control','compositor','modules'):
         issues = []
-        if not system['supported']:issues.append('Supported host: Arch Linux x86-64')
+        if not system['supported']:issues.append('Supported host: Linux x86-64')
+        if not source and system.get('distribution','arch')!='arch':issues.append('Prebuilt release targets Arch; use source mode on this host')
         if problem:issues.append(problem)
         if key in ('control','compositor') and not system.get('runtime') and not (source and module_plan['available']):
             issues.append('Matching Optimux driver/module runtime is missing or requires reboot')
@@ -282,7 +284,7 @@ def plan(selected=None, *, source=False, compositor='auto', system=None):
             component=name if key=='compositor' else key
             if component in ('control','niri','kwin','modules'):needed.update(dependencies.packages(component))
         if 'modules' in chosen:needed.update(p for p in module_plan['packages'] if not p.startswith('nvidia'))
-    blockers = [issue for key in sorted(chosen) for issue in items[key]['issues']]
+    blockers = [issue for key in sorted(chosen if selected is not None else items) for issue in items[key]['issues']]
     return dict(system=system,compositor=name,source=source,selected=sorted(chosen),components=items,
                 blockers=list(dict.fromkeys(blockers)),changes_running_session=False,
                 requires_logout='compositor' in chosen or detected.get('session') not in ('wayland',None),full_machine_install_supported=source and module_plan['available'],module_plan=module_plan,
@@ -336,8 +338,10 @@ def install_source(selected, prefix, notify, desktop=True, *, compositor='auto',
                 '--profile',proposed['module_plan']['profile']]
             source.run(compositors.privilege_command(check),prefix/'firmware-preflight.log',notify)
             archive=modules.linux_archive(prefix/'cache/sources',notify)
-        if proposed['dependency_packages']:
+        builddeps=['kwin'] if with_compositor and name=='kwin' and host.manager() in ('dnf','apt-get') else []
+        if proposed['dependency_packages'] or builddeps:
             command=[sys.executable,str(ROOT/'installer/system.py'),'--packages',*proposed['dependency_packages']]
+            if builddeps:command.extend(['--build-dependencies',*builddeps])
             source.run(compositors.privilege_command(command),prefix/'dependency-install.log',notify)
         bundle = source.prepare(ROOT, prefix/'cache/source', notify) if 'control' in proposed['selected'] else None
         runtime = system['runtime']
@@ -387,11 +391,12 @@ def install_source(selected, prefix, notify, desktop=True, *, compositor='auto',
 
 def configured_bundle(bundle, cache, compositor, runtime, shell):
     # A source build can have distinct immutable installations for each desktop/runtime.
-    settings=json.dumps([compositor,str(runtime),shell])
+    settings=json.dumps([compositor,str(runtime),shell,platform.freedesktop_os_release().get('ID','unknown')])
     identity=hashlib.sha256(settings.encode()).hexdigest()[:10]
     data=json.loads((bundle/'manifest.json').read_text())
     data['version'] += '-'+identity
     data['default_backend']=compositor
+    data['distributions']=[platform.freedesktop_os_release().get('ID','unknown')]
     target=cache/data['version'];cache.mkdir(parents=True,exist_ok=True)
     if target.exists():
         if json.loads((target/'manifest.json').read_text()) != data:raise ValueError('Configured source bundle changed')

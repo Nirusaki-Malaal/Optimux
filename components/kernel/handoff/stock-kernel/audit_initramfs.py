@@ -7,18 +7,21 @@ from pathlib import Path
 import stat
 import subprocess
 import tempfile
+import shutil
 
 
 def sha(path):
     with path.open('rb') as stream:return hashlib.file_digest(stream,'sha256').hexdigest()
 
 
-def audit_image(image, kernel, manifest=None):
+def audit_image(image, kernel, manifest=None, extractor=None):
     report=dict(image=str(image),image_sha256=sha(image),kernel=kernel,
                 passed=False,module_files=0,errors=[],dependencies={},matched_candidate_modules=[])
     with tempfile.TemporaryDirectory(prefix='boot-image-audit-') as directory:
         root=Path(directory)
-        subprocess.run(['lsinitcpio','-x',str(image.resolve())],cwd=root,
+        tool=extractor or ('mkinitcpio' if shutil.which('lsinitcpio') else 'dracut')
+        command=['lsinitcpio','-x',str(image.resolve())] if tool=='mkinitcpio' else ['lsinitrd','--unpack',str(image.resolve())]
+        subprocess.run(command,cwd=root,
                        stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,check=True)
         modules=root/'usr/lib/modules'/kernel
         for path in sorted(modules.rglob('*')):
@@ -61,11 +64,12 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--image',type=Path,required=True)
     parser.add_argument('--kernel',required=True)
+    parser.add_argument('--extractor',choices=('mkinitcpio','dracut'))
     parser.add_argument('--manifest',type=Path)
     parser.add_argument('--report',type=Path,required=True)
     args=parser.parse_args()
     manifest=json.loads(args.manifest.read_text()) if args.manifest else None
-    report=audit_image(args.image,args.kernel,manifest)
+    report=audit_image(args.image,args.kernel,manifest,args.extractor)
     args.report.write_text(json.dumps(report,indent=2)+'\n')
     print(json.dumps(dict(passed=report['passed'],module_files=report['module_files'],
                          error_count=len(report['errors']),errors=report['errors'][:3])))

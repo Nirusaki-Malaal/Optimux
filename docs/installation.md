@@ -16,7 +16,7 @@ The installer detects niri or Plasma/KWin and checks the reviewed hardware,
 firmware, driver and kernel recipes before installation. From a TTY, add
 `--compositor niri` or `--compositor kwin`. Use `--check` or `--plan` for a read-only
 report. Source installation builds the selected compositor and external driver
-modules, not the kernel. Missing build dependencies are installed through pacman.
+modules, not the kernel. Missing dependencies use the available pacman, DNF or apt tooling.
 
 | Component | Installation |
 | --- | --- |
@@ -24,9 +24,14 @@ modules, not the kernel. Missing build dependencies are installed through pacman
 | niri or KWin | Private patched compositor and separate login entry |
 | GUI and policy | Private versioned bundle, selected compositor adapter |
 
-Supported source recipes currently cover Arch x86-64, Linux 7.3.6, NVIDIA
+Source installation detects Linux x86-64 capabilities without a distro whitelist.
+Package-manager and initramfs adapters are shared by all distributions.
+External-module recipes currently cover Linux 7.3.6, NVIDIA
 620.73.04/620.85.02, Acer PHN16-71 BIOS V1.20, and KWin 6.8.3/6.8.4.
-Other combinations stop with a compatibility explanation. Sleep/wake is still
+Matching NVIDIA open DKMS sources are required; akmods-only providers need a
+compatible build integration and are not replaced automatically. Non-Arch paths
+have command/fixture coverage and still need end-to-end hardware validation.
+Other driver or firmware combinations stop with a compatibility explanation. Sleep/wake is still
 experimental. Installation alone does not establish physical switching support.
 
 Arrow keys navigate, Space selects and I installs. C changes compositor and S

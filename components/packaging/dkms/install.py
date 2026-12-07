@@ -21,6 +21,11 @@ KERNEL = '7.3.6'
 LINUX_SHA256 = '8183d475a76a0faffa92d6cd500af421f589dfd0300a0f1060bb875e11d45723'
 
 
+def host_api():
+    local=HERE/'host_support.py'
+    return runpy.run_path(str(local if local.is_file() else HERE.parent/'host_support.py'))
+
+
 def package(archive, destination, repo=REPO):
     archive, destination = Path(archive), Path(destination)
     with archive.open('rb') as stream:
@@ -55,6 +60,8 @@ def package(archive, destination, repo=REPO):
         target = destination / 'components' / name
         shutil.copytree(repo / 'components' / name, target, ignore=shutil.ignore_patterns('__pycache__'))
     shutil.copytree(HERE, destination / 'dkms', ignore=shutil.ignore_patterns('__pycache__'))
+    shared=HERE/'host_support.py' if (HERE/'host_support.py').is_file() else HERE.parent/'host_support.py'
+    shutil.copy2(shared,destination/'dkms/host_support.py')
     patches = repo / 'components/drivers/nvidia/patches'
     recipe = dict(schema=1, package_version=VERSION, kernel=KERNEL, nvidia=['620.73.04', '620.85.02'], linux_sha256=LINUX_SHA256,
                   patches={p.name: hashlib.sha256(p.read_bytes()).hexdigest()
@@ -77,9 +84,11 @@ def package(archive, destination, repo=REPO):
 def _register(archive, kernel, build=True):
     if os.geteuid() != 0:
         raise PermissionError('DKMS registration requires root')
-    for program in ('dkms', 'make', 'git', 'readelf', 'mkinitcpio'):
+    for program in ('dkms', 'make', 'git', 'readelf'):
         if not shutil.which(program):
             raise ValueError('Missing required tool: ' + program)
+    boot=host_api()['boot_tool']()
+    if not boot:raise ValueError('Install mkinitcpio or dracut before module deployment')
     destination = Path('/usr/src/optimux-' + VERSION)
     override = Path('/etc/dkms/nvidia.conf')
     if override.exists() and override.read_text() != (HERE / 'nvidia.conf').read_text():
@@ -101,6 +110,8 @@ def _register(archive, kernel, build=True):
     private.mkdir(parents=True, exist_ok=True)
     for name in ('nvidia.py', 'runtime.py', 'session.py', 'modprobe.conf'):
         shutil.copy2(HERE / name, private / name)
+    shared=HERE/'host_support.py' if (HERE/'host_support.py').is_file() else HERE.parent/'host_support.py'
+    shutil.copy2(shared,private/'host_support.py')
     override.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(HERE / 'nvidia.conf', override)
     scripts = Path('/etc/dkms/nvidia')
@@ -113,16 +124,18 @@ def _register(archive, kernel, build=True):
         path.chmod(0o755)
     service = Path('/etc/systemd/system/optimux-modules.service')
     shutil.copy2(HERE / service.name, service)
-    hook = Path('/etc/pacman.d/hooks/95-optimux-modules.hook')
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(HERE / hook.name, hook)
-    configuration = Path('/etc/mkinitcpio.conf.d/optimux.conf')
-    configuration.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(HERE / 'mkinitcpio.conf', configuration)
-    hook = Path('/etc/initcpio/install/optimux')
-    hook.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(HERE / 'initcpio-hook', hook)
-    hook.chmod(0o755)
+    if host_api()['manager']()=='pacman':
+        hook = Path('/etc/pacman.d/hooks/95-optimux-modules.hook')
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / hook.name, hook)
+    if boot=='mkinitcpio':
+        configuration = Path('/etc/mkinitcpio.conf.d/optimux.conf')
+        configuration.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / 'mkinitcpio.conf', configuration)
+        hook = Path('/etc/initcpio/install/optimux')
+        hook.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(HERE / 'initcpio-hook', hook)
+        hook.chmod(0o755)
     subprocess.run(['systemctl', 'daemon-reload'], check=True)
     subprocess.run(['systemctl', 'enable', 'optimux-modules.service'], check=True)
     if not subprocess.check_output(['dkms', 'status', 'optimux/' + VERSION], text=True).strip():
@@ -130,7 +143,7 @@ def _register(archive, kernel, build=True):
     if build:
         subprocess.run(['dkms', 'install', 'optimux/' + VERSION, '-k', kernel], check=True)
         source = Path('/usr/src')
-        version = Path('/usr/lib/libnvidia-ml.so.1').resolve().name.removeprefix('libnvidia-ml.so.')
+        version = host_api()['nvidia_version']()
         if not (source / ('nvidia-' + version)).is_dir():
             raise ValueError('Install matching nvidia-open-dkms source first')
         subprocess.run(['dkms', 'build', 'nvidia/' + version, '-k', kernel, '--force'], check=True)
@@ -139,10 +152,9 @@ def _register(archive, kernel, build=True):
             "import runpy,sys;r=runpy.run_path(sys.argv[1]);sys.exit(0 if r['activate'](sys.argv[2]) else 1)",
             str(private/'runtime.py'),kernel],check=True)
         subprocess.run(['python3', str(private / 'runtime.py'), 'synchronize'], check=True)
-        pkgbase=(Path('/usr/lib/modules')/kernel/'pkgbase').read_text().strip()
-        image=Path('/boot')/('initramfs-'+pkgbase+'.img')
+        image=host_api()['image_path'](kernel,tool=boot)
         subprocess.run([sys.executable,str(REPO/'components/kernel/handoff/stock-kernel/audit_initramfs.py'),
-            '--image',str(image),'--kernel',kernel,'--manifest','/opt/optimux/system/manifest.json',
+            '--image',str(image),'--kernel',kernel,'--extractor',boot,'--manifest','/opt/optimux/system/manifest.json',
             '--report','/var/lib/optimux/dkms/initramfs-audit.json'],check=True)
 
 
@@ -153,6 +165,8 @@ def source_identity(repo=REPO):
         for path in sorted((repo/'components'/name).rglob('*')):
             if path.is_file() and '__pycache__' not in path.parts and path.suffix!='.pyc':
                 digest.update(str(path.relative_to(repo)).encode());digest.update(path.read_bytes())
+    shared=repo/'components/packaging/host_support.py'
+    if shared.is_file():digest.update(shared.read_bytes())
     return digest.hexdigest()[:12]
 
 
@@ -161,8 +175,8 @@ def preflight(archive,kernel,profile,repo=REPO,check_driver=True):
     if kernel.split('-')[0]!=KERNEL:raise ValueError('No reviewed kernel source recipe for '+kernel)
     headers=Path('/usr/lib/modules')/kernel/'build'
     if not (headers/'Makefile').is_file():raise ValueError('Install headers matching '+kernel+' before proceeding')
-    version=Path('/usr/lib/libnvidia-ml.so.1').resolve().name.removeprefix('libnvidia-ml.so.')
-    if check_driver and version not in ('620.73.04','620.85.02'):raise ValueError('No reviewed NVIDIA source recipe for '+version)
+    version=host_api()['nvidia_version']()
+    if check_driver and version not in ('620.73.04','620.85.02'):raise ValueError('No reviewed NVIDIA source recipe for '+str(version))
     if check_driver and not (Path('/usr/src')/('nvidia-'+version)/'version.mk').is_file():
         raise ValueError('Matching nvidia-open-dkms source package is required for '+version)
     with Path(archive).open('rb') as stream:
@@ -190,7 +204,7 @@ class Recovery:
             'etc/systemd/system/optimux-modules.service','etc/systemd/system/multi-user.target.wants/optimux-modules.service','etc/pacman.d/hooks/95-optimux-modules.hook',
             'etc/mkinitcpio.conf.d/optimux.conf','etc/initcpio/install/optimux','etc/optimux/system.json',
             'etc/optimux/platform.json','usr/src/optimux-current','opt/optimux/system']
-        names += ['usr/lib/optimux/dkms/'+n for n in ('nvidia.py','runtime.py','session.py','modprobe.conf')]
+        names += ['usr/lib/optimux/dkms/'+n for n in ('nvidia.py','runtime.py','session.py','modprobe.conf','host_support.py')]
         names += [str(p.relative_to(self.root)) for p in (self.root/'boot').glob('initramfs*.img')]
         module_root=self.root/'usr/lib/modules'/self.kernel
         names += [str(p.relative_to(self.root)) for p in module_root.rglob('*.ko*')
@@ -219,8 +233,10 @@ class Recovery:
 def ensure_nvidia():
     sys.path.insert(0,str(REPO/'installer'))
     import modules
-    target=modules.driver_version(modules.package_version('nvidia-utils'))
+    target=host_api()['nvidia_version']() or modules.driver_version(modules.package_version('nvidia-utils'))
     if target and (Path('/usr/src')/('nvidia-'+target)/'version.mk').is_file():return
+    if host_api()['manager']()!='pacman':
+        raise ValueError('Install NVIDIA open DKMS sources matching '+str(target)+' using your existing driver provider. Optimux does not replace akmods or userspace driver packages.')
     available=modules.driver_version(modules.package_version('nvidia-open-dkms',repo=True))
     utils=modules.driver_version(modules.package_version('nvidia-utils',repo=True))
     if available not in ('620.73.04','620.85.02') or utils!=available or (target and target!=available):

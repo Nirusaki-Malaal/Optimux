@@ -25,6 +25,13 @@ def detect(env=None, query=subprocess.run):
                 version = match[1]
         except (OSError, subprocess.SubprocessError):
             pass
+        if version is None:
+            for command in (['kwin_wayland','--version'],['rpm','-q','--qf','%{VERSION}','kwin-wayland'],['dpkg-query','-W','-f=${Version}','kwin-wayland']):
+                try:
+                    result=query(command,capture_output=True,text=True,timeout=5)
+                    match=re.search(r'(?<![0-9.])(\d+\.\d+\.\d+)(?![0-9.])',result.stdout)
+                    if result.returncode==0 and match:version=match[1];break
+                except (OSError,subprocess.SubprocessError):pass
     return dict(id=name, session=session, version=version,
                 reason=None if name else 'Cannot identify one active compositor. Select --compositor niri or --compositor kwin.')
 

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import os
+import platform
 from pathlib import Path, PurePosixPath
 import re
 import shutil
@@ -50,7 +51,8 @@ def install(archive, prefix, expected_sha=None, activate=False):
         component = manifest.get('id', '')
         if manifest.get('schema') != 1 or not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9._-]{0,95}', component):
             raise ValueError('Invalid component identity')
-        if manifest.get('arch') != os.uname().machine or manifest.get('distribution') != 'archlinux':
+        target='arch' if manifest.get('distribution')=='archlinux' else manifest.get('distribution')
+        if manifest.get('arch') != os.uname().machine or target!=platform.freedesktop_os_release().get('ID'):
             raise ValueError('Unsupported component target')
         if not isinstance(manifest.get('files'), dict) or 'bin/niri' not in manifest['files']:
             raise ValueError('Missing file inventory')
