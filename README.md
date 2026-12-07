@@ -186,3 +186,16 @@ Optimux's original code is licensed under [GPL-3.0](LICENSE). Bundled upstream
 code and dependencies retain their own licenses and notices, including the
 [NVIDIA source terms](components/drivers/nvidia/COPYING) and
 [Smithay license](components/compositors/niri/recipe/SMITHAY-LICENSE.txt).
+
+### Install current Git userspace
+
+For a machine with a compatible Optimux runtime already installed:
+
+```sh
+python3 installer/cli.py --source --install control
+```
+
+This builds the checkout's GUI and policy instead of downloading the catalog's
+release. See [source installation](installer/README.md#install-the-git-checkout)
+for dependencies and the curl command. Source userspace installation does not
+supply newer driver or compositor components.
