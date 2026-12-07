@@ -126,10 +126,10 @@ def ready():
     return 0
 
 
-def synchronize():
+def synchronize(tool=None):
     shared=Path(__file__).with_name('host_support.py')
     if not shared.is_file():shared=Path(__file__).resolve().parent.parent/'host_support.py'
-    host=runpy.run_path(str(shared));tool=host['boot_tool']()
+    host=runpy.run_path(str(shared));tool=tool or host['boot_tool']()
     matched=[];stock=[]
     for directory in sorted(Path('/usr/lib/modules').iterdir()):
         if not (directory / 'build').exists():continue

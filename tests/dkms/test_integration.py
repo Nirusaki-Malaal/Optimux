@@ -118,7 +118,7 @@ class RuntimeTests(unittest.TestCase):
             (state / 'runtime-7.3.6-arch1-2.json').write_text('{}')
             with patch.object(runtime, 'STATE', state), patch.object(Path, 'iterdir', return_value=iter([kernel])), \
                     patch.object(runtime, 'activate', return_value=None), patch.object(runtime.subprocess, 'run') as run:
-                runtime.synchronize()
+                runtime.synchronize(tool='mkinitcpio')
             run.assert_called_once_with(['mkinitcpio', '-P'], check=True)
 
     def test_unsupported_kernel_keeps_selector(self):
