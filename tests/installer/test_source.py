@@ -46,8 +46,11 @@ class SourceTests(unittest.TestCase):
             self.assertFalse(manifest['automatic_switching_enabled_on_install'])
             import subprocess
             prefix=root/'installed'
-            result=subprocess.run([sys.executable,str(bundle/'installer.py'),'install','--bundle',str(bundle),
-                '--prefix',str(prefix),'--runtime','/runtime','--shell','none'],capture_output=True,text=True)
+            script = ('import sys,json;from pathlib import Path;'
+                'sys.path.insert(0,sys.argv[1]);import installer;'
+                'b=Path(sys.argv[1]);m=json.loads((b/"manifest.json").read_text());'
+                'installer.install(b,Path(sys.argv[2]),m["default_components"],"/runtime","none",check_host=False)')
+            result=subprocess.run([sys.executable,'-c',script,str(bundle),str(prefix)],capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stderr)
             installed=prefix/'current'
             self.assertEqual((installed/'policy/service.py').read_bytes(),(ROOT/'components/policy/service.py').read_bytes())

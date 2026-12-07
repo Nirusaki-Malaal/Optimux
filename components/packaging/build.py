@@ -20,7 +20,7 @@ def build(source,output,version,gui,x11,nvml,runtime=None,platform_root=None,boo
     platforms = source/'components/platforms' if modular else source/'platforms'
     shell = source/'components/shells/noctalia' if modular else source/'tools/noctalia-panel'
     switch_helper = source/'tools/boot/manual-stack/runtime/bin/switch-test' if modular else source/'boot-test/manual-stack/runtime/bin/switch-test'
-    default_config = source/'components/compositors/niri/default-config.kdl' if modular else source/'niri-upstream/resources/default-config.kdl'
+    default_config = release/'resources/niri-default.kdl' if modular else source/'niri-upstream/resources/default-config.kdl'
     component_docs = source/'docs/components.md' if modular else source/'COMPONENTS.md'
     icon = source/'assets/optimux-3d.png' if modular else release/'ci/assets/optimux-3d.png'
     sys.path.insert(0, str(policy))
