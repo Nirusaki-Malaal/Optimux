@@ -36,6 +36,7 @@ the Optimux session in the login manager. Switching stays disabled until loaded
 module IDs match the installed stack. Auto is not enabled by installation.
 The distribution compositor and running session are preserved.
 
+The default source mode builds the current Git snapshot.
 `--release` uses the checksummed catalog, currently niri only. `--source` builds
 the downloaded commit or local checkout and never silently selects an older
 release. See [installer details](../installer/README.md) for recovery and caching.

@@ -25,8 +25,7 @@ curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/instal
 
 The bootstrap resolves `OPTIMUX_REF` (default `main`) once and downloads the full
 snapshot at that commit. `--source` builds that checkout rather than selecting an
-older release. Without an explicit mode, a missing runtime or an unsupported
-published compositor selects source mode. `--release` selects checksummed assets
+older release. Source mode is the default, including on machines with an existing runtime. `--release` selects checksummed assets
 from `catalog.json`; the current release catalog supports niri only.
 
 Arrow keys move, Space selects, I installs, C changes compositor, S changes
