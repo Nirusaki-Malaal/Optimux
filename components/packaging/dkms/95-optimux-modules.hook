@@ -1,0 +1,15 @@
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Package
+Target = linux
+Target = linux-lts
+Target = linux-headers
+Target = linux-lts-headers
+Target = nvidia-open-dkms
+Target = nvidia-utils
+
+[Action]
+Description = Synchronizing Optimux module metadata and boot images...
+When = PostTransaction
+Exec = /usr/bin/python3 /usr/lib/optimux/dkms/runtime.py synchronize

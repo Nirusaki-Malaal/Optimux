@@ -1,0 +1,13 @@
+[Unit]
+Description=Load the matched Optimux handoff coordinator
+After=systemd-modules-load.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecCondition=/usr/bin/python3 /usr/lib/optimux/dkms/runtime.py ready
+ExecStart=/usr/bin/modprobe drm_handoff_control
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

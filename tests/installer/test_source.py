@@ -17,17 +17,22 @@ class SourceTests(unittest.TestCase):
     def test_source_failure_never_falls_back_to_a_release(self):
         with tempfile.TemporaryDirectory() as tmp:
             prefix=Path(tmp)
-            with patch.object(backend,'inspect',return_value={'supported':True,'runtime':'/runtime'}), \
+            with patch.object(backend,'inspect',return_value={'supported':True,'runtime':'/runtime','compositor':{'id':'niri'}}), \
                  patch.object(source,'prepare',side_effect=RuntimeError('compiler failed')), \
+                 patch.object(backend.dependencies,'packages',return_value=[]), \
                  patch.object(backend,'fetch') as fetch:
                 with self.assertRaisesRegex(RuntimeError,'compiler failed'):
                     backend.install_source(['control'],prefix,lambda *_:None)
                 fetch.assert_not_called()
                 self.assertFalse((prefix/'control/current').exists())
 
-    def test_source_does_not_substitute_a_prebuilt_compositor(self):
-        with self.assertRaisesRegex(ValueError,'userspace only'):
-            backend.install_source(['niri'],Path('/unused'),lambda *_:None)
+    def test_missing_runtime_blocks_compositor_before_build(self):
+        with patch.object(backend,'inspect',return_value={'supported':True,'runtime':None,'compositor':{'id':'niri'}}), \
+             patch.object(backend.dependencies,'packages',return_value=[]),patch.object(source,'prepare') as build, \
+             patch.object(backend.modules,'inspect',return_value={'available':False,'issues':['Missing runtime'],'packages':[]}):
+            with self.assertRaisesRegex(RuntimeError,'runtime'):
+                backend.install_source(['niri'],Path('/unused'),lambda *_:None)
+            build.assert_not_called()
 
     def test_changed_contents_change_snapshot(self):
         with tempfile.TemporaryDirectory() as tmp:

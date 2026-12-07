@@ -16,7 +16,10 @@
     "control": {
       "asset": "optimux-control-0.1.0-alpha.4.tar.gz",
       "label": "GUI + policy",
-      "requires_existing_runtime": true
+      "requires_existing_runtime": true,
+      "compositors": [
+        "niri"
+      ]
     },
     "niri": {
       "asset": "niri-26.04-optimus-alpha1.tar.gz",

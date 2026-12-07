@@ -4,5 +4,11 @@
   "commit": "c66b7b8abd779011b34ea6285487f0d1f5aa1f5a",
   "tested_version": "620.73.04",
   "tested_upstream_commit": "a4b95f6a2db0bba10ccaccef79190a3c18dcf14a",
-  "patch_sha256": "7b42376f3d4a922c7129231d173ef5c0ff8a924abe3b121bb908dd7464f0ce8b"
+  "patch_sha256": "7b42376f3d4a922c7129231d173ef5c0ff8a924abe3b121bb908dd7464f0ce8b",
+  "superseded_versions": {
+    "620.85.02": {
+      "nv_pci_sha256": "8f388a02118b9291ef99d6d3e0b9212e83aa1dde1374fbc19b2febfdba4ad373",
+      "reason": "The sysfs config-file probe and its kthread filesystem dependency were removed; PCI access uses kernel PCI configuration helpers."
+    }
+  }
 }

@@ -50,6 +50,11 @@ def prepare(root, cache, notify, *, gui=None, x11=None, nvml=None, profile=None)
     root = Path(root).resolve()
     if not (root/'components/control-ui/Cargo.lock').is_file():
         raise RuntimeError('--source requires a complete Optimux checkout')
+    if gui is None and x11 is None and nvml is None:
+        import dependencies
+        issues = dependencies.missing('control')
+        if issues:
+            raise RuntimeError('; '.join(issues))
     commit = revision(root)
     initial = snapshot(root)
     cache.mkdir(parents=True, exist_ok=True)

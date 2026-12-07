@@ -12,6 +12,13 @@ HERE = Path(__file__).resolve().parent
 def apply(root):
     patch = HERE / '1512-init-fs.patch'
     provenance = json.loads((HERE / 'upstream.json').read_text())
+    version = (root / 'version.mk').read_text().splitlines()[0].split('=', 1)[1].strip()
+    superseded = provenance.get('superseded_versions', {}).get(version)
+    if superseded:
+        source = root / 'kernel-open/nvidia/nv-pci.c'
+        if hashlib.sha256(source.read_bytes()).hexdigest() != superseded['nv_pci_sha256']:
+            raise ValueError('Unreviewed NVIDIA runtime-power replacement')
+        return 'not required: upstream removed sysfs config-file probing'
     if hashlib.sha256(patch.read_bytes()).hexdigest() != provenance['patch_sha256']:
         raise ValueError('RTD3 patch digest mismatch')
     command = ['git', '-C', str(root), 'apply']

@@ -1,58 +1,48 @@
 # Terminal installer
 
-The Python standard-library TUI installs checksummed release assets. It offers
-the control application, policy and prebuilt niri. Kernel-module deployment is
-not included. The running desktop and Auto setting remain unchanged.
+Install the reviewed stack from the current checkout:
 
 ```sh
-python3 installer/cli.py --check
-python3 installer/cli.py
-python3 installer/cli.py --install control --no-desktop
+python3 installer/cli.py --source --install all
 ```
 
-The default prefix is `~/.local/lib/optimux`. Use `--prefix` to change it.
-Arrow keys move, Space selects, I installs, R rolls control back and Q exits.
-Control requires an existing runtime matching the running kernel. Binaries
-currently target Arch Linux x86-64.
+The installer detects niri or Plasma/KWin, builds its reviewed compositor,
+installs external modules through DKMS, then configures the GUI and policy.
+It does not rebuild the kernel or replace a running compositor. Save work and
+reboot after module installation, then select the Optimux session at login.
+Auto remains unchanged until you enable it.
 
-`catalog.json` binds each asset to a release tag and SHA-256 checksum. Update
-both when publishing a release. Downloads use authenticated GitHub CLI when
-available, then the GitHub API with `GH_TOKEN` or `GITHUB_TOKEN`, or public URLs.
-
-See the [installation guide](../docs/installation.md) for bootstrap commands.
-
-## Install the Git checkout
-
-The default installer uses the published release catalog. Running `cli.py`
-inside a clone does not select source mode automatically.
+Use `--check` or `--plan` to inspect compatibility without installing.
+From a TTY, specify `--compositor niri` or `--compositor kwin`.
+The supported host is Arch Linux x86-64, Linux 7.3.6, NVIDIA
+620.73.04/620.85.02 and the reviewed Acer PHN16-71 BIOS V1.20 profile.
+KWin must match a reviewed 6.8.3 or 6.8.4 recipe. Unsupported combinations stop
+before installation. Suspend/wake remains experimental.
 
 ```sh
-git clone https://github.com/Nirusaki-Malaal/Optimux.git
-cd Optimux
-python3 installer/cli.py --source --check
-python3 installer/cli.py --source --install control
+curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh -s -- --source --install all
 ```
 
-The curl bootstrap accepts the same option:
+The bootstrap resolves `OPTIMUX_REF` (default `main`) once and downloads the full
+snapshot at that commit. `--source` builds that checkout rather than selecting an
+older release. Without an explicit mode, a missing runtime or an unsupported
+published compositor selects source mode. `--release` selects checksummed assets
+from `catalog.json`; the current release catalog supports niri only.
 
-```sh
-curl -fsSL https://raw.githubusercontent.com/Nirusaki-Malaal/Optimux/main/install.sh | sh -s -- --source --install control
-```
+Arrow keys move, Space selects, I installs, C changes compositor, S changes
+source/release mode and Q exits. R rolls back only the control component.
+Unknown terminals fall back to a plain menu. Privileged operations use sudo
+on the terminal before background builds; passwords are not stored.
 
-`OPTIMUX_REF` selects a branch, tag or commit for the curl bootstrap. It resolves
-that revision once and downloads the complete snapshot at that commit.
+Missing build packages are installed through pacman. NVIDIA packages must match
+the reviewed userspace version. Builds are cached under the install prefix,
+which defaults to `~/.local/lib/optimux`. A failed build reports its log path and
+does not fall back to a release. Source control versions include the revision
+and content hash. Desktop/backend/runtime settings get separate immutable bundles.
 
-Source mode builds the GUI and X11 helper locally and installs the pinned NVML
-Python bindings into a private build environment. It requires Rust/cargo, a C
-compiler, pkg-config, Python venv/pip, libX11/libXres development files and GPUI's
-Wayland, font, Vulkan and OpenSSL development libraries. Build failures include
-the log path and do not fall back to an older release.
+DKMS failures restore captured boot images, module files and managed configuration.
+Recovery copies remain under `/var/lib/optimux/recovery`. This file recovery does
+not roll back pacman's package database. Running graphics modules are not unloaded.
+Staged and loaded module IDs must agree before switching is enabled.
 
-An existing compatible Optimux runtime is required. This command does not build
-or replace the kernel, driver or compositor. Those components keep their own
-build and compatibility checks.
-
-Installed versions use `0.1.0-git.<revision>.<content-hash>`. Changing checkout
-contents produces a separate release; reinstalling identical contents verifies
-and activates the existing release. Build products are cached under the install
-prefix. Run `optimux` from `<prefix>/control/current/bin` to use that installation.
+See the [installation guide](../docs/installation.md) for session and power details.

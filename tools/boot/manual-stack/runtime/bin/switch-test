@@ -28,7 +28,7 @@ def peer():
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as connection:
         connection.connect(os.environ['NIRI_SOCKET'])
         pid, uid, _ = struct.unpack('3i', connection.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
-    manifest = json.loads((ROOT / 'manifest.json').read_text())
+    manifest = runpy.run_path(str(ROOT/'session'))['verify']()
     with Path(f'/proc/{pid}/exe').open('rb') as executable:
         digest = hashlib.file_digest(executable, 'sha256').hexdigest()
     if digest != manifest['niri_sha256']:
